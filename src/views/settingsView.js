@@ -1264,13 +1264,19 @@ function bindDynamicSettingsEvents(panel) {
       }
       const input = $("peerSyncCodeInput");
       if (input) input.value = code;
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        try {
+
+      let copied = false;
+      try {
+        if (typeof navigator !== "undefined" && navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
           await navigator.clipboard.writeText(code);
-          showToast("Sync code copied", "success");
-        } catch {
-          showToast("Sync code generated", "info");
+          copied = true;
         }
+      } catch (e) {
+        console.warn("Clipboard access failed during peer sync code copy", e);
+      }
+
+      if (copied) {
+        showToast("Sync code copied", "success");
       } else {
         showToast("Sync code generated", "info");
       }

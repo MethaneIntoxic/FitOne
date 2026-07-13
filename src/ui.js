@@ -30,7 +30,7 @@ function showToast(msg, type) {
   setTimeout(() => {
     toast.classList.remove("toast-show");
     setTimeout(() => toast.remove(), 300);
-  }, 2500);
+  }, 5000);
 }
 
 // ========== UNDO TOAST ==========

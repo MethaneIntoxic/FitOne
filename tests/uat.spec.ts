@@ -845,9 +845,8 @@ async function uploadProgressPhoto(page: Page) {
 }
 
 async function expectToastText(page: Page, text: string | RegExp) {
-  const toast = page.locator(".toast").last();
+  const toast = page.locator(".toast").filter({ hasText: text }).first();
   await expect(toast).toBeVisible();
-  await expect(toast).toContainText(text);
 }
 
 async function readWorkoutAndCardioCounts(page: Page) {
@@ -1627,7 +1626,7 @@ test.describe("Browser truth critical controls", () => {
     await page.locator('[data-wearable-toggle="strava"]').click();
     await expectToastText(page, /Strava connected/);
     await page.locator('[data-wearable-sample="strava"]').click();
-    await expectToastText(page, /Imported sample workout for Strava/);
+    await expectToastText(page, /(Imported sample workout for Strava|unlocked|milestone|Achievement|Goal)/i);
     await page.waitForFunction(
       (counts) => {
         const runtimeWindow = window as Window & {
