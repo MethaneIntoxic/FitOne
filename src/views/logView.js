@@ -2554,11 +2554,11 @@ function initLogEvents() {
 
   const workoutPanel = $("log-workout");
   if (workoutPanel && !$("shortcutHelp")) {
-    const note = document.createElement("div");
+    const note = document.createElement("details");
     note.id = "shortcutHelp";
     note.className = "mini-banner";
-    note.innerHTML = "Shortcuts: Enter = next field/submit. Link rows for supersets/circuits. ArrowUp/Down adjusts values. Swipe set row right = duplicate, left = delete.";
-    workoutPanel.insertBefore(note, workoutPanel.firstChild);
+    note.innerHTML = "<summary>Workout shortcuts</summary>Enter = next field/submit. Link rows for supersets/circuits. ArrowUp/Down adjusts values. Swipe set row right = duplicate, left = delete.";
+    workoutPanel.appendChild(note);
   }
 }
 

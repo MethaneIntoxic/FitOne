@@ -764,6 +764,8 @@ function populateWelcomeStats() {
   const workouts = loadData(KEYS.workouts);
   const workoutCountEl = $("welcomeWorkoutCount");
   const dayCountEl = $("welcomeDayCount");
+  const statsRow = workoutCountEl?.closest(".welcome-stats-row");
+  if (statsRow) statsRow.classList.toggle("hidden", workouts.length === 0);
   if (workoutCountEl) workoutCountEl.textContent = String(workouts.length);
   if (dayCountEl) {
     const uniqueDays = new Set(workouts.map((w) => w.date).filter(Boolean));

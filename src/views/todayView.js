@@ -862,7 +862,7 @@ function refreshNextWorkout() {
 
   const protocols = loadData(KEYS.protocols);
   if (!protocols.length) {
-    content.innerHTML = '<div class="empty"><div class="empty-icon">\ud83c\udfcb\ufe0f</div><div class="empty-text">Create Your First Routine \u2192</div></div>';
+    content.innerHTML = '<p class="routine-empty">No saved routines yet. You can log a workout without one.</p>';
     return;
   }
 

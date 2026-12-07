@@ -47,13 +47,9 @@ function showOnboardingWizard() {
     return (
       '<div class="onboard-step onboard-step-intro">' +
         '<div class="onboard-step-count">STEP 01 / 05</div>' +
-        '<h2 class="onboard-display-title">Calibrate Your Kinetic Profile</h2>' +
-        '<p class="onboard-display-subtitle">This setup takes under 60 seconds. We will tune your dashboard, goals, and training intelligence for your level.</p>' +
-        '<div class="onboard-intro-grid">' +
-          '<div class="onboard-intro-item"><span class="material-symbols-outlined">bolt</span><div><strong>Precision First</strong><p>Experience tuned analytics from day one.</p></div></div>' +
-          '<div class="onboard-intro-item"><span class="material-symbols-outlined">shield_lock</span><div><strong>100% Local</strong><p>Your data never leaves your device.</p></div></div>' +
-          '<div class="onboard-intro-item"><span class="material-symbols-outlined">stadia_controller</span><div><strong>Beginner to Pro</strong><p>Guidance scales with your performance level.</p></div></div>' +
-        '</div>' +
+        '<h2 class="onboard-display-title">Set up your log</h2>' +
+        '<p class="onboard-display-subtitle">Choose your goals, units and daily targets. You can change them later in Profile.</p>' +
+      '</div>' +
       '</div>'
     );
   }
@@ -68,7 +64,7 @@ function showOnboardingWizard() {
     return (
       '<div class="onboard-step">' +
         '<div class="onboard-step-count">STEP 02 / 05</div>' +
-        '<h2 class="onboard-display-title">DEFINE YOUR <span>KINETIC EDGE</span></h2>' +
+        '<h2 class="onboard-display-title">Choose your goal</h2>' +
         '<p class="onboard-display-subtitle">SELECT YOUR PRIMARY FOCUS</p>' +
         '<div class="onboard-goal-grid" id="obGoalGrid">' +
           goals
@@ -94,7 +90,7 @@ function showOnboardingWizard() {
     return (
       '<div class="onboard-step">' +
         '<div class="onboard-step-count">STEP 03 / 05</div>' +
-        '<h2 class="onboard-display-title">Establish Your <span>Performance Baseline</span></h2>' +
+        '<h2 class="onboard-display-title">Your starting measurements</h2>' +
         '<p class="onboard-display-subtitle">Input your biometric data to calibrate the kinetic engine for maximum precision.</p>' +
         '<div class="onboard-metric-grid">' +
           '<label class="onboard-metric-field"><span>AGE</span><div><input type="number" id="obAge" min="10" max="99" value="' + escAttr(String(data.age || "")) + '" placeholder="25"><em>YRS</em></div></label>' +
@@ -151,7 +147,7 @@ function showOnboardingWizard() {
     return (
       '<div class="onboard-step onboard-step-intro">' +
         '<div class="onboard-step-count">STEP 05 / 05</div>' +
-        '<h2 class="onboard-display-title">Final System Check</h2>' +
+        '<h2 class="onboard-display-title">Review your settings</h2>' +
         '<p class="onboard-display-subtitle">Review your profile calibration. You can fine-tune every setting later in Profile.</p>' +
         '<div class="onboard-review-grid">' +
           '<div><span>Primary Goal</span><strong>' + data.bodyGoal.toUpperCase() + '</strong></div>' +
@@ -195,7 +191,7 @@ function showOnboardingWizard() {
             (step > 1 ? '<button class="btn btn-outline" id="obBack">Back</button>' : '<div></div>') +
             (step < totalSteps
               ? '<button class="btn btn-primary" id="obNext">Continue</button>'
-              : '<button class="btn btn-primary" id="obFinish">Calibrate</button>') +
+              : '<button class="btn btn-primary" id="obFinish">Finish setup</button>') +
           '</div>' +
           renderDots() +
         '</div>' +
@@ -239,7 +235,7 @@ function showOnboardingWizard() {
 
   function playCompleteAnimation() {
     if (typeof triggerCelebration === "function") {
-      triggerCelebration("Your Kinetic Profile is Calibrated");
+      triggerCelebration("Your log is ready");
       return;
     }
     for (let i = 0; i < 16; i++) {
@@ -289,7 +285,7 @@ function showOnboardingWizard() {
 
     completeOnboarding();
     playCompleteAnimation();
-    showToast("Your Kinetic Profile is Calibrated");
+    showToast("Your log is ready");
     closeModal();
     loadSettingsUI();
     refreshToday();

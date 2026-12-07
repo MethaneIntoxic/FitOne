@@ -1,4 +1,4 @@
-const CACHE_NAME = 'fitone-v11';
+const CACHE_NAME = 'fitone-v12';
 const ASSETS = [
   './',
   './index.html',
@@ -39,6 +39,7 @@ const ASSETS = [
   './icons/icon-192.png',
   './icons/icon-512.png',
   './pwa/manifest.webmanifest',
+  './assets/material-symbols.woff',
   './assets/body-outline.svg'
 ];
 

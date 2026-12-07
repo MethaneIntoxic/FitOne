@@ -6368,3 +6368,37 @@ body.timer-locked #timerOverlay {
   font-size: 0.77rem;
   color: var(--text2);
 }
+
+/* Keep navigation and other symbol labels legible offline. */
+@font-face {
+  font-family: 'FitOne Symbols';
+  src: url('../assets/material-symbols.woff') format('woff');
+  font-display: block;
+}
+.material-symbols-outlined {
+  font: normal 400 24px/1 'FitOne Symbols';
+  font-feature-settings: "liga";
+  text-transform: none;
+  letter-spacing: normal;
+  white-space: nowrap;
+}
+.welcome-screen { background: var(--bg); }
+.welcome-hero { padding-top: clamp(48px, 13vh, 112px); max-width: 420px; }
+.welcome-brand { margin-bottom: 36px; }
+.welcome-headline { font-size: clamp(3rem, 13vw, 4.25rem); }
+.welcome-headline span { font-style: normal; }
+.welcome-subtitle { color: var(--text2); margin: 20px 0 28px; }
+.welcome-cta, .btn-ignite { text-transform: none; letter-spacing: normal; box-shadow: none; }
+.welcome-import-link { min-height: 44px; text-transform: none; }
+.dashboard-greeting { padding: 16px 0 4px; }
+.greeting-label { font-size: 0.85rem; letter-spacing: 0.05em; }
+.greeting-name { font-size: clamp(1.75rem, 7vw, 2.25rem); }
+.btn-ignite { min-height: 48px; margin: 12px 0 20px; }
+.routine-empty { color: var(--text2); font-size: 0.9rem; line-height: 1.45; }
+.next-workout-header { margin-bottom: 4px; }
+#viewAllRoutines { text-transform: none; letter-spacing: normal; min-height: 44px; }
+.tab-bar { padding-inline: 8px; border-radius: 16px 16px 0 0; background: var(--bg2); }
+.tab-bar .tab-btn { min-width: 0; min-height: 48px; color: var(--text2); text-transform: none; letter-spacing: normal; font-size: 0.8rem; }
+.tab-bar .tab-btn.active { color: var(--accent2); border-radius: 12px; }
+#workoutFormCard > .card-title { font-size: 1.35rem; color: var(--text1); text-transform: none; letter-spacing: normal; }
+#shortcutHelp summary { cursor: pointer; padding-block: 8px; }
