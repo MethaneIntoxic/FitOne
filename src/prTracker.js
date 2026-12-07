@@ -80,7 +80,17 @@ function getPRSummary(daysBack) {
   };
 }
 
-function checkExerciseForPRs(exerciseName, sets, reps, weight, date, excludeWorkoutId) {
+// Legacy rows record no unit. Never compare them with a known kg/lbs value.
+function comparablePRWeight(value, sourceUnit, targetUnit) {
+  const known = unit => unit === "kg" || unit === "lbs";
+  if (!known(sourceUnit) && !known(targetUnit)) return Number(value) || 0;
+  if (!known(sourceUnit) || !known(targetUnit)) return null;
+  const weight = Number(value) || 0;
+  if (sourceUnit === targetUnit) return weight;
+  return sourceUnit === "kg" ? weight / 0.45359237 : weight * 0.45359237;
+}
+
+function checkExerciseForPRs(exerciseName, sets, reps, weight, date, excludeWorkoutId, weightUnit) {
   if (!exerciseName || !weight || weight <= 0) return [];
   const name = exerciseName.toLowerCase().trim();
   const newPRs = [];
@@ -90,10 +100,12 @@ function checkExerciseForPRs(exerciseName, sets, reps, weight, date, excludeWork
     if (excludeWorkoutId && w.id === excludeWorkoutId) return;
     (w.exercises || []).forEach(ex => {
       if ((ex.name || '').toLowerCase().trim() === name) {
+        const previous = comparablePRWeight(ex.weight, ex.weightUnit || w.weightUnit, weightUnit);
+        if (previous === null) return;
         history.push({
-          weight: ex.weight || 0, reps: ex.reps || 0, sets: ex.sets || 0,
-          volume: (ex.sets||0)*(ex.reps||0)*(ex.weight||0),
-          est1RM: getEstimated1RM(ex.weight||0, ex.reps||0),
+          weight: previous, reps: ex.reps || 0, sets: ex.sets || 0,
+          volume: (ex.sets || 0) * (ex.reps || 0) * previous,
+          est1RM: getEstimated1RM(previous, ex.reps || 0),
         });
       }
     });
@@ -103,7 +115,7 @@ function checkExerciseForPRs(exerciseName, sets, reps, weight, date, excludeWork
     // First time — seed baseline, no celebration
     ['weight','reps','volume','est1RM'].forEach(type => {
       const val = type==='weight'?weight : type==='reps'?(reps||0) : type==='volume'?(sets||0)*(reps||0)*weight : getEstimated1RM(weight,reps||0);
-      if (val > 0) { const existing=loadPRs(); existing.push({id:uid(),type,exercise:exerciseName,value:val,date:date||today(),timestamp:Date.now()}); savePRs(existing); }
+      if (val > 0) { const existing=loadPRs(); existing.push({id:uid(),type,exercise:exerciseName,value:val,weightUnit,date:date||today(),timestamp:Date.now()}); savePRs(existing); }
     });
     return [];
   }
@@ -139,16 +151,16 @@ function checkExerciseForPRs(exerciseName, sets, reps, weight, date, excludeWork
         String(row.date || '') === String(pr.date || '')
       );
     });
-    unique.forEach((pr) => { pr.id = uid(); existing.push(pr); });
+    unique.forEach((pr) => { pr.id = uid(); pr.weightUnit = weightUnit; existing.push(pr); });
     savePRs(existing);
     return unique;
   }
   return newPRs;
 }
 
-function checkWorkoutForPRs(exercises, date, excludeWorkoutId) {
+function checkWorkoutForPRs(exercises, date, excludeWorkoutId, weightUnit) {
   const all = [];
-  (exercises||[]).forEach(ex => { if (ex.name && ex.weight) all.push(...checkExerciseForPRs(ex.name,ex.sets,ex.reps,ex.weight,date,excludeWorkoutId)); });
+  (exercises||[]).forEach(ex => { if (ex.name && ex.weight) all.push(...checkExerciseForPRs(ex.name,ex.sets,ex.reps,ex.weight,date,excludeWorkoutId,weightUnit)); });
   return all;
 }
 

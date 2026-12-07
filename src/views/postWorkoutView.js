@@ -1,7 +1,7 @@
 // ========== POST-WORKOUT SUMMARY VIEW (W8) ==========
 // Shows a celebration overlay after a workout is logged
 
-function normalizePRsForSummary(prs) {
+function normalizePRsForSummary(prs, weightUnit = settings.weightUnit) {
   if (!Array.isArray(prs)) return [];
   return prs.map(function (pr) {
     const typeLabelMap = {
@@ -11,10 +11,10 @@ function normalizePRsForSummary(prs) {
       est1RM: "1RM PR",
     };
     const unitMap = {
-      weight: settings.weightUnit,
+      weight: pr.weightUnit || weightUnit,
       reps: "reps",
-      volume: settings.weightUnit,
-      est1RM: settings.weightUnit,
+      volume: pr.weightUnit || weightUnit,
+      est1RM: pr.weightUnit || weightUnit,
     };
     return {
       exercise: pr.exercise || "Exercise",
@@ -45,7 +45,7 @@ function showPostWorkoutSummary(workoutData, prsFromLog) {
 
   // Detect PRs from this workout
   const detectedPRs = Array.isArray(prsFromLog) && prsFromLog.length
-    ? normalizePRsForSummary(prsFromLog)
+    ? normalizePRsForSummary(prsFromLog, workoutData.weightUnit || settings.weightUnit)
     : detectWorkoutPRs(workoutData);
 
   // Calculate muscle focus from exercises
@@ -232,6 +232,11 @@ function detectWorkoutPRs(workoutData) {
   const prs = [];
   const exercises = workoutData.exercises || [];
   const allWorkouts = loadData(KEYS.workouts);
+  const displayUnit = workoutData.weightUnit || settings.weightUnit;
+  const comparableSets = (exercise, workout) => workoutSetsForSummary(exercise).flatMap(set => {
+    const weight = comparablePRWeight(set.weight, set.weightUnit || exercise.weightUnit || workout.weightUnit, workoutData.weightUnit);
+    return weight === null ? [] : [{ ...set, weight }];
+  });
 
   exercises.forEach(function (ex) {
     const exName = (ex.name || "").toLowerCase().trim();
@@ -243,7 +248,7 @@ function detectWorkoutPRs(workoutData) {
       if (w.id === workoutData.id) return; // skip current
       (w.exercises || []).forEach(function (prevEx) {
         if ((prevEx.name || "").toLowerCase().trim() === exName) {
-          workoutSetsForSummary(prevEx).forEach(function (s) {
+          comparableSets(prevEx, w).forEach(function (s) {
             prevSets.push(s);
           });
         }
@@ -262,8 +267,8 @@ function detectWorkoutPRs(workoutData) {
         exercise: ex.name,
         type: "WEIGHT PR",
         value: currentMaxWeight,
-        unit: settings.weightUnit,
-        delta: (currentMaxWeight - prevMaxWeight).toFixed(1) + " " + settings.weightUnit,
+        unit: displayUnit,
+        delta: (currentMaxWeight - prevMaxWeight).toFixed(1) + " " + displayUnit,
       });
     }
 
@@ -278,7 +283,7 @@ function detectWorkoutPRs(workoutData) {
       if (w.id === workoutData.id) return;
       (w.exercises || []).forEach(function (prevEx) {
         if ((prevEx.name || "").toLowerCase().trim() === exName) {
-          const vol = workoutSetsForSummary(prevEx).reduce(function (sum, s) {
+          const vol = comparableSets(prevEx, w).reduce(function (sum, s) {
             return sum + (parseFloat(s.weight) || 0) * (parseInt(s.reps) || 0) * (s.repeat || 1);
           }, 0);
           if (vol > prevMaxVolume) prevMaxVolume = vol;
@@ -291,8 +296,8 @@ function detectWorkoutPRs(workoutData) {
         exercise: ex.name,
         type: "VOLUME PR",
         value: formatVolume(currentVolume),
-        unit: settings.weightUnit,
-        delta: formatVolume(currentVolume - prevMaxVolume) + " " + settings.weightUnit,
+        unit: displayUnit,
+        delta: formatVolume(currentVolume - prevMaxVolume) + " " + displayUnit,
       });
     }
   });

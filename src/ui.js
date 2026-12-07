@@ -46,8 +46,11 @@ function showUndoToast(message, undoCallback) {
   toast.innerHTML =
     "<span>" +
     message +
-    "</span><button onclick=\"this.parentElement._undoFn();this.parentElement.remove()\">Undo</button>";
-  toast._undoFn = undoCallback;
+    '</span><button type="button">Undo</button>';
+  toast.querySelector("button").addEventListener("click", () => {
+    toast.remove();
+    undoCallback();
+  });
   document.body.appendChild(toast);
   requestAnimationFrame(() => toast.classList.add("show"));
   const timer = setTimeout(() => {

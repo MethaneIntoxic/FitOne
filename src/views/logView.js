@@ -1502,6 +1502,11 @@ function readWorkoutDraft() {
   }
 }
 
+function workoutDraftSupported() {
+  return !!$("startWorkoutLabel") && !!$("workoutDraftStatus") &&
+    typeof WORKOUT_DRAFT_KEY !== "undefined" && typeof commitWorkoutRecords === "function";
+}
+
 function lockPendingWorkoutFields() {
   let pending = false;
   try { pending = !!localStorage.getItem(WORKOUT_PENDING_KEY); } catch { /* storage unavailable */ }
@@ -1521,7 +1526,7 @@ function updateWorkoutDraftUi() {
 }
 
 function captureWorkoutDraft() {
-  if (restoringWorkout || savingWorkout) return;
+  if (!workoutDraftSupported() || restoringWorkout || savingWorkout) return;
   const saved = readWorkoutDraft();
   const previous = workoutDraft || saved;
   if (previous && (
@@ -1558,6 +1563,7 @@ function captureWorkoutDraft() {
 }
 
 function restoreWorkoutDraft(draft) {
+  if (!workoutDraftSupported()) return;
   restoringWorkout = true;
   workoutDraft = draft;
   if (_gpsWatchId != null) stopGpsTracking();
@@ -1593,6 +1599,7 @@ function restoreWorkoutDraft(draft) {
 }
 
 function openWorkoutDraft(protocol, scheduled) {
+  if (!workoutDraftSupported()) return;
   const saved = readWorkoutDraft();
   if (saved && (!workoutDraft || saved.id !== workoutDraft.id || saved.revision > workoutDraft.revision)) {
     restoreWorkoutDraft(saved);
@@ -1616,9 +1623,12 @@ function openWorkoutDraft(protocol, scheduled) {
     if (scheduled) workoutDraft = { scheduled };
     captureWorkoutDraft();
   }
+  refreshWorkoutHistory();
+  refreshCommittedWorkouts().then(refreshWorkoutHistory).catch(() => {});
 }
 
 function refreshWorkoutHistory() {
+  if (!workoutDraftSupported()) return;
   const normalize = value => String(value || "").trim().toLowerCase().replace(/\s+/g, " ");
   const rows = Array.from($("exerciseRows").children);
   if (!rows.length) return;
@@ -1680,6 +1690,7 @@ function refreshWorkoutHistory() {
       use.dataset.weight = set.weight;
       use.dataset.reps = set.reps;
       use.dataset.unit = knownUnit ? unit : "";
+      use.dataset.historyKey = JSON.stringify([session.id, session.date, identity, ordinal, value]);
       use.textContent = distinct.length === 1 ? "Use last" : "Use last: " + value;
       slot.append(use);
       if (choice !== 0 || distinct.length !== 1 || !knownUnit || assisted) return;
@@ -1703,7 +1714,22 @@ function convertWorkoutWeight(weight, sourceUnit, targetUnit) {
 
 function useLastWorkoutSet(button) {
   const index = button.dataset.rowIndex;
-  const apply = (sourceUnit) => {
+  const apply = async (sourceUnit) => {
+    const draftId = workoutDraft?.id;
+    const row = $("exrow_" + index);
+    try {
+      await refreshCommittedWorkouts();
+    } catch {
+      showToast("Could not verify the previous set.", "warning");
+      return;
+    }
+    if (workoutDraft?.id !== draftId || $("exrow_" + index) !== row) return;
+    refreshWorkoutHistory();
+    const options = $("exprg_" + index).querySelectorAll("[data-history-key]");
+    if (!Array.from(options).some(option => option.dataset.historyKey === button.dataset.historyKey)) {
+      showToast("Set history changed. Review the latest values first.", "info");
+      return;
+    }
     const targetUnit = workoutDraft?.weightUnit || settings.weightUnit || "kg";
     $("extargetwt_" + index).value = convertWorkoutWeight(Number(button.dataset.weight), sourceUnit, targetUnit);
     $("extargetreps_" + index).value = button.dataset.reps;
@@ -1886,6 +1912,10 @@ function stopGpsTracking() {
 }
 
 async function logWorkout() {
+  if (!workoutDraftSupported()) {
+    showToast("Reload FitOne to use the updated workout form.", "info");
+    return;
+  }
   if (savingWorkout) return;
   clearFormErrors();
   const name = $("workoutName").value.trim();
@@ -2040,7 +2070,7 @@ async function logWorkout() {
   saveButton.disabled = true;
   let result;
   try {
-    result = await commitWorkoutRecords({ entry, sets: flatSets, cardio });
+    result = await commitWorkoutRecords({ entry, sets: flatSets, cardio, revision: draft.revision });
   } catch {
     lockPendingWorkoutFields();
     $("workoutDraftStatus").textContent = "Workout could not be saved. Retry to keep the same session.";
@@ -2051,8 +2081,13 @@ async function logWorkout() {
     formCard.inert = false;
     saveButton.disabled = false;
   }
+  if (result.stale) {
+    restoreWorkoutDraft(readWorkoutDraft());
+    showToast("Draft changed or was discarded before saving.", "info");
+    return;
+  }
   const storedDraft = readWorkoutDraft();
-  if (storedDraft?.id === entry.id) {
+  if (storedDraft?.id === entry.id && (storedDraft.revision === draft.revision || !result.added)) {
     try { localStorage.removeItem(WORKOUT_DRAFT_KEY); } catch { /* already committed */ }
   }
   restoreWorkoutDraft(readWorkoutDraft());
@@ -2069,7 +2104,7 @@ async function logWorkout() {
     if (ex.machineSetupNotes) upsertMachineSetup(ex.name, ex.gymName, ex.machineSetupNotes);
   }
   const prs = typeof checkWorkoutForPRs === "function"
-    ? checkWorkoutForPRs(savedExercises, entry.date, entry.id)
+    ? checkWorkoutForPRs(savedExercises, entry.date, entry.id, entry.weightUnit)
     : [];
   const card = $("workoutFormCard");
   if (card) { card.classList.add("log-success"); setTimeout(() => card.classList.remove("log-success"), 600); }
@@ -2232,17 +2267,25 @@ function deleteWorkout(id) {
   const data = loadData(KEYS.workouts);
   const item = data.find((w) => w.id === id);
   if (!item) return;
-  const removeWorkout = () => {
-    if (item.timestamp && Date.now() - item.timestamp < 2 * 60 * 1000) trackUXTelemetry("logging.deletedEntryImmediately");
-    const filtered = data.filter((w) => w.id !== id);
-    saveData(KEYS.workouts, filtered);
+  const removeWorkout = async () => {
+    let removed;
+    try {
+      removed = await changeWorkoutRecord(id);
+    } catch {
+      showToast("Workout could not be deleted.", "error");
+      return;
+    }
+    if (!removed) return;
+    if (removed.timestamp && Date.now() - removed.timestamp < 2 * 60 * 1000) trackUXTelemetry("logging.deletedEntryImmediately");
     notifyDataChangedFromLog("deleteWorkout");
-    showUndoToast((item.name || "Workout") + " deleted", () => {
-      trackUXTelemetry("logging.undoCount");
-      const current = loadData(KEYS.workouts);
-      current.push(item);
-      saveData(KEYS.workouts, current);
-      notifyDataChangedFromLog("undoDeleteWorkout");
+    showUndoToast((removed.name || "Workout") + " deleted", async () => {
+      try {
+        await changeWorkoutRecord(id, removed);
+        trackUXTelemetry("logging.undoCount");
+        notifyDataChangedFromLog("undoDeleteWorkout");
+      } catch {
+        showToast("Workout could not be restored.", "error");
+      }
     });
   };
 
@@ -2670,6 +2713,7 @@ function refreshLog() {
   renderRecentFoodList(allFood);
   renderRecentWorkoutList(allWorkouts);
   renderBodyHistoryList(allBody);
+  refreshWorkoutHistory();
 
   populateProtocolSelect();
   refreshFavorites();
@@ -2710,9 +2754,9 @@ function initLogEvents() {
     if (workoutDraft || exRows.childElementCount) changedWorkout();
   });
   workoutRowsObserver.observe(exRows, { childList: true });
-  restoreWorkoutDraft(readWorkoutDraft());
+  if (workoutDraftSupported()) restoreWorkoutDraft(readWorkoutDraft());
   window.addEventListener("storage", event => {
-    if (event.key !== WORKOUT_DRAFT_KEY || savingWorkout) return;
+    if (!workoutDraftSupported() || event.key !== WORKOUT_DRAFT_KEY || savingWorkout) return;
     restoreWorkoutDraft(readWorkoutDraft());
     if (!event.newValue) {
       refreshCommittedWorkouts().then(() => {

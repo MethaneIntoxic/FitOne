@@ -177,9 +177,199 @@ test("legacy weight requires a unit choice and targets remain separate from actu
   await expect(page.locator("#exprg_1")).toContainText("unit unrecorded");
   await page.getByRole("button", { name: "Use last", exact: true }).press("Enter");
   await expect(page.locator("#extargetwt_1")).toHaveValue("");
+  await expect(page.locator("#confirmCancel")).toBeFocused();
   await page.getByRole("button", { name: "Use lbs", exact: true }).press("Enter");
   await expect(page.locator("#extargetwt_1")).toHaveValue("49.9");
   await expect(page.locator("#extargetreps_1")).toHaveValue("8");
   await expect(page.locator("#exreps_1")).toHaveValue("");
   await expect(page.locator("#exwt_1")).toHaveValue("");
+});
+
+declare function loadEntityRecords(): Promise<Array<{key: string; value: unknown[]}>>;
+declare function writeEntityRecord(key: string, value: unknown[]): Promise<boolean>;
+declare function refreshCommittedWorkouts(): Promise<void>;
+declare function checkWorkoutForPRs(exercises: unknown[], date: string, exclude: string, unit: string): unknown[];
+
+async function startNamedWorkout(page: Page, name: string) {
+  await page.getByRole("tab", { name: "Today", exact: true }).press("Enter");
+  await page.getByRole("button", { name: "Start workout", exact: true }).press("Enter");
+  await expect(page.locator("#workoutName")).toBeFocused();
+  await page.locator("#workoutName").fill(name);
+}
+
+async function expectDurableWorkouts(page: Page, names: string[]) {
+  await expect.poll(() => page.evaluate(async () => {
+    const row = (await loadEntityRecords()).find(item => item.key === KEYS.workouts);
+    return (row?.value as Array<{ name: string }> | undefined)?.map(entry => entry.name).sort() || [];
+  })).toEqual(names.slice().sort());
+}
+
+test("recovers a confirmed fallback save when IndexedDB returns, even after a failed migration", async ({ page }) => {
+  await page.addInitScript(() => {
+    if (localStorage.getItem("review-outage") === "1") {
+      Object.defineProperty(window, "indexedDB", { value: undefined });
+      return;
+    }
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (record, ...args) {
+      const request = put.call(this, record, ...args);
+      if (record.key === "ft_cardios" && localStorage.getItem("review-abort") === "1") {
+        request.addEventListener("success", () => this.transaction.abort(), { once: true });
+      }
+      return request;
+    };
+  });
+  await openFitOne(page);
+  await startNamedWorkout(page, "Original session");
+  await page.locator("#saveWorkoutBtn").press("Enter");
+  await expectDurableWorkouts(page, ["Original session"]);
+  await page.evaluate(() => localStorage.setItem("review-outage", "1"));
+  await page.reload();
+  await page.evaluate(() => entityStoreReady);
+  await startNamedWorkout(page, "Outage ride");
+  await page.locator("#workoutType").selectOption("cardio");
+  await page.locator("#workoutDuration").fill("10");
+  await page.locator("#saveWorkoutBtn").press("Enter");
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("ft_workouts"))).toContain("Outage ride");
+  await page.evaluate(() => {
+    localStorage.removeItem("review-outage");
+    localStorage.setItem("review-abort", "1");
+  });
+  await page.reload();
+  await page.evaluate(() => entityStoreReady);
+  await expectDurableWorkouts(page, ["Original session"]);
+  expect(await page.evaluate(() => localStorage.getItem("ft_workouts"))).toContain("Outage ride");
+  await page.evaluate(() => localStorage.removeItem("review-abort"));
+  for (let i = 0; i < 2; i++) {
+    await page.reload();
+    await page.evaluate(() => entityStoreReady);
+    await expectDurableWorkouts(page, ["Original session", "Outage ride"]);
+    const rows = await page.evaluate(() => loadData(KEYS.cardios));
+    expect(rows).toHaveLength(1);
+    expect(await page.evaluate(() => localStorage.getItem("ft_workouts"))).toBeNull();
+  }
+});
+
+test("confirming an old workout deletion preserves another tab's save and supports undo", async ({ page, context }) => {
+  await openFitOne(page);
+  await startNamedWorkout(page, "Old session");
+  await page.locator("#saveWorkoutBtn").press("Enter");
+  await expectDurableWorkouts(page, ["Old session"]);
+  const mirror = await context.newPage();
+  await openFitOne(mirror);
+  await mirror.locator("#panel-today [data-delete-workout]").press("Enter");
+  await expect(mirror.locator(".confirm-message")).toContainText("Old session");
+  await startNamedWorkout(page, "New session");
+  await page.locator("#saveWorkoutBtn").press("Enter");
+  await expectDurableWorkouts(page, ["Old session", "New session"]);
+  await mirror.locator("#confirmOk").press("Enter");
+  await expectDurableWorkouts(mirror, ["New session"]);
+  await mirror.locator(".toast-undo").getByRole("button", { name: "Undo" }).click();
+  await expectDurableWorkouts(mirror, ["Old session", "New session"]);
+});
+
+test("discard invalidates a workout save already waiting for the shared lock", async ({ page, context }) => {
+  await openFitOne(page);
+  await startNamedWorkout(page, "Discard while waiting");
+  const mirror = await context.newPage();
+  await openFitOne(mirror);
+  await mirror.getByRole("button", { name: "Resume workout" }).press("Enter");
+  await mirror.evaluate(() => new Promise<void>(acquired => {
+    navigator.locks.request("fitone-workout-save", () => new Promise<void>(release => {
+      Object.assign(window, { releaseReviewLock: release });
+      acquired();
+    }));
+  }));
+  await page.locator("#saveWorkoutBtn").press("Enter");
+  await expect.poll(() => page.evaluate(async () => (await navigator.locks.query()).pending.some(lock => lock.name === "fitone-workout-save"))).toBe(true);
+  await mirror.getByRole("button", { name: "Discard draft" }).press("Enter");
+  await mirror.locator("#confirmOk").press("Enter");
+  await expect(mirror.locator("#workoutName")).toHaveValue("");
+  await mirror.evaluate(() => (window as unknown as { releaseReviewLock: () => void }).releaseReviewLock());
+  await expect(page.locator(".toast")).toContainText("discarded before saving");
+  await expectDurableWorkouts(page, []);
+});
+
+test("save-side PR checks convert known units and skip unrecorded units", async ({ page }) => {
+  await openFitOne(page);
+  const result = await page.evaluate(() => {
+    const exercise = (name: string, weight: number) => ({ name, weight, reps: 8, sets: 3 });
+    saveData(KEYS.workouts, [
+      { id: "kg", weightUnit: "kg", exercises: [exercise("Smith bench", 60)] },
+      { id: "legacy", exercises: [exercise("Smith bench", 400), exercise("Cable row", 10)] },
+    ]);
+    const lower = exercise("Smith bench", 110);
+    const higher = exercise("Smith bench", 140);
+    const unknown = exercise("Cable row", 30);
+    const summary = (row: {name: string; weight: number; reps: number}) => detectWorkoutPRs({
+      weightUnit: "lbs",
+      exercises: [{ name: row.name, sets: [{ weight: row.weight, reps: row.reps }] }],
+    });
+    return {
+      lower: checkWorkoutForPRs([lower], today(), "new", "lbs"),
+      higher: checkWorkoutForPRs([higher], today(), "new", "lbs"),
+      unknown: checkWorkoutForPRs([unknown], today(), "other", "lbs"),
+      summaryLower: summary(lower),
+      summaryUnknown: summary(unknown),
+    };
+  });
+  expect(result.lower).toEqual([]);
+  expect(result.higher).toContainEqual(expect.objectContaining({ type: "weight", value: 140, weightUnit: "lbs" }));
+  expect(result.unknown).toEqual([]);
+  expect(result.summaryLower).toEqual([]);
+  expect(result.summaryUnknown).toEqual([]);
+});
+
+test("deleted history is removed when returning to a draft and rechecked before Use last", async ({ page, context }) => {
+  await openFitOne(page);
+  await page.evaluate(async () => {
+    await writeEntityRecord(KEYS.workouts, [{ id: "history", name: "History", date: today(), type: "strength", weightUnit: "kg", exercises: [{ name: "Smith bench", weight: 55, reps: 9, sets: 2 }] }]);
+    await refreshCommittedWorkouts();
+  });
+  await startNamedWorkout(page, "Draft");
+  await page.locator('[data-action="addExerciseRow"]').press("Enter");
+  await page.locator("#exname_1").fill("Smith bench");
+  await page.locator("#exname_1").press("Tab");
+  await expect(page.locator("#exprg_1")).toContainText("55 kg × 9");
+  const mirror = await context.newPage();
+  await openFitOne(mirror);
+  await mirror.locator("#panel-today [data-delete-workout=history]").press("Enter");
+  await mirror.locator("#confirmOk").press("Enter");
+  await expectDurableWorkouts(mirror, []);
+  await page.getByRole("button", { name: "Use last", exact: true }).press("Enter");
+  await expect(page.locator("#exprg_1")).toContainText("No comparable set history");
+  await expect(page.locator("#extargetwt_1")).toHaveValue("");
+  await page.getByRole("tab", { name: "Today", exact: true }).press("Enter");
+  await page.getByRole("button", { name: "Resume workout" }).press("Enter");
+  await expect(page.locator("#exprg_1")).toContainText("No comparable set history");
+});
+
+test("an aborted IndexedDB workout write leaves no linked rows and retry writes each once", async ({ page }) => {
+  await page.addInitScript(() => {
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (record, ...args) {
+      const request = put.call(this, record, ...args);
+      if (record.key === "ft_cardios" && localStorage.getItem("review-abort") === "1") {
+        request.addEventListener("success", () => this.transaction.abort(), { once: true });
+      }
+      return request;
+    };
+  });
+  await openFitOne(page);
+  await startNamedWorkout(page, "Atomic ride");
+  await page.locator("#workoutType").selectOption("cardio");
+  await page.locator("#workoutDuration").fill("25");
+  await page.locator('[data-action="addExerciseRow"]').press("Enter");
+  await page.locator("#exname_1").fill("Warm-up");
+  await page.evaluate(() => localStorage.setItem("review-abort", "1"));
+  await page.locator("#saveWorkoutBtn").press("Enter");
+  await expect(page.locator("#workoutDraftStatus")).toContainText("could not be saved");
+  const counts = () => page.evaluate(async () => {
+    const rows = await loadEntityRecords();
+    return [KEYS.workouts, KEYS.strengthSets, KEYS.cardios].map(key => rows.find(row => row.key === key)?.value.length || 0);
+  });
+  expect(await counts()).toEqual([0, 0, 0]);
+  await page.evaluate(() => localStorage.removeItem("review-abort"));
+  await page.locator("#saveWorkoutBtn").press("Enter");
+  await expect.poll(counts).toEqual([1, 1, 1]);
 });

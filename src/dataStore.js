@@ -107,6 +107,8 @@ const ENTITY_DB_NAME = "fitone_entities_v1";
 const ENTITY_DB_STORE = "entities";
 const WORKOUT_DRAFT_KEY = "ft_workout_draft_v1";
 const WORKOUT_PENDING_KEY = "ft_workout_pending_v1";
+const WORKOUT_DELETIONS_KEY = "ft_workout_deletions_v1";
+const WORKOUT_ENTITY_KEYS = [KEYS.strengthSets, KEYS.cardios, KEYS.workouts];
 
 let _entityStoreCache = Object.create(null);
 let _entityDbPromise = null;
@@ -197,7 +199,7 @@ function loadEntityRecords() {
 
 function clearEntityStore() {
   _entityStoreCache = Object.create(null);
-  for (const key of [WORKOUT_DRAFT_KEY, WORKOUT_PENDING_KEY]) {
+  for (const key of [WORKOUT_DRAFT_KEY, WORKOUT_PENDING_KEY, WORKOUT_DELETIONS_KEY]) {
     try { localStorage.removeItem(key); } catch { /* storage unavailable */ }
   }
   ENTITY_KEYS.forEach(function (key) {
@@ -230,14 +232,105 @@ if (typeof window !== "undefined") {
   window.clearEntityStore = clearEntityStore;
 }
 
+function withWorkoutWriteLock(callback) {
+  return typeof navigator !== "undefined" && navigator.locks
+    ? navigator.locks.request("fitone-workout-save", callback)
+    : callback();
+}
+
+function appendWorkoutRows(current, incoming) {
+  const ids = new Set(current.map(row => row.id));
+  return current.concat(incoming.filter(row => !ids.has(row.id)));
+}
+
+// Read and update the current records in the same transaction, including across tabs.
+function updateWorkoutStores(db, keys, update) {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(ENTITY_DB_STORE, "readwrite");
+    const store = tx.objectStore(ENTITY_DB_STORE);
+    const values = {};
+    let remaining = keys.length;
+    let failure;
+    let result;
+    for (const key of keys) {
+      const request = store.get(key);
+      request.onsuccess = () => {
+        values[key] = request.result?.value || [];
+        if (--remaining) return;
+        try {
+          result = update(values);
+          for (const entityKey of keys) {
+            store.put({ key: entityKey, value: values[entityKey], updatedAt: Date.now() });
+          }
+        } catch (error) {
+          failure = error;
+          tx.abort();
+        }
+      };
+    }
+    tx.oncomplete = () => resolve({ values, result });
+    tx.onabort = () => reject(failure || tx.error || new Error("Workout storage transaction aborted"));
+  });
+}
+
+function workoutFallbackKeys() {
+  return [...WORKOUT_ENTITY_KEYS, WORKOUT_DELETIONS_KEY];
+}
+
+function readWorkoutFallback() {
+  const stored = Object.fromEntries(workoutFallbackKeys().map(key => [key, localStorage.getItem(key)]));
+  return {
+    stored,
+    pendingId: JSON.parse(localStorage.getItem(WORKOUT_PENDING_KEY) || "null")?.entry.id,
+  };
+}
+
+function mergeWorkoutFallback(values, { stored, pendingId }) {
+  const deleted = new Set(JSON.parse(stored[WORKOUT_DELETIONS_KEY] || "[]"));
+  for (const key of WORKOUT_ENTITY_KEYS) {
+    const localRows = JSON.parse(stored[key] || "[]");
+    const complete = localRows.filter(row => !pendingId || (key === KEYS.workouts
+      ? row.id !== pendingId
+      : row.workout_id !== pendingId));
+    values[key] = appendWorkoutRows(values[key], complete);
+  }
+  values[KEYS.workouts] = values[KEYS.workouts].filter(row => !deleted.has(row.id));
+}
+
+function clearReconciledWorkoutFallback(fallback) {
+  for (const [key, value] of Object.entries(fallback.stored)) {
+    if (localStorage.getItem(key) === value) localStorage.removeItem(key);
+  }
+}
+
+async function reconcileWorkoutFallback() {
+  return withWorkoutWriteLock(async () => {
+    const fallback = readWorkoutFallback();
+    if (Object.values(fallback.stored).every(value => value === null)) return;
+    const db = await openEntityDb();
+    const { values } = await updateWorkoutStores(db, WORKOUT_ENTITY_KEYS, rows => mergeWorkoutFallback(rows, fallback));
+    Object.assign(_entityStoreCache, values);
+    // Retain changed keys and any unfinished journal for a later replay.
+    if (!fallback.pendingId) clearReconciledWorkoutFallback(fallback);
+  });
+}
+
 function hydrateEntityStoreFromIndexedDb() {
-  return loadEntityRecords()
+  return reconcileWorkoutFallback()
+    .catch(() => { /* a failed transaction leaves the fallback intact */ })
+    .then(loadEntityRecords)
     .then(function (rows) {
       const dbMap = Object.create(null);
       rows.forEach(function (row) {
         if (!row || !row.key) return;
         dbMap[row.key] = row.value;
       });
+
+      // If reconciliation failed, expose both copies without discarding the fallback.
+      const fallback = readWorkoutFallback();
+      const workouts = Object.fromEntries(WORKOUT_ENTITY_KEYS.map(key => [key, dbMap[key] || []]));
+      mergeWorkoutFallback(workouts, fallback);
+      Object.assign(dbMap, workouts);
 
       const writes = [];
       ENTITY_KEYS.forEach(function (key) {
@@ -257,6 +350,7 @@ function hydrateEntityStoreFromIndexedDb() {
         })
         .finally(function () {
           ENTITY_KEYS.forEach(function (key) {
+            if (WORKOUT_ENTITY_KEYS.includes(key)) return;
             try {
               localStorage.removeItem(key);
             } catch {
@@ -340,88 +434,101 @@ function saveData(key, data) {
 async function commitWorkoutRecords(records) {
   await entityStoreReady;
   const db = await openEntityDb().catch(() => null);
-  const keys = [KEYS.strengthSets, KEYS.cardios, KEYS.workouts];
-
-  const append = (current, incoming) => {
-    const ids = new Set(current.map(row => row.id));
-    return current.concat(incoming.filter(row => !ids.has(row.id)));
-  };
-  const updateCache = (values) => {
-    for (const key of keys) _entityStoreCache[key] = values[key];
-  };
-
-  const commit = async () => {
+  return withWorkoutWriteLock(async () => {
     const pending = JSON.parse(localStorage.getItem(WORKOUT_PENDING_KEY) || "null");
     if (pending && pending.entry.id !== records.entry.id) {
       throw new Error("Finish saving the pending workout first");
     }
     const { entry, sets, cardio } = pending || records;
+    const draftIsCurrent = () => {
+      const draft = JSON.parse(localStorage.getItem(WORKOUT_DRAFT_KEY) || "null");
+      return draft && draft.id === entry.id && draft.revision === records.revision;
+    };
     const incoming = {
       [KEYS.workouts]: [entry],
       [KEYS.strengthSets]: sets,
       [KEYS.cardios]: cardio ? [cardio] : [],
     };
-    const next = {};
+    const append = (values) => {
+      for (const key of WORKOUT_ENTITY_KEYS) values[key] = appendWorkoutRows(values[key], incoming[key]);
+    };
+
     if (!db) {
-      // The journal survives partial writes and replays with the same IDs on retry.
-      // Do not announce success or remove the draft until all writes succeed.
-      for (const key of keys) next[key] = JSON.parse(localStorage.getItem(key) || "[]");
-      const alreadySaved = next[KEYS.workouts].some(row => row.id === entry.id);
-      if (!alreadySaved || pending) {
+      const values = Object.fromEntries(WORKOUT_ENTITY_KEYS.map(key => [key, JSON.parse(localStorage.getItem(key) || "[]")]));
+      const exists = values[KEYS.workouts].some(row => row.id === entry.id);
+      if (!pending && !exists && !draftIsCurrent()) return { stale: true };
+      if (pending || !exists) {
         localStorage.setItem(WORKOUT_PENDING_KEY, JSON.stringify({ entry, sets, cardio }));
-        for (const key of keys) {
-          next[key] = append(next[key], incoming[key]);
-          localStorage.setItem(key, JSON.stringify(next[key]));
-        }
+        append(values);
+        for (const key of WORKOUT_ENTITY_KEYS) localStorage.setItem(key, JSON.stringify(values[key]));
         localStorage.removeItem(WORKOUT_PENDING_KEY);
       }
-      updateCache(next);
-      return { added: !alreadySaved || !!pending, entry };
+      Object.assign(_entityStoreCache, values);
+      return { added: !exists || !!pending, entry };
     }
 
-    // IndexedDB serializes this operation across tabs. Read inside the transaction.
-    const added = await new Promise((resolve, reject) => {
-      const tx = db.transaction(ENTITY_DB_STORE, "readwrite");
-      const store = tx.objectStore(ENTITY_DB_STORE);
-      let remaining = keys.length;
-      let exists = false;
-      for (const key of keys) {
-        const request = store.get(key);
-        request.onsuccess = () => {
-          next[key] = request.result?.value || [];
-          if (--remaining) return;
-          exists = next[KEYS.workouts].some(row => row.id === entry.id);
-          if (!exists || pending) {
-            for (const entityKey of keys) {
-              next[entityKey] = append(next[entityKey], incoming[entityKey]);
-              store.put({ key: entityKey, value: next[entityKey], updatedAt: Date.now() });
-            }
-          }
-        };
-      }
-      tx.oncomplete = () => resolve(!exists);
-      tx.onabort = () => reject(tx.error || new Error("Workout storage transaction aborted"));
+    const fallback = readWorkoutFallback();
+    const { values, result } = await updateWorkoutStores(db, WORKOUT_ENTITY_KEYS, next => {
+      mergeWorkoutFallback(next, fallback);
+      const exists = next[KEYS.workouts].some(row => row.id === entry.id);
+      if (!pending && !exists && !draftIsCurrent()) return { stale: true };
+      if (pending || !exists) append(next);
+      return { added: !exists || !!pending, entry };
     });
-    updateCache(next);
-    if (pending) localStorage.removeItem(WORKOUT_PENDING_KEY);
-    return { added, entry };
-  };
+    Object.assign(_entityStoreCache, values);
+    if (pending) {
+      localStorage.removeItem(WORKOUT_PENDING_KEY);
+      clearReconciledWorkoutFallback(fallback);
+    }
+    return result;
+  });
+}
 
-  if (typeof navigator !== "undefined" && navigator.locks) {
-    return navigator.locks.request("fitone-workout-save", commit);
-  }
-  return commit();
+async function changeWorkoutRecord(id, restore) {
+  await entityStoreReady;
+  const db = await openEntityDb().catch(() => null);
+  return withWorkoutWriteLock(async () => {
+    const fallback = readWorkoutFallback();
+    if (fallback.pendingId === id) throw new Error("Finish the pending save before changing this workout");
+    const update = values => {
+      const current = values[KEYS.workouts];
+      const item = current.find(row => row.id === id);
+      values[KEYS.workouts] = restore
+        ? appendWorkoutRows(current, [restore])
+        : current.filter(row => row.id !== id);
+      return item;
+    };
+    if (db) {
+      const { values, result } = await updateWorkoutStores(db, WORKOUT_ENTITY_KEYS, next => {
+        mergeWorkoutFallback(next, fallback);
+        return update(next);
+      });
+      Object.assign(_entityStoreCache, values);
+      if (!fallback.pendingId) clearReconciledWorkoutFallback(fallback);
+      return result;
+    }
+    const values = { [KEYS.workouts]: JSON.parse(localStorage.getItem(KEYS.workouts) || "[]") };
+    const item = update(values);
+    const deleted = new Set(JSON.parse(localStorage.getItem(WORKOUT_DELETIONS_KEY) || "[]"));
+    if (restore) deleted.delete(id);
+    else deleted.add(id);
+    localStorage.setItem(WORKOUT_DELETIONS_KEY, JSON.stringify([...deleted]));
+    localStorage.setItem(KEYS.workouts, JSON.stringify(values[KEYS.workouts]));
+    Object.assign(_entityStoreCache, values);
+    return item;
+  });
 }
 
 async function refreshCommittedWorkouts() {
   await entityStoreReady;
-  const keys = [KEYS.workouts, KEYS.strengthSets, KEYS.cardios];
   const rows = await loadEntityRecords().catch(() => null);
-  for (const key of keys) {
-    _entityStoreCache[key] = rows
-      ? rows.find(row => row.key === key)?.value || []
-      : JSON.parse(localStorage.getItem(key) || "[]");
+  if (!rows) {
+    for (const key of WORKOUT_ENTITY_KEYS) _entityStoreCache[key] = JSON.parse(localStorage.getItem(key) || "[]");
+    return;
   }
+  const values = Object.fromEntries(WORKOUT_ENTITY_KEYS.map(key => [key, rows.find(row => row.key === key)?.value || []]));
+  mergeWorkoutFallback(values, readWorkoutFallback());
+  Object.assign(_entityStoreCache, values);
 }
 
 function emitDataChange(detail) {

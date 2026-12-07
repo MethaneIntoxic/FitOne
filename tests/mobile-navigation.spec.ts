@@ -23,6 +23,7 @@ test("set up a log and save a workout on a phone", async ({ page }) => {
   await name.fill("Morning walk");
   await page.getByLabel("Duration (min)", { exact: true }).fill("25");
   await page.getByRole("button", { name: "Save workout", exact: true }).click();
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("ft_workout_draft_v1"))).toBeNull();
   await page.reload();
   await page.getByRole("tab", { name: "Today", exact: true }).click();
   await page.locator("#igniteSessionBtn").click();
