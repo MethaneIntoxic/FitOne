@@ -151,11 +151,24 @@ function checkWorkoutForPRs(exercises, date) {
   return all;
 }
 
+const LEGACY_PR_LABELS = new Map([
+  ["weight", ["\u{1F3CB}\uFE0F", "Weight PR"]],
+  ["reps", ["\u{1F4AA}", "Rep PR"]],
+  ["volume", ["\u{1F4CA}", "Volume PR"]],
+  ["est1RM", ["\u{1F525}", "Est. 1RM PR"]],
+]);
+
 function formatPRLabel(pr) {
   const label = String(pr.label || "");
-  // Earlier versions stored these prefixes as part of the generated label.
-  return label.replace(/^(?:\u{1F3CB}\uFE0F Weight PR:|\u{1F4AA} Rep PR:|\u{1F4CA} Volume PR:|\u{1F525} Est\. 1RM PR:)/u,
-    (prefix) => prefix.slice(prefix.indexOf(" ") + 1));
+  const format = LEGACY_PR_LABELS.get(pr.type);
+  if (!format || !Number.isFinite(pr.value) || !Number.isFinite(pr.previousBest)) return label;
+  if (pr.type === "reps" && !Number.isFinite(pr.atWeight)) return label;
+
+  // Require the full label to match what the old generator wrote for this record.
+  const [icon, title] = format;
+  const atWeight = pr.type === "reps" ? " @ " + pr.atWeight : "";
+  const generated = title + ": " + pr.value + atWeight + " (prev: " + pr.previousBest + ")";
+  return label === icon + " " + generated ? generated : label;
 }
 
 function celebratePRs(prList) {

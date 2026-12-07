@@ -22,7 +22,7 @@ function normalizePRsForSummary(prs) {
       value: pr.value,
       unit: unitMap[pr.type] || "",
       delta: pr.previousBest ? ((Number(pr.value) || 0) - (Number(pr.previousBest) || 0)).toFixed(1) + " " + (unitMap[pr.type] || "") : "",
-      label: pr.label || "",
+      label: typeof formatPRLabel === "function" ? formatPRLabel(pr) : (pr.label || ""),
     };
   });
 }

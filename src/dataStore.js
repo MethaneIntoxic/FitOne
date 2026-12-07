@@ -850,7 +850,7 @@ function getRecentActivity(limit) {
       timeline.push({
         id: "ach-" + id,
         type: "achievement",
-        icon: def ? achievementIcon(def.category) : "emoji_events",
+        icon: def && typeof achievementIcon === "function" ? achievementIcon(def.category) : "emoji_events",
         title: "Achievement unlocked",
         subtitle: def && def.name ? def.name : id,
         context: "FitOne",

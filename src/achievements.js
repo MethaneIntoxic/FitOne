@@ -311,12 +311,14 @@ function renderAchievementGallery() {
   html += '<div class="achievement-pct">' + progress.pct + '% complete</div>';
 
   Object.entries(categories).forEach(([cat, defs]) => {
+    // A v12 shell can reload this unversioned script before it has the new UI helpers.
+    const icon = '<span class="material-symbols-outlined" aria-hidden="true">' + achievementIcon(cat) + '</span>';
     const catLabel = cat.charAt(0).toUpperCase() + cat.slice(1);
     html += '<div class="achievement-category"><div class="achievement-cat-title">' + catLabel + '</div><div class="achievement-grid">';
     defs.forEach(def => {
       const isUnlocked = !!unlocked[def.id];
       html += '<div class="achievement-badge' + (isUnlocked ? ' unlocked' : ' locked') + '" title="' + escAttr(def.desc) + '">' +
-        '<span class="achievement-icon">' + symbolIcon(achievementIcon(def.category)) + '</span>' +
+        '<span class="achievement-icon">' + icon + '</span>' +
         '<span class="achievement-name">' + esc(def.name) + '</span>' +
         (isUnlocked ? '<span class="achievement-date">' + fmtDate(unlocked[def.id].date) + '</span>' : '') +
       '</div>';
