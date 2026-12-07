@@ -110,6 +110,7 @@ const WORKOUT_DRAFT_KEY = "ft_workout_draft_v1";
 const WORKOUT_PENDING_KEY = "ft_workout_pending_v1";
 const WORKOUT_DELETIONS_KEY = "ft_workout_deletions_v1";
 const WORKOUT_CHANGES_KEY = "ft_workout_changes_v1";
+const WATER_PENDING_KEY = "ft_water_pending_v1";
 const LOG_CHANGE_KEYS = { [KEYS.food]: "ft_food_log_changes_v1", [KEYS.body]: "ft_body_log_changes_v1" };
 const WORKOUT_ENTITY_KEYS = [KEYS.strengthSets, KEYS.cardios, KEYS.workouts];
 const MANAGED_ENTITY_KEYS = [
@@ -119,7 +120,6 @@ const MANAGED_CHANGE_KEYS = Object.fromEntries(MANAGED_ENTITY_KEYS.map(key => [k
 
 let _entityStoreCache = Object.create(null);
 let _entityDbPromise = null;
-let _entityHydrated = false;
 const managedBaseStamps = Object.create(null);
 
 function managedStoreStamp(values, key) {
@@ -155,7 +155,7 @@ function seedEntityCacheFromLocalStorage() {
 }
 
 const entityStorageScript = typeof document === "undefined" ? null : document.currentScript;
-const hasCurrentStorageShell = !entityStorageScript || entityStorageScript.dataset.entityStorage === "2";
+const hasCurrentStorageShell = !entityStorageScript || entityStorageScript.dataset.entityStorage === "2" && entityStorageScript.dataset.entityShell === "27";
 let entityUpgradeError;
 
 function openEntityDb() {
@@ -226,7 +226,7 @@ function writeEntityRecord(key, value) {
       tx.oncomplete = function () {
         resolve(true);
       };
-      tx.onerror = function () {
+      tx.onabort = function () {
         reject(tx.error || new Error("IndexedDB write failed"));
       };
     });
@@ -254,7 +254,7 @@ function loadEntityRecords({ rememberManagedBases = false } = {}) {
 }
 
 const ENTITY_FALLBACK_KEYS = [
-  ...ENTITY_KEYS, WORKOUT_PENDING_KEY, WORKOUT_DELETIONS_KEY, WORKOUT_CHANGES_KEY,
+  ...ENTITY_KEYS, WORKOUT_PENDING_KEY, WORKOUT_DELETIONS_KEY, WORKOUT_CHANGES_KEY, WATER_PENDING_KEY,
   ...Object.values(LOG_CHANGE_KEYS), ...Object.values(MANAGED_CHANGE_KEYS),
 ];
 
@@ -268,19 +268,66 @@ const entityFallback = {
   removeItem: key => localStorage.removeItem(entityFallbackKey(key)),
 };
 
+async function captureLegacyBrowserCopies() {
+  const copies = ENTITY_FALLBACK_KEYS.flatMap(key => {
+    const raw = localStorage.getItem(key);
+    return raw === null ? [] : [{ key, raw }];
+  });
+  return Promise.all(copies.map(async copy => ({ ...copy, digest: await legacyCopyDigest(copy.raw) })));
+}
+
+async function legacyCopyDigest(raw) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(raw));
+  return Array.from(new Uint8Array(digest));
+}
+
+// A plain legacy copy stays isolated. Only remember its identity when a
+// matching staged snapshot is verified in the same durable transaction.
+async function matchingLegacyDigest(key, raw) {
+  if (raw === null || localStorage.getItem(key) !== raw) return null;
+  return legacyCopyDigest(raw).catch(() => null);
+}
+
+function rememberLegacyCopy(current, key, raw, digest) {
+  if (digest && localStorage.getItem(key) === raw) {
+    current[VERIFIED_LEGACY_KEY] = { ...current[VERIFIED_LEGACY_KEY], [key]: digest };
+  }
+}
+
+function verifyLegacyBrowserCopies(records, copies) {
+  const captured = new Map(copies.map(copy => [copy.key, copy]));
+  const verified = { ...records.find(row => row.key === VERIFIED_LEGACY_KEY)?.value };
+  for (const key of ENTITY_FALLBACK_KEYS) {
+    const raw = localStorage.getItem(key);
+    const copy = captured.get(key);
+    if (raw !== (copy?.raw ?? null)) {
+      throw new Error("Older browser records changed. Both copies are retained.");
+    }
+    if (raw === null) continue;
+    const durable = records.find(row => row.key === key);
+    if (sameEntityRecords(verified[key], copy.digest)) continue;
+    try {
+      if (durable && sameEntityRecords(JSON.parse(raw), durable.value)) {
+        verified[key] = copy.digest;
+        continue;
+      }
+    } catch { /* An unreadable legacy copy remains pending. */ }
+    throw new Error("Delete All and Undo are paused while an older FitOne tab has retained browser records.");
+  }
+  return verified;
+}
+
 function assertNoPendingEntityData() {
   if (ENTITY_FALLBACK_KEYS.some(key => entityFallback.getItem(key) !== null)) {
     throw new Error("Delete All and Undo are paused while pending browser records need recovery. Both copies are retained.");
-  }
-  if (ENTITY_FALLBACK_KEYS.some(key => localStorage.getItem(key) !== null)) {
-    throw new Error("Delete All and Undo are paused while an older FitOne tab has retained browser records.");
   }
 }
 
 const CLEAR_PREFERENCES_RECOVERY_KEY = "ft_clear_preferences_recovery_v1";
 const CLEAR_PREFERENCES_COMMIT_KEY = "ft_clear_preferences_commit_v1";
 const UNDO_GENERATIONS_KEY = "ft_undo_generations_v1";
-const isEntityMetadata = key => key === CLEAR_PREFERENCES_COMMIT_KEY || key === UNDO_GENERATIONS_KEY;
+const VERIFIED_LEGACY_KEY = "ft_verified_legacy_v1";
+const isEntityMetadata = key => key === CLEAR_PREFERENCES_COMMIT_KEY || key === UNDO_GENERATIONS_KEY || key === VERIFIED_LEGACY_KEY;
 const CLEAR_PREFERENCE_KEYS = [KEYS.settings, "ft_onboarding_complete", "ft_last_backup_download_request", WORKOUT_DRAFT_KEY];
 
 function restoreClearPreferences(keys = CLEAR_PREFERENCE_KEYS) {
@@ -326,7 +373,7 @@ async function changeEntireEntityStore(update, before, after, expectedReceipt) {
     requireWritableEntityStorage();
     throw new Error("Browser storage is unavailable. The full set of records cannot be verified.");
   });
-  return withEntityWriteLocks(ENTITY_KEYS, () => new Promise((resolve, reject) => {
+  return withEntityWriteLocks(ENTITY_KEYS, () => captureLegacyBrowserCopies().then(legacyCopies => new Promise((resolve, reject) => {
     const tx = db.transaction(ENTITY_DB_STORE, "readwrite");
     const store = tx.objectStore(ENTITY_DB_STORE);
     const request = store.getAll();
@@ -339,6 +386,7 @@ async function changeEntireEntityStore(update, before, after, expectedReceipt) {
     request.onsuccess = () => {
       try {
         assertNoPendingEntityData();
+        const verifiedLegacy = verifyLegacyBrowserCopies(request.result, legacyCopies);
         if (localStorage.getItem(CLEAR_PREFERENCES_RECOVERY_KEY) !== null) {
           throw new Error("A browser preferences recovery copy is pending.");
         }
@@ -373,6 +421,7 @@ async function changeEntireEntityStore(update, before, after, expectedReceipt) {
           store.clear();
         }
         store.put({ key: CLEAR_PREFERENCES_COMMIT_KEY, value: receipt });
+        if (Object.keys(verifiedLegacy).length) store.put({ key: VERIFIED_LEGACY_KEY, value: verifiedLegacy });
       } catch (error) {
         failure = error;
         tx.abort();
@@ -386,7 +435,7 @@ async function changeEntireEntityStore(update, before, after, expectedReceipt) {
       }
       try { localStorage.removeItem(CLEAR_PREFERENCES_RECOVERY_KEY); }
       catch { /* The retained copy is safer than an incomplete cleanup. */ }
-      resolve({ records: current, receipt });
+      resolve({ records: current, receipt, legacyRetained: legacyCopies.length > 0 });
     };
     tx.onabort = () => {
       try {
@@ -396,7 +445,7 @@ async function changeEntireEntityStore(update, before, after, expectedReceipt) {
         reject(new Error("Browser storage aborted. The preferences recovery copy is retained."));
       }
     };
-  }));
+  })));
 }
 
 function clearEntityStoreWithReceipt(before, after) {
@@ -435,9 +484,9 @@ function appendRowsById(current, incoming) {
 }
 
 // Read and update the current records in the same transaction, including across tabs.
-function updateEntityRecords(db, keys, update, { changedOnly = false, undoGuard, invalidate = [], replayedUndo, managedReplayBase } = {}) {
+function updateEntityRecords(db, keys, update, { changedOnly = false, undoGuard, invalidate = [], replayedUndo, managedReplayBase, readClearReceipt = false } = {}) {
   const managedKeys = keys.filter(key => MANAGED_CHANGE_KEYS[key]);
-  const readKeys = undoGuard || invalidate.length || replayedUndo || managedKeys.length
+  const readKeys = undoGuard || invalidate.length || replayedUndo || managedKeys.length || readClearReceipt
     ? [...keys, CLEAR_PREFERENCES_COMMIT_KEY, UNDO_GENERATIONS_KEY] : keys;
   return new Promise((resolve, reject) => {
     const tx = db.transaction(ENTITY_DB_STORE, "readwrite");
@@ -453,7 +502,7 @@ function updateEntityRecords(db, keys, update, { changedOnly = false, undoGuard,
       const request = store.get(key);
       request.onsuccess = () => {
         if (request.result) present.add(key);
-        values[key] = request.result?.value || [];
+        values[key] = request.result ? request.result.value : [];
         if (--remaining) return;
         try {
           const generations = values[UNDO_GENERATIONS_KEY] || {};
@@ -468,7 +517,7 @@ function updateEntityRecords(db, keys, update, { changedOnly = false, undoGuard,
           delete values[CLEAR_PREFERENCES_COMMIT_KEY];
           delete values[UNDO_GENERATIONS_KEY];
           const previous = changedOnly ? { ...values } : null;
-          result = update(values, present);
+          result = update(values, present, present.has(CLEAR_PREFERENCES_COMMIT_KEY));
           if (undoGuard) stamp = readStamp();
           // Data Studio creates or consumes a pre-Replace snapshot in the same
           // transaction. The primary dataset is affected even when already empty.
@@ -701,7 +750,9 @@ async function reconcileManagedFallback(db, key) {
   const legacy = entityFallback.getItem(key);
   if (raw === null && legacy === null) return;
   const changes = JSON.parse(raw || "[]");
-  const { values } = await updateEntityRecords(db, [key], (rows, present) => {
+  const digest = await matchingLegacyDigest(key, legacy);
+  const keys = digest ? [key, VERIFIED_LEGACY_KEY] : [key];
+  const { values } = await updateEntityRecords(db, keys, (rows, present) => {
     if (legacy !== null) {
       const local = JSON.parse(legacy);
       if (!Array.isArray(local) || (present.has(key) && !sameEntityRecords(rows[key], local))) {
@@ -711,6 +762,7 @@ async function reconcileManagedFallback(db, key) {
       rows[key] = local;
     }
     if (raw !== null) rows[key] = applyManagedRowChanges(rows[key], changes);
+    rememberLegacyCopy(rows, key, legacy, digest);
   }, { managedReplayBase: Array.isArray(changes[0]?.[3]) ? changes[0][3] : undefined });
   _entityStoreCache[key] = values[key];
   if (entityFallback.getItem(journalKey) !== raw || entityFallback.getItem(key) !== legacy) {
@@ -780,6 +832,10 @@ async function transactImportRecords(keys, update, { readOnly = false, undoGuard
   });
   const run = async () => {
     for (const key of keys) {
+      if (key === KEYS.water) {
+        await reconcileRawFallback(db, key);
+        await recoverWater(db);
+      }
       if (LOG_CHANGE_KEYS[key]) await replayLogChanges(db, key);
       if (MANAGED_CHANGE_KEYS[key]) await reconcileManagedFallback(db, key);
     }
@@ -802,13 +858,89 @@ async function transactImportRecords(keys, update, { readOnly = false, undoGuard
 
 function withEntityWriteLocks(keys, run) {
   const runWithWorkoutLock = () => keys.some(key => WORKOUT_ENTITY_KEYS.includes(key)) ? withWorkoutWriteLock(run) : run();
-  const lockKeys = keys.filter(key => LOG_CHANGE_KEYS[key] || MANAGED_CHANGE_KEYS[key]).sort();
+  const lockKeys = keys.filter(key => !WORKOUT_ENTITY_KEYS.includes(key)).sort();
   const locked = lockKeys.reduceRight((callback, key) => () => withLogWriteLock(key, callback), runWithWorkoutLock);
   return locked();
 }
 
 function appendLogEntries(key, entries) {
   return changeLogEntries(key, current => appendRowsById(current, entries));
+}
+
+async function reconcileRawFallback(db, key) {
+  const raw = entityFallback.getItem(key);
+  if (raw === null) return;
+  const snapshot = JSON.parse(raw);
+  if ((snapshot !== null && typeof snapshot !== "object") ||
+      ([KEYS.water, KEYS.recipes, ...Object.keys(LOG_CHANGE_KEYS)].includes(key) && !Array.isArray(snapshot))) {
+    throw new Error("Pending browser records are unreadable.");
+  }
+  const digest = await matchingLegacyDigest(key, raw);
+  const keys = digest ? [key, VERIFIED_LEGACY_KEY] : [key];
+  const { values } = await updateEntityRecords(db, keys, (current, present, hasClearReceipt) => {
+    if (present.has(key)) {
+      if (!sameEntityRecords(current[key], snapshot)) throw new Error("Pending browser records conflict with durable records. Both copies are retained.");
+    } else {
+      if (hasClearReceipt) throw new Error("Pending browser records could predate a deletion. Both copies are retained.");
+      current[key] = snapshot;
+    }
+    rememberLegacyCopy(current, key, raw, digest);
+  }, { changedOnly: true, readClearReceipt: true });
+  _entityStoreCache[key] = values[key];
+  if (entityFallback.getItem(key) === raw) entityFallback.removeItem(key);
+}
+
+function queuedWater(raw) {
+  const rows = JSON.parse(raw || "[]");
+  if (!Array.isArray(rows) || rows.some(row => typeof row?.id !== "string" ||
+      typeof row.date !== "string" || !Number.isFinite(row.amount) || row.amount <= 0) ||
+      new Set(rows.map(row => row.id)).size !== rows.length) {
+    throw new Error("Pending water entries could not be verified. The browser copy is retained.");
+  }
+  return rows;
+}
+
+function appendWaterRows(current, pending) {
+  const byId = new Map(current.filter(row => row.id != null).map(row => [row.id, row]));
+  for (const row of pending) {
+    if (byId.has(row.id) && !sameEntityRecords(byId.get(row.id), row)) {
+      throw new Error("A pending water entry conflicts with durable data. Both copies are retained.");
+    }
+  }
+  return appendRowsById(current, pending);
+}
+
+async function recoverWater(db) {
+  const raw = entityFallback.getItem(WATER_PENDING_KEY);
+  if (raw === null) return;
+  const pending = queuedWater(raw);
+  const { values } = await updateEntityRecords(db, [KEYS.water], current => {
+    current[KEYS.water] = appendWaterRows(current[KEYS.water], pending);
+  });
+  _entityStoreCache[KEYS.water] = values[KEYS.water];
+  if (entityFallback.getItem(WATER_PENDING_KEY) === raw) entityFallback.removeItem(WATER_PENDING_KEY);
+}
+
+async function appendWaterEntry(entry) {
+  await entityStoreReady;
+  const db = await openEntityDb().catch(() => null);
+  requireWritableEntityStorage();
+  if (!navigator.locks) throw new Error("This browser cannot safely coordinate water saves.");
+  return withLogWriteLock(KEYS.water, async () => {
+    if (db) {
+      await reconcileRawFallback(db, KEYS.water);
+      await recoverWater(db);
+      const { values } = await updateEntityRecords(db, [KEYS.water], current => {
+        current[KEYS.water] = appendWaterRows(current[KEYS.water], [entry]);
+      });
+      _entityStoreCache[KEYS.water] = values[KEYS.water];
+      return "committed";
+    }
+    const pending = appendWaterRows(queuedWater(entityFallback.getItem(WATER_PENDING_KEY)), [entry]);
+    entityFallback.setItem(WATER_PENDING_KEY, JSON.stringify(pending));
+    _entityStoreCache[KEYS.water] = appendWaterRows(loadData(KEYS.water), pending);
+    return "queued";
+  });
 }
 
 function hydrateEntityStoreFromIndexedDb() {
@@ -838,6 +970,15 @@ function hydrateEntityStoreFromIndexedDb() {
           }
         }).catch(() => { /* Keep both copies if recovery cannot finish safely. */ })
       ));
+      const db = await openEntityDb();
+      await Promise.all(ENTITY_KEYS.map(key => {
+        if (MANAGED_CHANGE_KEYS[key] || WORKOUT_ENTITY_KEYS.includes(key)) return;
+        return withLogWriteLock(key, async () => {
+          if (LOG_CHANGE_KEYS[key] && entityFallback.getItem(LOG_CHANGE_KEYS[key]) !== null) return;
+          if (key === KEYS.water) await recoverWater(db);
+          await reconcileRawFallback(db, key);
+        }).catch(() => { /* Keep pending data when recovery cannot be verified. */ });
+      }));
       return loadEntityRecords({ rememberManagedBases: true });
     })
     .then(function (rows) {
@@ -861,38 +1002,20 @@ function hydrateEntityStoreFromIndexedDb() {
         dbMap[key] = applyLogChanges(rows, readLogChanges(raw));
       }
 
-      const writes = [];
-      ENTITY_KEYS.forEach(function (key) {
-        if (Object.prototype.hasOwnProperty.call(dbMap, key)) {
-          _entityStoreCache[key] = cloneStoreValue(dbMap[key]);
-          return;
-        }
-
-        if (!MANAGED_CHANGE_KEYS[key] && Object.prototype.hasOwnProperty.call(_entityStoreCache, key)) {
-          writes.push(writeEntityRecord(key, _entityStoreCache[key]));
-        }
-      });
-
-      return Promise.all(writes)
-        .catch(function () {
-          /* ignore seed write errors */
-        })
-        .finally(function () {
-          ENTITY_KEYS.forEach(function (key) {
-            if (MANAGED_CHANGE_KEYS[key] || WORKOUT_ENTITY_KEYS.includes(key) || (LOG_CHANGE_KEYS[key] && entityFallback.getItem(LOG_CHANGE_KEYS[key]) !== null)) return;
-            try {
-              entityFallback.removeItem(key);
-            } catch {
-              /* ignore */
-            }
-          });
-          _entityHydrated = true;
-          if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") {
-            window.dispatchEvent(new CustomEvent("fitone:entityStoreReady", { detail: { source: "indexeddb" } }));
-          }
-        });
+      Object.assign(_entityStoreCache, Object.fromEntries(
+        Object.entries(dbMap).map(([key, value]) => [key, cloneStoreValue(value)])
+      ));
+      try {
+        _entityStoreCache[KEYS.water] = appendWaterRows(loadData(KEYS.water), queuedWater(entityFallback.getItem(WATER_PENDING_KEY)));
+      } catch { /* Keep the browser copy while showing authoritative water records. */ }
+      if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") {
+        window.dispatchEvent(new CustomEvent("fitone:entityStoreReady", { detail: { source: "indexeddb" } }));
+      }
     })
     .catch(function () {
+      try {
+        _entityStoreCache[KEYS.water] = appendWaterRows(loadData(KEYS.water), queuedWater(entityFallback.getItem(WATER_PENDING_KEY)));
+      } catch { /* Keep an unreadable water queue intact. */ }
       try { Object.assign(_entityStoreCache, readLocalWorkouts()); } catch { /* retain the seeded cache */ }
       for (const [key, storageKey] of Object.entries(LOG_CHANGE_KEYS)) {
         try {
@@ -911,7 +1034,6 @@ function hydrateEntityStoreFromIndexedDb() {
           _entityStoreCache[key] = applyManagedRowChanges(base, prior);
         } catch { /* Keep an unreadable or conflicting journal intact. */ }
       }
-      _entityHydrated = true;
       if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") {
         window.dispatchEvent(new CustomEvent("fitone:entityStoreReady", { detail: { source: "localstorage" } }));
       }
@@ -954,35 +1076,31 @@ function saveData(key, data) {
     });
   }
   if (isEntityKey(key)) {
+    const previous = _entityStoreCache[key];
     const payload = cloneStoreValue(data);
     _entityStoreCache[key] = payload;
 
-    if (!_entityHydrated) {
-      try {
-        entityFallback.setItem(key, JSON.stringify(payload));
-      } catch {
-        /* ignore */
+    void entityStoreReady.then(() => withEntityWriteLocks([key], async () => {
+      const db = await openEntityDb().catch(() => null);
+      requireWritableEntityStorage();
+      if (entityFallback.getItem(key) !== null) {
+        if (!db) throw new Error("Pending browser records are retained. Try again when storage is available.");
+        await reconcileRawFallback(db, key);
       }
-    }
-
-    writeEntityRecord(key, payload)
-      .then(function () {
-        if (_entityHydrated) {
-          try {
-            entityFallback.removeItem(key);
-          } catch {
-            /* ignore */
-          }
-        }
-      })
-      .catch(function () {
-        if (!hasCurrentStorageShell || entityUpgradeError) return;
-        try {
-          entityFallback.setItem(key, JSON.stringify(payload));
-        } catch {
-          showToast("Storage full! Clear old data.", "error");
-        }
-      });
+      try {
+        if (!db) throw new Error("IndexedDB unavailable");
+        await writeEntityRecord(key, payload);
+        _entityStoreCache[key] = payload;
+      } catch (error) {
+        requireWritableEntityStorage();
+        if (entityFallback.getItem(key) !== null) throw error;
+        entityFallback.setItem(key, JSON.stringify(payload));
+        _entityStoreCache[key] = payload;
+      }
+    })).catch(error => {
+      if (_entityStoreCache[key] === payload) _entityStoreCache[key] = previous;
+      showToast(error.message || "Changes could not be saved.", "error");
+    });
     return;
   }
 

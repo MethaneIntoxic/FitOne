@@ -1148,7 +1148,8 @@ function clearAllData() {
     updateSettings(loadSettings());
     restoreWorkoutDraft(null);
     const refresh = setTimeout(refreshClearedDataViews, 5000);
-    showUndoToast("All data deleted", async () => {
+    const message = snapshot.legacyRetained ? "Active data deleted. Verified older browser copies are retained." : "All data deleted";
+    showUndoToast(message, async () => {
       clearTimeout(refresh);
       try {
         await restoreClearedEntityStoreWithReceipt(snapshot, cleared, before);

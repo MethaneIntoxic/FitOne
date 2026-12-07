@@ -1045,6 +1045,19 @@ test("v24 writers and Undo are fenced off from the new destructive operations", 
   await expect(page.locator("#commitImportBtn")).toHaveCount(0);
   await confirmDeleteAll(page);
   await expect(page.getByText(/Delete All stopped.*Close other FitOne tabs/)).toBeVisible();
+  await fillSampleRecipe(page);
+  await page.getByRole("button", { name: "Save Recipe" }).press("Enter");
+  await expect(page.locator("#recipeBuilderName")).toHaveValue("Sample recipe");
+  await expect(page.getByText(/Close other FitOne tabs/).last()).toBeVisible();
+  await expect(page.getByText("Recipe saved", { exact: true })).toHaveCount(0);
+  expect(await rows(old, "recipes")).toEqual([]);
+  expect(await rows(old, "foodItems")).toEqual([]);
+  await page.locator("#recipeBuilderClose").press("Enter");
+  await page.getByRole("tab", { name: "Today", exact: true }).press("Enter");
+  await page.locator('[data-action="addWater"][data-amount="250"]').press("Enter");
+  await expect(page.locator("#waterInfo")).toContainText(/^0 /);
+  await expect(page.locator(".toast")).toContainText("Close other FitOne tabs");
+  expect(await rows(old, "water")).toEqual([]);
   await oldUndo.press("Enter");
   await expect.poll(async () => (await rows(old, "food")).map(row => row.id)).toEqual(["old"]);
   await old.getByLabel("Dataset").selectOption("food_logs");
@@ -1130,3 +1143,176 @@ for (const mutation of ["Delete All", "Replace", "Restore"]) {
     expect((await rows(mirror, "protocols")).map(row => row.id)).toEqual(mutation === "Replace" ? ["new-plan"] : []);
   });
 }
+
+declare function openRecipeBuilderModal(id?: string): void;
+declare function addWater(amount: number): Promise<boolean>;
+
+async function fillSampleRecipe(page: Page) {
+  await page.evaluate(() => openRecipeBuilderModal());
+  await expect(page.locator("#recipeBuilderName")).toBeFocused();
+  await page.locator("#recipeBuilderName").fill("Sample recipe");
+  await page.locator(".recipe-ingredient-name").fill("Oats");
+  await page.locator(".recipe-ingredient-calories").fill("150");
+  await expect(page.locator(".recipe-ingredient-name")).toHaveValue("Oats");
+}
+
+test("recipe save abort retains form input and retry commits both linked rows", async ({ page }) => {
+  await start(page);
+  await page.evaluate(() => {
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (row, ...args) {
+      const request = put.call(this, row, ...args);
+      if (row.key === KEYS.foodItems && sessionStorage.getItem("abort-recipe")) {
+        request.addEventListener("success", () => this.transaction.abort(), { once: true });
+      }
+      return request;
+    };
+    sessionStorage.setItem("abort-recipe", "1");
+  });
+  await fillSampleRecipe(page);
+  await page.getByRole("button", { name: "Save Recipe" }).press("Enter");
+  await expect(page.locator(".toast")).toContainText(/abort/i);
+  await expect(page.locator("#recipeBuilderName")).toHaveValue("Sample recipe");
+  await expect(page.locator(".recipe-ingredient-name")).toHaveValue("Oats");
+  expect(await rows(page, "recipes")).toEqual([]);
+  expect(await rows(page, "foodItems")).toEqual([]);
+  await page.evaluate(() => sessionStorage.removeItem("abort-recipe"));
+  await page.getByRole("button", { name: "Save Recipe" }).press("Enter");
+  await expect(page.locator("#recipeBuilderModal")).toHaveCount(0);
+  const [recipe] = await rows(page, "recipes");
+  expect(await rows(page, "foodItems")).toEqual([
+    expect.objectContaining({ name: "Sample recipe", sourceRecipeId: recipe.id, calories: 150 }),
+  ]);
+});
+
+test("water queue survives failed recovery and composes with a concurrent append", async ({ page, context }) => {
+  await page.addInitScript(() => {
+    const db = window.indexedDB;
+    Object.defineProperty(window, "indexedDB", { get: () => sessionStorage.getItem("water-outage") ? undefined : db });
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (row, ...args) {
+      const request = put.call(this, row, ...args);
+      if (row.key === "ft_water" && sessionStorage.getItem("abort-water")) {
+        request.addEventListener("success", () => this.transaction.abort(), { once: true });
+      }
+      return request;
+    };
+  });
+  await start(page);
+  await page.evaluate(() => writeEntityRecord(KEYS.water, [{ date: today(), amount: 250, timestamp: 1 }]));
+  await page.evaluate(() => sessionStorage.setItem("water-outage", "1"));
+  expect(await page.evaluate(() => addWater(320))).toBe(true);
+  await expect(page.locator(".toast")).toContainText("pending recovery");
+  const stored = await page.evaluate(() => localStorage.getItem("ft_storage_v2:ft_water_pending_v1"));
+  const [queued] = JSON.parse(stored!);
+  await page.evaluate(() => {
+    sessionStorage.removeItem("water-outage");
+    sessionStorage.setItem("abort-water", "1");
+  });
+  await page.reload();
+  await ready(page);
+  expect((await rows(page, "water")).map(row => row.amount)).toEqual([250]);
+  expect(await page.evaluate(() => localStorage.getItem("ft_storage_v2:ft_water_pending_v1"))).toBe(stored);
+  const mirror = await context.newPage();
+  await mirror.goto("/");
+  await ready(mirror);
+  await page.evaluate(() => sessionStorage.removeItem("abort-water"));
+  const result = await Promise.all([page.evaluate(() => addWater(120)), mirror.evaluate(() => addWater(400))]);
+  expect(result).toEqual([true, true]);
+  await page.reload();
+  await ready(page);
+  const water = await rows(page, "water");
+  expect(water.map(row => row.amount).sort((a, b) => a - b)).toEqual([120, 250, 320, 400]);
+  expect(water.filter(row => row.id === queued.id)).toEqual([queued]);
+  expect(await page.evaluate(() => localStorage.getItem("ft_storage_v2:ft_water_pending_v1"))).toBeNull();
+});
+
+test("failed raw seed and changed bytes survive reopen until safely reconciled", async ({ page }) => {
+  await page.addInitScript(() => {
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (row, ...args) {
+      if (row.key === "ft_water" && sessionStorage.getItem("fail-raw-seed")) throw new DOMException("Seed failed", "QuotaExceededError");
+      const req = put.call(this, row, ...args);
+      if (row.key === "ft_water" && sessionStorage.getItem("change-raw-seed")) {
+        req.addEventListener("success", () => {
+          const value = JSON.parse(localStorage.getItem("ft_storage_v2:ft_water")!);
+          localStorage.setItem("ft_storage_v2:ft_water", JSON.stringify(value.concat({ date: value[0].date, amount: 300 })));
+        }, { once: true });
+      }
+      return req;
+    };
+  });
+  await start(page);
+  const raw = JSON.stringify([{ date: "2025-02-18", amount: 250, timestamp: 1 }]);
+  await page.evaluate(raw => {
+    sessionStorage.setItem("fail-raw-seed", "1");
+    localStorage.setItem("ft_storage_v2:ft_water", raw);
+  }, raw);
+  await page.reload();
+  await ready(page);
+  expect(await rows(page, "water")).toEqual([]);
+  expect(await page.evaluate(() => localStorage.getItem("ft_storage_v2:ft_water"))).toBe(raw);
+  await page.evaluate(() => {
+    sessionStorage.removeItem("fail-raw-seed");
+    sessionStorage.setItem("change-raw-seed", "1");
+  });
+  await page.reload();
+  await ready(page);
+  expect(await rows(page, "water")).toEqual(JSON.parse(raw));
+  const changed = await page.evaluate(() => localStorage.getItem("ft_storage_v2:ft_water"));
+  expect(JSON.parse(changed!).map((row: { amount: number }) => row.amount)).toEqual([250, 300]);
+  await page.reload();
+  await ready(page);
+  expect(await page.evaluate(() => localStorage.getItem("ft_storage_v2:ft_water"))).toBe(changed);
+  expect(await rows(page, "water")).toEqual(JSON.parse(raw));
+});
+
+test("verified identical legacy copy permits Delete All and Undo; later conflict blocks deletion", async ({ page }) => {
+  await start(page);
+  const water = [{ date: "2025-02-18", amount: 250, timestamp: 1 }];
+  await page.evaluate(async water => {
+    await writeEntityRecord(KEYS.water, water);
+    localStorage.setItem(KEYS.water, JSON.stringify(water));
+  }, water);
+  await confirmDeleteAll(page);
+  await expect(page.locator(".toast-undo")).toContainText("Active data deleted. Verified older browser copies are retained.");
+  const undo = await keepUndo(page);
+  expect(await rows(page, "water")).toEqual([]);
+  await undo.press("Enter");
+  await expect.poll(() => rows(page, "water")).toEqual(water);
+  await page.evaluate(() => localStorage.setItem(KEYS.water, JSON.stringify([{ amount: 320 }])));
+  await confirmDeleteAll(page);
+  await expect(page.locator(".toast")).toContainText("older FitOne tab has retained browser records");
+  expect(await rows(page, "water")).toEqual(water);
+});
+
+test("legacy raw migration preserves its staged copy on failure and verifies it on retry", async ({ page }) => {
+  const legacy = [{ date: "2025-02-18", amount: 250, timestamp: 1 }];
+  await page.addInitScript(legacy => {
+    if (!sessionStorage.getItem("legacy-water-fixture")) {
+      localStorage.setItem("ft_water", JSON.stringify(legacy));
+      sessionStorage.setItem("legacy-water-fixture", "staged");
+    }
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (row, ...args) {
+      if (row.key === "ft_water" && sessionStorage.getItem("legacy-water-fixture") === "staged") {
+        throw new DOMException("Migration seed failed", "QuotaExceededError");
+      }
+      return put.call(this, row, ...args);
+    };
+  }, legacy);
+  await start(page);
+  expect(await rows(page, "water")).toEqual([]);
+  expect(await page.evaluate(() => localStorage.getItem("ft_storage_v2:ft_water"))).toBe(JSON.stringify(legacy));
+  await page.evaluate(() => sessionStorage.setItem("legacy-water-fixture", "retry"));
+  await page.reload();
+  await ready(page);
+  expect(await rows(page, "water")).toEqual(legacy);
+  expect(await page.evaluate(() => localStorage.getItem("ft_storage_v2:ft_water"))).toBeNull();
+  // The committed recovery receipt still identifies the old bytes once the live list changes.
+  expect(await page.evaluate(() => addWater(320))).toBe(true);
+  await studio(page);
+  await confirmDeleteAll(page);
+  await expect(page.locator(".toast-undo")).toContainText("Active data deleted");
+  expect(await rows(page, "water")).toEqual([]);
+});

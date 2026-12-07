@@ -1011,14 +1011,12 @@ function appendRecipeIngredientRow(seed) {
   refreshRecipeBuilderSummary();
 }
 
-function upsertFoodItemFromRecipe(recipe) {
-  const row = recipe || {};
-  if (!row.id) return;
+function upsertFoodItemFromRecipe(items, row) {
   const per = getRecipePerServing(row);
-  const items = loadData(KEYS.foodItems);
+  items = items.slice();
   const existingIndex = items.findIndex((item) => String(item.sourceRecipeId || "") === String(row.id));
   const saved = {
-    id: existingIndex >= 0 ? (items[existingIndex].id || uid()) : uid(),
+    id: existingIndex >= 0 ? (items[existingIndex].id ?? uid()) : uid(),
     timestamp: Date.now(),
     name: row.name,
     serving: "1 serving",
@@ -1034,10 +1032,10 @@ function upsertFoodItemFromRecipe(recipe) {
 
   if (existingIndex >= 0) items[existingIndex] = saved;
   else items.push(saved);
-  saveData(KEYS.foodItems, items);
+  return items;
 }
 
-function saveRecipeFromModal() {
+async function saveRecipeFromModal() {
   const nameInput = $("recipeBuilderName");
   const servingsInput = $("recipeBuilderServings");
   if (!nameInput || !servingsInput) return;
@@ -1056,27 +1054,37 @@ function saveRecipeFromModal() {
     return;
   }
 
-  const recipeId = ($("recipeBuilderId") && $("recipeBuilderId").value) || uid();
-  const recipes = loadData(KEYS.recipes);
-  const existingIndex = recipes.findIndex((row) => row.id === recipeId);
-  const next = {
-    id: recipeId,
-    name: recipeName,
-    servings,
-    ingredients,
-    updatedAt: Date.now(),
-    createdAt: existingIndex >= 0 && recipes[existingIndex].createdAt ? recipes[existingIndex].createdAt : Date.now(),
-  };
-
-  if (existingIndex >= 0) recipes[existingIndex] = next;
-  else recipes.push(next);
-
-  saveData(KEYS.recipes, recipes);
-  upsertFoodItemFromRecipe(next);
+  const modal = $("recipeBuilderModal");
+  const save = modal.querySelector('[data-action="saveRecipeBuilder"]');
+  if (save.disabled) return;
+  const editId = $("recipeBuilderId").value;
+  const id = editId || uid();
+  save.disabled = true;
+  try {
+    await transactImportRecords([KEYS.recipes, KEYS.foodItems], current => {
+      const recipes = current[KEYS.recipes].slice();
+      const index = recipes.findIndex(recipe => recipe.id === id);
+      const existing = recipes[index];
+      if (editId && !sameEntityRecords(existing, modal.recipeBeforeEdit)) {
+        throw new Error("This recipe changed in another tab. Reopen it before saving.");
+      }
+      const now = Date.now();
+      const recipe = { id, name: recipeName, servings, ingredients, updatedAt: now, createdAt: existing?.createdAt ?? now };
+      if (index < 0) recipes.push(recipe);
+      else recipes[index] = recipe;
+      current[KEYS.recipes] = recipes;
+      current[KEYS.foodItems] = upsertFoodItemFromRecipe(current[KEYS.foodItems], recipe);
+    });
+  } catch (error) {
+    save.disabled = false;
+    showToast(esc(error.message || "Recipe could not be saved."), "error");
+    return;
+  }
+  if (!modal.isConnected) return;
   closeModal();
   refreshRecipeQuickList();
   notifyDataChangedFromLog("saveRecipe");
-  showToast(existingIndex >= 0 ? "Recipe updated" : "Recipe saved", "success");
+  showToast(editId ? "Recipe updated" : "Recipe saved", "success");
 }
 
 function openRecipeBuilderModal(recipeId) {
@@ -1123,6 +1131,7 @@ function openRecipeBuilderModal(recipeId) {
     '</div>';
 
   const modalBody = $("recipeBuilderModal");
+  modalBody.recipeBeforeEdit = existing;
 
   if (typeof bindModalClose === "function") {
     bindModalClose("recipeBuilderOverlay", "recipeBuilderClose", closeModal);

@@ -208,17 +208,23 @@ function refreshDailyGoalRings(todayTotals, todayWorkouts, todayFoodEntries) {
 }
 
 // ========== WATER ==========
-function addWater(amount) {
-  const data = loadData(KEYS.water);
-  data.push({ date: today(), amount, timestamp: Date.now() });
-  saveData(KEYS.water, data);
+async function addWater(amount) {
+  let result;
+  try {
+    if (typeof appendWaterEntry !== "function") throw new Error("Reload FitOne to use updated water storage.");
+    result = await appendWaterEntry({ id: uid(), date: today(), amount, timestamp: Date.now() });
+  } catch (error) {
+    showToast(esc(error.message || "Water could not be saved."), "error");
+    return false;
+  }
   refreshWater();
   refreshWaterInsights();
-  showToast("+" + amount + "ml water");
   if (typeof triggerHaptic === "function") triggerHaptic("light");
   if (typeof window.notifyDataChanged === "function") {
     window.notifyDataChanged({ source: "today", reason: "addWater", amount: amount });
   }
+  showToast(result === "queued" ? "Water saved on this device, pending recovery." : "+" + amount + "ml water");
+  return true;
 }
 
 async function undoWater() {
@@ -244,15 +250,15 @@ async function undoWater() {
   showToast("Water undone");
 }
 
-function addCustomWater() {
+async function addCustomWater() {
   const input = $("customWater");
   const amount = parseInt(input.value);
   if (!amount || amount <= 0) {
     showToast("Enter a valid amount", "error");
     return;
   }
-  addWater(amount);
-  input.value = "";
+  const entered = input.value;
+  if (await addWater(amount) && input.value === entered) input.value = "";
 }
 
 function refreshWater() {
