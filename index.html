@@ -11,7 +11,7 @@
 <title>FitOne</title>
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="styles/brand-assets.css">
-<link rel="stylesheet" href="styles/main.css?v=20261207a">
+<link rel="stylesheet" href="styles/main.css?v=20261207d">
 <link rel="manifest" href="pwa/manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
@@ -199,30 +199,49 @@
 
     <!-- Log Food -->
     <div class="sub-panel active" id="log-food">
-      <div class="card" id="favoritesCard">
-        <div class="card-title">Quick Add Favorites</div>
-        <div id="favoritesList" class="favorites-grid"></div>
-      </div>
-      <div class="card" id="mealTemplatesCard">
-        <div class="card-title">Meal Templates</div>
-        <div class="stat-row meal-template-controls">
-          <div class="form-group u-flex-1">
-            <label>Saved Meal</label>
-            <select id="mealTemplateSelect" title="meal Template Select">
-              <option value="">Select a saved meal</option>
-            </select>
-          </div>
-          <div class="form-group meal-template-multiplier-wrap">
-            <label>Portion</label>
-            <input type="number" id="mealTemplateMultiplier" min="0.25" max="5" step="0.25" value="1" title="meal Template Multiplier">
-          </div>
+      <div class="card" id="repeatFoodCard">
+        <div class="flex-between mb-8 repeat-food-heading">
+          <span class="card-title u-mb-0">Log again</span>
+          <button type="button" class="btn btn-outline btn-sm" data-action="saveMealTemplate">Save This Meal</button>
         </div>
-        <div class="meal-template-actions">
-          <button class="btn btn-primary btn-sm" data-action="applyMealTemplate">Quick Add Meal</button>
-          <button class="btn btn-outline btn-sm" data-action="saveMealTemplate">Save This Meal</button>
+        <div class="form-group">
+          <label for="repeatFoodSource">Choose from</label>
+          <select id="repeatFoodSource">
+            <option value="recent">Recent</option>
+            <option value="favorites">Favourites</option>
+            <option value="meals">Saved meals</option>
+          </select>
         </div>
-        <div class="text-xs mt-8 u-text2" id="mealTemplateMeta">Save meals once and log all items in one tap.</div>
+        <div id="repeatFoodList" class="repeat-food-list"></div>
       </div>
+      <dialog id="repeatFoodDialog" aria-labelledby="repeatFoodTitle">
+        <form id="repeatFoodForm">
+          <h2 id="repeatFoodTitle"></h2>
+          <div class="form-group">
+            <label for="repeatFoodPortion">Portions</label>
+            <input type="number" id="repeatFoodPortion" aria-describedby="repeatFoodPortionHint" inputmode="decimal" min="0.25" max="5" step="0.25" value="1" required autofocus>
+            <span class="text-xs" id="repeatFoodPortionHint">0.25 to 5, in quarter portions</span>
+          </div>
+          <ul id="repeatFoodItems"></ul>
+          <p id="repeatFoodNutrition" aria-live="polite"></p>
+          <div class="form-group">
+            <label for="repeatFoodMeal">Meal</label>
+            <select id="repeatFoodMeal"></select>
+          </div>
+          <div class="form-group">
+            <label for="repeatFoodDate">Log date</label>
+            <div class="log-date-controls">
+              <input type="date" id="repeatFoodDate" required>
+              <button type="button" class="btn btn-outline btn-sm" data-log-yesterday="repeatFoodDate">Yesterday</button>
+            </div>
+          </div>
+          <p id="repeatFoodError" class="text-xs" role="alert" tabindex="-1"></p>
+          <div class="repeat-food-buttons">
+            <button type="button" class="btn btn-outline" id="repeatFoodCancel">Cancel</button>
+            <button type="submit" class="btn btn-primary" id="repeatFoodSave">Log food</button>
+          </div>
+        </form>
+      </dialog>
       <div class="card" id="recipeBuilderCard">
         <div class="flex-between mb-8">
           <span class="card-title u-mb-0">Recipe Builder</span>
@@ -249,10 +268,6 @@
         </div>
         <div class="stat-row">
           <div class="form-group u-flex-1">
-            <label>Date</label>
-            <input type="date" id="foodDate" title="food Date">
-          </div>
-          <div class="form-group u-flex-1">
             <label>Meal</label>
             <select id="foodMeal" title="food Meal">
               <option value="breakfast">Breakfast</option>
@@ -270,17 +285,17 @@
           </div>
           <div class="form-group u-flex-1">
             <label>Protein (g) <span class="text-xs u-text2" id="proteinHint"></span></label>
-            <input type="number" id="foodProtein" placeholder="0" min="0" title="food Protein">
+            <input type="number" id="foodProtein" placeholder="0" min="0" step="0.1" inputmode="decimal" title="food Protein">
           </div>
         </div>
         <div class="stat-row">
           <div class="form-group u-flex-1">
             <label>Carbs (g) <span class="text-xs u-text2" id="carbsHint"></span></label>
-            <input type="number" id="foodCarbs" placeholder="0" min="0" title="food Carbs">
+            <input type="number" id="foodCarbs" placeholder="0" min="0" step="0.1" inputmode="decimal" title="food Carbs">
           </div>
           <div class="form-group u-flex-1">
             <label>Fat (g) <span class="text-xs u-text2" id="fatHint"></span></label>
-            <input type="number" id="foodFat" placeholder="0" min="0" title="food Fat">
+            <input type="number" id="foodFat" placeholder="0" min="0" step="0.1" inputmode="decimal" title="food Fat">
           </div>
         </div>
         <div class="stat-row food-micronutrient-grid">
@@ -304,6 +319,14 @@
         <div class="form-group u-flex-center-gap-8">
           <input type="checkbox" id="foodFavorite" class="u-w-auto" title="food Favorite">
           <label class="u-mb-0" for="foodFavorite">Save as favorite</label>
+        </div>
+        <div class="form-group">
+          <label for="foodDate">Log date</label>
+          <div class="log-date-controls">
+            <input type="date" id="foodDate" required aria-describedby="foodDateError">
+            <button type="button" class="btn btn-outline btn-sm" data-log-yesterday="foodDate">Yesterday</button>
+          </div>
+          <div class="form-error" id="foodDateError">Choose a valid log date</div>
         </div>
         <button class="btn btn-primary btn-block" id="foodSubmitBtn" data-action="logFood">Log Food</button>
         <input type="hidden" id="foodEditId" value="" title="food Edit Id">
@@ -420,13 +443,9 @@
     <div class="sub-panel" id="log-body">
       <div class="card" id="bodyFormCard">
         <div class="card-title">Body Measurements</div>
-        <div class="form-group">
-          <label>Date</label>
-          <input type="date" id="bodyDate" title="body Date">
-        </div>
         <div class="stat-row">
           <div class="form-group u-flex-1">
-            <label id="bodyWeightLabel">Weight (kg)</label>
+            <label id="bodyWeightLabel" for="bodyWeight">Weight (kg)</label>
             <input type="number" step="0.1" id="bodyWeight" placeholder="0" min="0" title="body Weight">
             <div class="form-error" id="bodyWeightError">Please enter a valid weight</div>
           </div>
@@ -459,7 +478,15 @@
           <label>Notes</label>
           <textarea id="bodyNotes" placeholder="Any notes..."></textarea>
         </div>
-        <button class="btn btn-primary btn-block" data-action="logBody">Save Measurements</button>
+        <div class="form-group">
+          <label for="bodyDate">Log date</label>
+          <div class="log-date-controls">
+            <input type="date" id="bodyDate" required aria-describedby="bodyDateError">
+            <button type="button" class="btn btn-outline btn-sm" data-log-yesterday="bodyDate">Yesterday</button>
+          </div>
+          <div class="form-error" id="bodyDateError">Choose a valid log date</div>
+        </div>
+        <button class="btn btn-primary btn-block" id="bodySubmitBtn" data-action="logBody">Save Measurements</button>
       </div>
       <div class="card">
         <div class="card-title">History</div>
@@ -1077,7 +1104,7 @@
 <div id="modalContainer"></div>
 <div id="pulseCenterRoot"></div>
 
-<script src="src/dataStore.js?v=20261207c"></script>
+<script src="src/dataStore.js?v=20261207d"></script>
 <script src="src/syncService.js?v=20261207"></script>
 <script src="src/wearableIntegration.js?v=20261207"></script>
 <script src="src/foodDatabase.js?v=20261207"></script>
@@ -1094,7 +1121,7 @@
 <script src="src/ui.js?v=20261207b"></script>
 <script src="src/onboarding.js?v=20261207"></script>
 <script src="src/views/todayView.js?v=20261207a"></script>
-<script src="src/views/logView.js?v=20261207b"></script>
+<script src="src/views/logView.js?v=20261207d"></script>
 <script src="src/views/exerciseDetailView.js?v=20261207"></script>
 <script src="src/views/deepDiveView.js?v=20261207"></script>
 <script src="src/views/activityFeedView.js?v=20261207"></script>
@@ -1107,6 +1134,6 @@
 <script src="src/views/exportView.js?v=20261207c"></script>
 <script src="src/views/postWorkoutView.js?v=20261207b"></script>
 <script src="src/views/photosView.js?v=20261207"></script>
-<script type="module" src="src/main.js?v=20261207a"></script>
+<script type="module" src="src/main.js?v=20261207d"></script>
 </body>
 </html>

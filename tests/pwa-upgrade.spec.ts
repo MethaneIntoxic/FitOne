@@ -9,6 +9,7 @@ const baselines = [
   { version: "fitone-v12", commit: "f94641dba28710a1c7f76a04f59392d3edf98644", asset: "src/achievements.js", url: "src/achievements.js", tabs: 0 },
   { version: "fitone-v13", commit: "a280a2b4d6c210343621584a9d4ff2a22f659b6c", asset: "src/views/logView.js", url: "src/views/logView.js?v=20261207", tabs: 4 },
   { version: "fitone-v15", commit: "0514eee71f1c471e00c896c1915e07614510e5b5", asset: "src/dataStore.js", url: "src/dataStore.js?v=20261207b", tabs: 4 },
+  { version: "fitone-v16", commit: "5e203f35b09544b3b2c9af196d155720cb1e5ca8", asset: "src/views/logView.js", url: "src/views/logView.js?v=20261207b", tabs: 4 },
 ];
 const MIME_TYPES: Record<string, string> = {
   ".html": "text/html",
@@ -103,7 +104,7 @@ for (const baseline of baselines) {
         const registration = await navigator.serviceWorker.ready;
         await registration.update();
       });
-      await waitForCache("fitone-v16");
+      await waitForCache("fitone-v17");
       await context.setOffline(true);
       expect((await page.reload())?.fromServiceWorker()).toBe(true);
       await expect(page.locator("#app")).toHaveAttribute("data-app-ready", "1");

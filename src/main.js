@@ -525,16 +525,16 @@ function openQuickAddFoodModal() {
         '<div class="modal-title" id="quickFoodTitle">Quick Add <button class="modal-close" id="quickFoodCloseBtn" aria-label="Close quick add">×</button></div>' +
         '<form id="quickFoodForm">' +
           '<div class="form-group">' +
-            '<label>Food name</label>' +
+            '<label for="quickFoodName">Food name</label>' +
             '<input type="text" id="quickFoodName" placeholder="e.g., Greek yogurt" autocomplete="off" required>' +
           '</div>' +
           '<div class="stat-row">' +
             '<div class="form-group" style="flex:1">' +
-              '<label>Calories</label>' +
+              '<label for="quickFoodCalories">Calories</label>' +
               '<input type="number" id="quickFoodCalories" min="0" step="1" placeholder="0" required>' +
             '</div>' +
             '<div class="form-group" style="flex:1">' +
-              '<label>Meal</label>' +
+              '<label for="quickFoodMeal">Meal</label>' +
               '<select id="quickFoodMeal">' +
                 '<option value="breakfast">Breakfast</option>' +
                 '<option value="lunch">Lunch</option>' +
@@ -543,6 +543,9 @@ function openQuickAddFoodModal() {
               '</select>' +
             '</div>' +
           '</div>' +
+          '<div class="form-group"><label for="quickFoodDate">Log date</label>' +
+            '<div class="log-date-controls"><input type="date" id="quickFoodDate" required>' +
+            '<button class="btn btn-outline btn-sm" type="button" id="quickFoodYesterday">Yesterday</button></div></div>' +
           '<button class="btn btn-primary btn-block" type="submit">Done</button>' +
         '</form>' +
       '</div>' +
@@ -550,6 +553,8 @@ function openQuickAddFoodModal() {
 
   const overlay = $("quickFoodOverlay");
   const closeBtn = $("quickFoodCloseBtn");
+  $("quickFoodDate").value = $("foodDate").value || today();
+  $("quickFoodYesterday").addEventListener("click", () => setLogYesterday("quickFoodDate"));
   const form = $("quickFoodForm");
   const nameInput = $("quickFoodName");
 
@@ -561,7 +566,7 @@ function openQuickAddFoodModal() {
   if (closeBtn) closeBtn.addEventListener("click", closeQuickModal);
 
   if (form) {
-    form.addEventListener("submit", (e) => {
+    form.addEventListener("submit", async (e) => {
       e.preventDefault();
       const name = (nameInput && nameInput.value ? nameInput.value : "").trim();
       const caloriesRaw = $("quickFoodCalories") ? $("quickFoodCalories").value : "";
@@ -579,10 +584,12 @@ function openQuickAddFoodModal() {
         return;
       }
 
-      const data = loadData(KEYS.food);
-      data.push({
+      const date = readLogDate("quickFoodDate");
+      const submit = form.querySelector('[type="submit"]');
+      if (!date || submit.disabled) return;
+      const entry = {
         id: uid(),
-        date: today(),
+        date,
         name,
         calories,
         protein: 0,
@@ -591,9 +598,12 @@ function openQuickAddFoodModal() {
         serving: "",
         meal,
         timestamp: Date.now(),
-      });
-      saveData(KEYS.food, data);
-      closeQuickModal();
+      };
+      submit.disabled = true;
+      const saved = await saveLogChange(KEYS.food, current => current.concat(entry));
+      submit.disabled = false;
+      if (!saved) return;
+      if (form.isConnected) closeQuickModal();
       notifyQuickLogSaved("quickFood");
       showToast("Quick food logged", "success");
     });
@@ -614,9 +624,12 @@ function openQuickBodyweightModal() {
         '<div class="modal-title" id="quickBodyTitle">Quick Bodyweight <button class="modal-close" id="quickBodyCloseBtn" aria-label="Close bodyweight modal">×</button></div>' +
         '<form id="quickBodyForm">' +
           '<div class="form-group">' +
-            '<label>Weight (' + esc(settings.weightUnit || "kg") + ')</label>' +
+            '<label for="quickBodyWeight">Weight (' + esc(settings.weightUnit || "kg") + ')</label>' +
             '<input type="number" id="quickBodyWeight" min="0" step="0.1" placeholder="0.0" required>' +
           '</div>' +
+          '<div class="form-group"><label for="quickBodyDate">Log date</label>' +
+            '<div class="log-date-controls"><input type="date" id="quickBodyDate" required>' +
+            '<button class="btn btn-outline btn-sm" type="button" id="quickBodyYesterday">Yesterday</button></div></div>' +
           '<button class="btn btn-primary btn-block" type="submit">Done</button>' +
         '</form>' +
       '</div>' +
@@ -624,6 +637,8 @@ function openQuickBodyweightModal() {
 
   const overlay = $("quickBodyOverlay");
   const closeBtn = $("quickBodyCloseBtn");
+  $("quickBodyDate").value = $("bodyDate").value || today();
+  $("quickBodyYesterday").addEventListener("click", () => setLogYesterday("quickBodyDate"));
   const form = $("quickBodyForm");
   const weightInput = $("quickBodyWeight");
 
@@ -635,7 +650,7 @@ function openQuickBodyweightModal() {
   if (closeBtn) closeBtn.addEventListener("click", closeQuickModal);
 
   if (form) {
-    form.addEventListener("submit", (e) => {
+    form.addEventListener("submit", async (e) => {
       e.preventDefault();
       const weightRaw = weightInput ? weightInput.value : "";
       const weight = parseFloat(weightRaw);
@@ -646,11 +661,14 @@ function openQuickBodyweightModal() {
         return;
       }
 
-      const data = loadData(KEYS.body);
-      data.push({
+      const date = readLogDate("quickBodyDate");
+      const submit = form.querySelector('[type="submit"]');
+      if (!date || submit.disabled) return;
+      const entry = {
         id: uid(),
-        date: today(),
+        date,
         weight,
+        weightUnit: settings.weightUnit || "kg",
         bodyFat: null,
         waist: null,
         chest: null,
@@ -658,9 +676,12 @@ function openQuickBodyweightModal() {
         legs: null,
         notes: "",
         timestamp: Date.now(),
-      });
-      saveData(KEYS.body, data);
-      closeQuickModal();
+      };
+      submit.disabled = true;
+      const saved = await saveLogChange(KEYS.body, current => current.concat(entry));
+      submit.disabled = false;
+      if (!saved) return;
+      if (form.isConnected) closeQuickModal();
       notifyQuickLogSaved("quickBodyweight");
       showToast("Bodyweight logged", "success");
     });

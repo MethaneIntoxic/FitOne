@@ -628,23 +628,40 @@ function enableExerciseRowDragAndDrop(row) {
 }
 
 // ========== FAVORITES ==========
+function repeatFoodChoices(source) {
+  if (source === "favorites") return loadData(KEYS.favorites);
+  if (source === "meals") return loadData(KEYS.mealTemplates);
+  const seen = new Set();
+  return loadData(KEYS.food).sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0)).filter(row => {
+    const key = JSON.stringify([String(row.name || "").trim().toLowerCase(), row.serving || ""]);
+    if (!row.name || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  }).slice(0, 8);
+}
+
+function refreshRepeatFoodPicker() {
+  const source = $("repeatFoodSource");
+  if (!source) return; // Older cached shells do not have the picker.
+  const kind = source.value;
+  const choices = repeatFoodChoices(kind);
+  const empty = { recent: "No recent foods yet.", favorites: "No favourites yet.", meals: "No saved meals yet." };
+  const list = $("repeatFoodList");
+  const markup = choices.map(row => {
+    const itemInfo = kind === "meals" ? (row.items?.length || 0) + " items" :
+      [row.serving, (Number(row.calories) || 0) + " kcal"].filter(Boolean).join(" · ");
+    const remove = kind === "favorites" ?
+      '<button type="button" class="btn btn-outline btn-sm repeat-food-remove" data-remove-fav="' +
+      escAttr(row.id) + '" aria-label="Remove ' + escAttr(row.name) + ' from favourites">Remove</button>' : "";
+    return '<div class="repeat-food-row"><button type="button" class="btn btn-outline repeat-food-choice" data-repeat-food="' +
+      escAttr(row.id) + '"><strong>' + esc(row.name) + '</strong><span>' + esc(itemInfo) + '</span></button>' + remove + '</div>';
+  }).join("") || '<p class="text-sm">' + empty[kind] + '</p>';
+  if (list.innerHTML !== markup) list.innerHTML = markup;
+}
+
+// Older cached main.js files still call this during startup.
 function refreshFavorites() {
-  const favs = loadData(KEYS.favorites);
-  const card = $("favoritesCard");
-  if (!favs.length) {
-    card.classList.add("hidden");
-    return;
-  }
-  card.classList.remove("hidden");
-  $("favoritesList").innerHTML = favs
-    .map(
-      (f) =>
-        '<span class="fav-chip" data-fav-id="' + f.id + '">' +
-        esc(f.name) +
-        ' <span class="fav-chip-cal">' + f.calories + 'cal</span>' +
-        '<button class="fav-chip-remove" data-remove-fav="' + f.id + '" title="Remove">✕</button></span>'
-    )
-    .join("");
+  refreshRepeatFoodPicker();
 }
 
 function saveFavorite(entry) {
@@ -664,34 +681,16 @@ function saveFavorite(entry) {
 function removeFavorite(id) {
   const favs = loadData(KEYS.favorites).filter((f) => f.id !== id);
   saveData(KEYS.favorites, favs);
-  refreshFavorites();
+  refreshRepeatFoodPicker();
+  $("repeatFoodSource")?.focus();
   showToast("Favorite removed");
-}
-
-function quickAddFavorite(id) {
-  const fav = loadData(KEYS.favorites).find((f) => f.id === id);
-  if (!fav) return;
-  const entry = {
-    id: uid(), date: today(), name: fav.name, calories: fav.calories || 0,
-    protein: fav.protein || 0, carbs: fav.carbs || 0, fat: fav.fat || 0,
-    fiber: parseMicronutrientValue(fav.fiber, 1),
-    sugar: parseMicronutrientValue(fav.sugar, 1),
-    sodium: parseMicronutrientValue(fav.sodium, 0),
-    serving: fav.serving || "", meal: fav.meal || "snack", timestamp: Date.now(),
-  };
-  const data = loadData(KEYS.food);
-  data.push(entry);
-  saveData(KEYS.food, data);
-  notifyDataChangedFromLog("quickAddFavorite");
-  showToast(esc(fav.name) + " added!");
 }
 
 function mealLabelFromKey(mealKey) {
   return ({ breakfast: "Breakfast", lunch: "Lunch", dinner: "Dinner", snack: "Snack" }[mealKey] || "Meal");
 }
 
-function getMealTemplateItemsFromCurrentMeal() {
-  const selectedDate = ($("foodDate") && $("foodDate").value) || today();
+function getMealTemplateItemsFromCurrentMeal(selectedDate) {
   const selectedMeal = ($("foodMeal") && $("foodMeal").value) || "breakfast";
   const fromLog = loadData(KEYS.food)
     .filter((f) => f.date === selectedDate && f.meal === selectedMeal)
@@ -712,9 +711,9 @@ function getMealTemplateItemsFromCurrentMeal() {
 
   const name = ($("foodName") && $("foodName").value.trim()) || "";
   if (!name) return [];
-  const pro = parseInt($("foodProtein").value) || 0;
-  const carb = parseInt($("foodCarbs").value) || 0;
-  const fat = parseInt($("foodFat").value) || 0;
+  const pro = parseFloat($("foodProtein").value) || 0;
+  const carb = parseFloat($("foodCarbs").value) || 0;
+  const fat = parseFloat($("foodFat").value) || 0;
   const fiber = parseMicronutrientValue($("foodFiber") ? $("foodFiber").value : 0, 1);
   const sugar = parseMicronutrientValue($("foodSugar") ? $("foodSugar").value : 0, 1);
   const sodium = parseMicronutrientValue($("foodSodium") ? $("foodSodium").value : 0, 0);
@@ -732,51 +731,11 @@ function getMealTemplateItemsFromCurrentMeal() {
   }];
 }
 
-function refreshMealTemplateMeta() {
-  const meta = $("mealTemplateMeta");
-  const select = $("mealTemplateSelect");
-  if (!meta || !select) return;
-  const tpl = loadData(KEYS.mealTemplates).find((t) => t.id === select.value);
-  if (!tpl) {
-    meta.textContent = "Save meals once and log all items in one tap.";
-    return;
-  }
-  const itemCount = Array.isArray(tpl.items) ? tpl.items.length : 0;
-  const totalCalories = (tpl.items || []).reduce((sum, item) => sum + (Number(item.calories) || 0), 0);
-  const totalFiber = (tpl.items || []).reduce((sum, item) => sum + (Number(item.fiber) || 0), 0);
-  const totalSodium = (tpl.items || []).reduce((sum, item) => sum + (Number(item.sodium) || 0), 0);
-  meta.textContent = itemCount + " items • " + totalCalories + " kcal • Fi " + totalFiber.toFixed(1).replace(/\.0$/, "") + "g • Na " + Math.round(totalSodium) + "mg • " + mealLabelFromKey(tpl.meal || "");
-}
-
-function refreshMealTemplates() {
-  const select = $("mealTemplateSelect");
-  const multiplier = $("mealTemplateMultiplier");
-  const card = $("mealTemplatesCard");
-  if (!select || !multiplier || !card) return;
-
-  const templates = loadData(KEYS.mealTemplates);
-  if (!templates.length) {
-    card.classList.remove("hidden");
-    select.innerHTML = '<option value="">No saved meals yet</option>';
-    select.value = "";
-    select.disabled = true;
-    return refreshMealTemplateMeta();
-  }
-
-  const prev = select.value;
-  select.disabled = false;
-  select.innerHTML = '<option value="">Select a saved meal</option>' + templates
-    .map((tpl) => '<option value="' + escAttr(tpl.id) + '">' + esc(tpl.name || "Meal Template") + '</option>')
-    .join("");
-  if (prev && templates.some((tpl) => tpl.id === prev)) select.value = prev;
-  if (!select.value) select.value = templates[0].id;
-  if (!multiplier.value) multiplier.value = "1";
-  refreshMealTemplateMeta();
-}
-
 function saveMealTemplate() {
   const meal = ($("foodMeal") && $("foodMeal").value) || "breakfast";
-  const items = getMealTemplateItemsFromCurrentMeal();
+  const date = readLogDate("foodDate");
+  if (!date) return;
+  const items = getMealTemplateItemsFromCurrentMeal(date);
   if (!items.length) {
     showToast("Log a meal or fill the form before saving a template", "info");
     return;
@@ -807,52 +766,100 @@ function saveMealTemplate() {
   }
 
   saveData(KEYS.mealTemplates, templates);
-  refreshMealTemplates();
-  const select = $("mealTemplateSelect");
-  if (select) select.value = next.id;
-  refreshMealTemplateMeta();
+  if ($("repeatFoodSource")) $("repeatFoodSource").value = "meals";
+  refreshRepeatFoodPicker();
 }
 
-function applyMealTemplate() {
-  const select = $("mealTemplateSelect");
-  if (!select || !select.value) {
-    showToast("Select a meal template first", "info");
-    return;
-  }
-  const templates = loadData(KEYS.mealTemplates);
-  const template = templates.find((tpl) => tpl.id === select.value);
-  if (!template || !Array.isArray(template.items) || !template.items.length) {
-    showToast("Selected template is empty", "error");
-    return;
-  }
+const repeatFoodNutrients = {
+  calories: ["kcal", 0],
+  protein: ["g protein", 1],
+  carbs: ["g carbs", 1],
+  fat: ["g fat", 1],
+  fiber: ["g fibre", 1],
+  sugar: ["g sugar", 1],
+  sodium: ["mg sodium", 0],
+};
+let repeatFoodPreview;
+let savingRepeatFood = false;
 
-  const multiplierInput = $("mealTemplateMultiplier");
-  const multiplier = Math.max(0.25, Math.min(5, parseFloat(multiplierInput && multiplierInput.value) || 1));
-  if (multiplierInput) multiplierInput.value = String(multiplier);
-  const selectedDate = ($("foodDate") && $("foodDate").value) || today();
-  const selectedMeal = ($("foodMeal") && $("foodMeal").value) || template.meal || "breakfast";
+function repeatFoodPortions() {
+  const field = $("repeatFoodPortion");
+  return field.validity.valid ? Number(field.value) : null;
+}
 
-  const current = loadData(KEYS.food);
-  const now = Date.now();
-  const newEntries = template.items.map((item, idx) => ({
-    id: uid(),
-    date: selectedDate,
-    meal: selectedMeal,
+function repeatFoodRows(portions) {
+  return repeatFoodPreview.items.map((item, index) => ({
+    id: item.id,
     name: item.name,
-    calories: Math.round((Number(item.calories) || 0) * multiplier),
-    protein: Math.round((Number(item.protein) || 0) * multiplier * 10) / 10,
-    carbs: Math.round((Number(item.carbs) || 0) * multiplier * 10) / 10,
-    fat: Math.round((Number(item.fat) || 0) * multiplier * 10) / 10,
-    fiber: Math.round((Number(item.fiber) || 0) * multiplier * 10) / 10,
-    sugar: Math.round((Number(item.sugar) || 0) * multiplier * 10) / 10,
-    sodium: Math.round((Number(item.sodium) || 0) * multiplier),
-    serving: multiplier === 1 ? (item.serving || "") : ((item.serving || "serving") + " x" + multiplier),
-    timestamp: now + idx,
+    ...(item.recipeId ? { recipeId: item.recipeId } : {}),
+    date: $("repeatFoodDate").value,
+    meal: $("repeatFoodMeal").value,
+    serving: portions === 1 ? item.serving || "" : (item.serving || "serving") + " × " + portions,
+    timestamp: repeatFoodPreview.timestamp + index,
+    ...Object.fromEntries(Object.entries(repeatFoodNutrients).map(([key, [, digits]]) =>
+      [key, parseMicronutrientValue((Number(item[key]) || 0) * portions, digits)])),
   }));
+}
 
-  saveData(KEYS.food, current.concat(newEntries));
-  notifyDataChangedFromLog("applyMealTemplate");
-  showToast("Added " + newEntries.length + " items from " + template.name, "success");
+function refreshRepeatFoodPreview() {
+  const portions = repeatFoodPortions();
+  const rows = portions === null ? [] : repeatFoodRows(portions);
+  $("repeatFoodItems").replaceChildren(...rows.map(row => {
+    const li = document.createElement("li");
+    li.textContent = row.name + (row.serving ? " · " + row.serving : "") + " · " + row.calories + " kcal";
+    return li;
+  }));
+  $("repeatFoodNutrition").textContent = rows.length ? Object.entries(repeatFoodNutrients).map(([key, [unit, digits]]) =>
+    Number(rows.reduce((total, row) => total + row[key], 0).toFixed(digits)) + " " + unit
+  ).join(" · ") : "";
+  $("repeatFoodSave").disabled = portions === null;
+}
+
+function openRepeatFoodPreview(source, id) {
+  const dialog = $("repeatFoodDialog");
+  if (!dialog || dialog.open) return;
+  const entry = repeatFoodChoices(source).find(row => row.id === id) ||
+    (source === "recent" ? loadData(KEYS.food).find(row => row.id === id) : null);
+  const items = (source === "meals" ? entry?.items : entry ? [entry] : []) || [];
+  if (!items.length) return showToast("This selection has no food to log.", "info");
+  repeatFoodPreview = { items: items.map(row => ({ ...row, id: uid() })), timestamp: Date.now() };
+  $("repeatFoodTitle").textContent = entry.name;
+  $("repeatFoodPortion").value = "1";
+  $("repeatFoodDate").value = $("foodDate").value;
+  const meal = $("repeatFoodMeal");
+  meal.replaceChildren(...Array.from($("foodMeal").options, option => option.cloneNode(true)));
+  meal.value = entry.meal || $("foodMeal").value;
+  if (!meal.value) meal.value = $("foodMeal").value;
+  $("repeatFoodError").textContent = "";
+  $("repeatFoodSave").textContent = source === "meals" ? "Log meal" : "Log food";
+  refreshRepeatFoodPreview();
+  dialog.showModal();
+}
+
+async function confirmRepeatFood(event) {
+  event.preventDefault();
+  const portions = repeatFoodPortions();
+  if (savingRepeatFood || !repeatFoodPreview || portions === null || !readLogDate("repeatFoodDate")) return;
+  const rows = repeatFoodRows(portions);
+  savingRepeatFood = true;
+  const controls = Array.from($("repeatFoodForm").elements);
+  controls.forEach(control => { control.disabled = true; });
+  $("repeatFoodError").textContent = "";
+  try {
+    await appendLogEntries(KEYS.food, rows);
+  } catch {
+    $("repeatFoodError").textContent = "Could not save. Your selection is still here. Try again.";
+    $("repeatFoodError").focus();
+    return;
+  } finally {
+    savingRepeatFood = false;
+    controls.forEach(control => { control.disabled = false; });
+  }
+  $("repeatFoodDialog").close();
+  repeatFoodPreview = null;
+  notifyDataChangedFromLog("repeatFood");
+  if (document.activeElement === document.body) $("repeatFoodSource").focus();
+  showToast(rows.length === 1 ? "Food logged" : "Meal logged", "success");
 }
 
 // ========== RECIPES ==========
@@ -1211,11 +1218,12 @@ function deleteRecipe(recipeId) {
   });
 }
 
-function quickAddRecipe(recipeId) {
+async function quickAddRecipe(recipeId) {
   const recipe = loadData(KEYS.recipes).find((row) => row.id === recipeId);
   if (!recipe) return;
   const per = getRecipePerServing(recipe);
-  const selectedDate = ($("foodDate") && $("foodDate").value) || today();
+  const selectedDate = readLogDate("foodDate");
+  if (!selectedDate) return;
   const selectedMeal = ($("foodMeal") && $("foodMeal").value) || "snack";
 
   const entry = {
@@ -1235,9 +1243,7 @@ function quickAddRecipe(recipeId) {
     timestamp: Date.now(),
   };
 
-  const food = loadData(KEYS.food);
-  food.push(entry);
-  saveData(KEYS.food, food);
+  if (!await saveLogChange(KEYS.food, current => current.concat(entry))) return;
   notifyDataChangedFromLog("quickAddRecipe");
   showToast(recipe.name + " added from recipe", "success");
 }
@@ -1273,14 +1279,30 @@ function refreshRecipeQuickList() {
 }
 
 // ========== LOG FOOD ==========
-function logFood() {
+async function saveLogChange(key, update) {
+  if (typeof changeLogEntries !== "function") {
+    showToast("Reload FitOne to save with the updated log.", "info");
+    return false;
+  }
+  try {
+    await changeLogEntries(key, update);
+    return true;
+  } catch {
+    showToast("Could not save the change. Try again.", "error");
+    return false;
+  }
+}
+
+async function logFood() {
+  const button = $("foodSubmitBtn");
+  if (button.disabled) return;
   clearFormErrors();
   const name = $("foodName").value.trim();
   if (!name) { showFormError("foodName", "foodNameError"); return; }
   const cal = parseInt($("foodCalories").value) || 0;
-  const pro = parseInt($("foodProtein").value) || 0;
-  const carb = parseInt($("foodCarbs").value) || 0;
-  const fat = parseInt($("foodFat").value) || 0;
+  const pro = parseFloat($("foodProtein").value) || 0;
+  const carb = parseFloat($("foodCarbs").value) || 0;
+  const fat = parseFloat($("foodFat").value) || 0;
   const fiberRaw = $("foodFiber") ? $("foodFiber").value : "";
   const sugarRaw = $("foodSugar") ? $("foodSugar").value : "";
   const sodiumRaw = $("foodSodium") ? $("foodSodium").value : "";
@@ -1292,7 +1314,8 @@ function logFood() {
   const sugar = parseMicronutrientValue(sugarRaw, 1);
   const sodium = parseMicronutrientValue(sodiumRaw, 0);
 
-  const date = $("foodDate").value || today();
+  const date = readLogDate("foodDate");
+  if (!date) return;
   const editId = $("foodEditId").value;
 
   const entry = {
@@ -1305,23 +1328,21 @@ function logFood() {
     timestamp: Date.now(),
   };
 
-  const data = loadData(KEYS.food);
-  if (editId) {
-    const idx = data.findIndex((f) => f.id === editId);
-    if (idx >= 0) data[idx] = entry;
-    cancelEditFood();
-    showToast("Food updated!");
-  } else {
-    data.push(entry);
-    if ($("foodFavorite").checked) {
-      saveFavorite(entry);
-      $("foodFavorite").checked = false;
-    }
-    showToast("Food logged!");
+  button.disabled = true;
+  const saved = await saveLogChange(KEYS.food, current => {
+    if (!editId) return current.concat(entry);
+    if (!current.some(row => row.id === editId)) throw new Error("Food no longer exists");
+    return current.map(row => row.id === editId ? { ...row, ...entry } : row);
+  });
+  button.disabled = false;
+  if (!saved) return;
+  if (editId) cancelEditFood();
+  else if ($("foodFavorite").checked) {
+    saveFavorite(entry);
+    $("foodFavorite").checked = false;
   }
-  saveData(KEYS.food, data);
+  showToast(editId ? "Food updated!" : "Food logged!");
   ["foodName", "foodCalories", "foodProtein", "foodCarbs", "foodFat", "foodFiber", "foodSugar", "foodSodium", "foodServing"].forEach((id) => ($(id).value = ""));
-  $("foodDate").value = today();
   $("foodCalories").dataset.manualEntry = "";
   refreshCalorieGuidance();
   refreshMicronutrientHints();
@@ -1333,45 +1354,42 @@ function logFood() {
 }
 
 function clearTodayFood() {
-  showConfirmModal("Clear Today's Food", "This will remove all food entries for today. You can always log them again.", () => {
-    const allFood = loadData(KEYS.food);
-    const removed = allFood.filter((f) => f.date === today());
-    const data = allFood.filter((f) => f.date !== today());
-    saveData(KEYS.food, data);
+  showConfirmModal("Clear Today's Food", "This will remove all food entries for today. You can always log them again.", async () => {
+    const date = today();
+    let removed;
+    const saved = await saveLogChange(KEYS.food, current => {
+      removed = current.filter(row => row.date === date);
+      return current.filter(row => row.date !== date);
+    });
+    if (!saved) return;
     notifyDataChangedFromLog("clearTodayFood");
-    showUndoToast("Today's food cleared", () => {
-      if (!removed.length) return;
-      const current = loadData(KEYS.food);
-      saveData(KEYS.food, current.concat(removed));
-      notifyDataChangedFromLog("undoClearTodayFood");
+    showUndoToast("Today's food cleared", async () => {
+      if (removed.length && await saveLogChange(KEYS.food, current => appendRowsById(current, removed))) {
+        notifyDataChangedFromLog("undoClearTodayFood");
+      }
     });
   });
 }
 
 function deleteFood(id) {
-  const data = loadData(KEYS.food);
-  const item = data.find((f) => f.id === id);
+  const item = loadData(KEYS.food).find(row => row.id === id);
   if (!item) return;
-  const removeFood = () => {
-    if (item.timestamp && Date.now() - item.timestamp < 2 * 60 * 1000) trackUXTelemetry("logging.deletedEntryImmediately");
-    const filtered = data.filter((f) => f.id !== id);
-    saveData(KEYS.food, filtered);
-    notifyDataChangedFromLog("deleteFood");
-    showUndoToast((item.name || "Food") + " deleted", () => {
-      trackUXTelemetry("logging.undoCount");
-      const current = loadData(KEYS.food);
-      current.push(item);
-      saveData(KEYS.food, current);
-      notifyDataChangedFromLog("undoDeleteFood");
+  showConfirmModal("Delete Food Entry", 'Remove "' + esc(item.name || "this food entry") + '"? You can still undo it right after.', async () => {
+    let removed;
+    const saved = await saveLogChange(KEYS.food, current => {
+      removed = current.find(row => row.id === id);
+      return current.filter(row => row.id !== id);
     });
-  };
-
-  if (typeof showConfirmModal === "function") {
-    showConfirmModal("Delete Food Entry", 'Remove "' + String(item.name || "this food entry") + '"? You can still undo it right after.', removeFood);
-    return;
-  }
-
-  removeFood();
+    if (!saved || !removed) return;
+    if (removed.timestamp && Date.now() - removed.timestamp < 2 * 60 * 1000) trackUXTelemetry("logging.deletedEntryImmediately");
+    notifyDataChangedFromLog("deleteFood");
+    showUndoToast(esc(removed.name || "Food") + " deleted", async () => {
+      if (await saveLogChange(KEYS.food, current => appendRowsById(current, [removed]))) {
+        trackUXTelemetry("logging.undoCount");
+        notifyDataChangedFromLog("undoDeleteFood");
+      }
+    });
+  });
 }
 
 function editFood(id) {
@@ -1408,38 +1426,21 @@ function cancelEditFood() {
   $("foodSubmitBtn").textContent = "Log Food";
   $("foodCancelEdit").classList.add("hidden");
   ["foodName", "foodCalories", "foodProtein", "foodCarbs", "foodFat", "foodFiber", "foodSugar", "foodSodium", "foodServing"].forEach((id) => ($(id).value = ""));
-  $("foodDate").value = today();
   $("foodCalories").dataset.manualEntry = "";
   refreshCalorieGuidance();
   refreshMicronutrientHints();
 }
 
 function duplicateFood(id) {
-  const food = loadData(KEYS.food).find((f) => f.id === id);
-  if (!food) return;
-  const entry = {
-    id: uid(), date: today(), name: food.name,
-    calories: food.calories || 0, protein: food.protein || 0,
-    carbs: food.carbs || 0, fat: food.fat || 0,
-    fiber: parseMicronutrientValue(food.fiber, 1),
-    sugar: parseMicronutrientValue(food.sugar, 1),
-    sodium: parseMicronutrientValue(food.sodium, 0),
-    serving: food.serving || "", meal: food.meal || "snack",
-    timestamp: Date.now(),
-  };
-  const data = loadData(KEYS.food);
-  data.push(entry);
-  saveData(KEYS.food, data);
-  notifyDataChangedFromLog("duplicateFood");
-  showToast(esc(food.name) + " logged again!");
+  openRepeatFoodPreview("recent", id);
 }
 
 // ========== AUTO-CALC CALORIES ==========
 function refreshCalorieGuidance() {
-  const p = parseInt($("foodProtein").value) || 0;
-  const c = parseInt($("foodCarbs").value) || 0;
-  const f = parseInt($("foodFat").value) || 0;
-  const est = p * 4 + c * 4 + f * 9;
+  const p = parseFloat($("foodProtein").value) || 0;
+  const c = parseFloat($("foodCarbs").value) || 0;
+  const f = parseFloat($("foodFat").value) || 0;
+  const est = Math.round(p * 4 + c * 4 + f * 9);
   const hint = $("autoCalcHint");
   const guide = $("autoCalcGuide");
   const calInput = $("foodCalories");
@@ -1460,10 +1461,10 @@ function refreshCalorieGuidance() {
 }
 
 function autoCalcCalories() {
-  const p = parseInt($("foodProtein").value) || 0;
-  const c = parseInt($("foodCarbs").value) || 0;
-  const f = parseInt($("foodFat").value) || 0;
-  const est = p * 4 + c * 4 + f * 9;
+  const p = parseFloat($("foodProtein").value) || 0;
+  const c = parseFloat($("foodCarbs").value) || 0;
+  const f = parseFloat($("foodFat").value) || 0;
+  const est = Math.round(p * 4 + c * 4 + f * 9);
   const calInput = $("foodCalories");
   if (p || c || f) {
     if (calInput && !calInput.dataset.manualEntry) calInput.value = est;
@@ -1487,10 +1488,36 @@ let restoringWorkout = false;
 let savingWorkout = false;
 let workoutRowsObserver;
 
-function validWorkoutDate(value) {
+function validLogDate(value) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const date = new Date(value + "T00:00:00");
   return Number.isFinite(date.getTime()) && localDateStr(date) === value;
+}
+
+function validWorkoutDate(value) {
+  return validLogDate(value);
+}
+
+function setLogYesterday(id) {
+  const date = new Date();
+  date.setDate(date.getDate() - 1);
+  const field = $(id);
+  field.value = localDateStr(date);
+  field.dispatchEvent(new Event("change", { bubbles: true }));
+}
+
+function readLogDate(id) {
+  const field = $(id);
+  if (validLogDate(field.value)) return field.value;
+  if ($(id + "Error")) {
+    showFormError(id, id + "Error");
+  } else {
+    field.setCustomValidity("Choose a valid log date");
+    field.reportValidity();
+    field.setCustomValidity("");
+  }
+  field.focus();
+  return null;
 }
 
 function readWorkoutDraft() {
@@ -1634,7 +1661,7 @@ function refreshWorkoutHistory() {
   if (!rows.length) return;
   const date = $("workoutDate").value;
   const workouts = loadData(KEYS.workouts)
-    .filter(entry => entry.id !== workoutDraft?.id && validWorkoutDate(String(entry.date)) && (!date || entry.date <= date))
+    .filter(entry => entry.id !== workoutDraft?.id && validLogDate(String(entry.date)) && (!date || entry.date <= date))
     .sort((a, b) => b.date.localeCompare(a.date) || (b.timestamp || 0) - (a.timestamp || 0));
   const ordinals = new Map();
   for (const row of rows) {
@@ -1931,7 +1958,7 @@ async function logWorkout() {
   }
 
   const date = $("workoutDate").value;
-  if (!validWorkoutDate(date)) {
+  if (!validLogDate(date)) {
     showFormError("workoutDate", "workoutDateError");
     return;
   }
@@ -2298,13 +2325,16 @@ function deleteWorkout(id) {
 }
 
 // ========== LOG BODY ==========
-function logBody() {
+async function logBody() {
+  const button = $("bodySubmitBtn") || $("bodyFormCard").querySelector('[data-action="logBody"]');
+  if (button.disabled) return;
   clearFormErrors();
   const weight = parseFloat($("bodyWeight").value);
-  if (!weight || weight <= 0) { showFormError("bodyWeight", "bodyWeightError"); return; }
-  const date = $("bodyDate").value || today();
+  if (!Number.isFinite(weight) || weight <= 0) { showFormError("bodyWeight", "bodyWeightError"); return; }
+  const date = readLogDate("bodyDate");
+  if (!date) return;
   const entry = {
-    id: uid(), date, weight,
+    id: uid(), date, weight, weightUnit: settings.weightUnit || "kg",
     bodyFat: parseFloat($("bodyFat").value) || null,
     waist: parseFloat($("bodyWaist").value) || null,
     chest: parseFloat($("bodyChest").value) || null,
@@ -2313,11 +2343,11 @@ function logBody() {
     notes: $("bodyNotes").value.trim(),
     timestamp: Date.now(),
   };
-  const data = loadData(KEYS.body);
-  data.push(entry);
-  saveData(KEYS.body, data);
+  button.disabled = true;
+  const saved = await saveLogChange(KEYS.body, current => current.concat(entry));
+  button.disabled = false;
+  if (!saved) return;
   ["bodyWeight", "bodyFat", "bodyWaist", "bodyChest", "bodyArms", "bodyLegs", "bodyNotes"].forEach((id) => ($(id).value = ""));
-  $("bodyDate").value = today();
   const card = $("bodyFormCard");
   if (card) { card.classList.add("log-success"); setTimeout(() => card.classList.remove("log-success"), 600); }
   notifyDataChangedFromLog("logBody");
@@ -2325,20 +2355,22 @@ function logBody() {
   if (typeof triggerHaptic === "function") triggerHaptic("success");
 }
 
-function deleteBody(id) {
-  const data = loadData(KEYS.body);
-  const item = data.find((b) => b.id === id);
+async function deleteBody(id) {
+  const item = loadData(KEYS.body).find(row => row.id === id);
   if (!item) return;
-  if (item.timestamp && Date.now() - item.timestamp < 2 * 60 * 1000) trackUXTelemetry("logging.deletedEntryImmediately");
-  const filtered = data.filter((b) => b.id !== id);
-  saveData(KEYS.body, filtered);
+  let removed;
+  const saved = await saveLogChange(KEYS.body, current => {
+    removed = current.find(row => row.id === id);
+    return current.filter(row => row.id !== id);
+  });
+  if (!saved || !removed) return;
+  if (removed.timestamp && Date.now() - removed.timestamp < 2 * 60 * 1000) trackUXTelemetry("logging.deletedEntryImmediately");
   notifyDataChangedFromLog("deleteBody");
-  showUndoToast("Measurement deleted", () => {
-    trackUXTelemetry("logging.undoCount");
-    const current = loadData(KEYS.body);
-    current.push(item);
-    saveData(KEYS.body, current);
-    notifyDataChangedFromLog("undoDeleteBody");
+  showUndoToast("Measurement deleted", async () => {
+    if (await saveLogChange(KEYS.body, current => appendRowsById(current, [removed]))) {
+      trackUXTelemetry("logging.undoCount");
+      notifyDataChangedFromLog("undoDeleteBody");
+    }
   });
 }
 
@@ -2617,7 +2649,7 @@ function buildRecentWorkoutItemHtml(w) {
 
 function buildRecentBodyItemHtml(b) {
   const time = b.timestamp ? fmtTime(b.timestamp) : "";
-  return '<div class="list-item"><div class="list-item-main"><div class="list-item-title">' + b.weight + " " + settings.weightUnit + '<span class="entry-time">' + time + '</span></div><div class="list-item-sub">' + fmtDate(b.date) + (b.bodyFat ? " • BF " + b.bodyFat + "%" : "") + (b.waist ? " • Waist " + b.waist + settings.measureUnit : "") + '</div></div><div class="list-item-right"><button class="btn-delete" data-delete-body="' + b.id + '" title="Delete">✕</button></div></div>';
+  return '<div class="list-item"><div class="list-item-main"><div class="list-item-title">' + b.weight + " " + esc(b.weightUnit || settings.weightUnit) + '<span class="entry-time">' + time + '</span></div><div class="list-item-sub">' + fmtDate(b.date) + (b.bodyFat ? " • BF " + b.bodyFat + "%" : "") + (b.waist ? " • Waist " + b.waist + settings.measureUnit : "") + '</div></div><div class="list-item-right"><button class="btn-delete" data-delete-body="' + b.id + '" title="Delete">✕</button></div></div>';
 }
 
 function renderRecentFoodList(allFood) {
@@ -2716,8 +2748,7 @@ function refreshLog() {
   refreshWorkoutHistory();
 
   populateProtocolSelect();
-  refreshFavorites();
-  refreshMealTemplates();
+  refreshRepeatFoodPicker();
   refreshRecipeQuickList();
   if (typeof syncFoodVisionState === "function") syncFoodVisionState();
   refreshMicronutrientHints();
@@ -2767,13 +2798,14 @@ function initLogEvents() {
   });
 
   panel.addEventListener("click", (e) => {
+    const yesterday = e.target.closest("[data-log-yesterday]");
+    if (yesterday) { setLogYesterday(yesterday.dataset.logYesterday); return; }
     // data-action buttons
     const actionEl = e.target.closest("[data-action]");
     if (actionEl) {
       const action = actionEl.dataset.action;
       if (action === "logFood") logFood();
       else if (action === "saveMealTemplate") saveMealTemplate();
-      else if (action === "applyMealTemplate") applyMealTemplate();
       else if (action === "openRecipeBuilder") openRecipeBuilderModal();
       else if (action === "cancelEditFood") cancelEditFood();
       else if (action === "clearTodayFood") clearTodayFood();
@@ -2833,8 +2865,8 @@ function initLogEvents() {
     // Favorites
     const removeFav = e.target.closest("[data-remove-fav]");
     if (removeFav) { e.stopPropagation(); removeFavorite(removeFav.dataset.removeFav); return; }
-    const favChip = e.target.closest("[data-fav-id]");
-    if (favChip && !removeFav) { quickAddFavorite(favChip.dataset.favId); return; }
+    const repeat = e.target.closest("[data-repeat-food]");
+    if (repeat) { openRepeatFoodPreview($("repeatFoodSource").value, repeat.dataset.repeatFood); return; }
 
     // Recipes
     const removeRecipe = e.target.closest("[data-remove-recipe]");
@@ -2865,8 +2897,13 @@ function initLogEvents() {
     foodSodium.addEventListener("input", refreshMicronutrientHints);
     foodSodium.addEventListener("change", refreshMicronutrientHints);
   }
-  if (foodDate) {
-    foodDate.addEventListener("change", refreshMicronutrientHints);
+  if (foodDate) foodDate.addEventListener("change", refreshMicronutrientHints);
+  for (const id of ["foodDate", "bodyDate"]) {
+    $(id)?.addEventListener("change", () => {
+      if (!validLogDate($(id).value)) return;
+      $(id).classList.remove("input-error");
+      $(id + "Error")?.classList.remove("show");
+    });
   }
   // Track manual calorie entry so auto-calc doesn't overwrite
   $("foodCalories").addEventListener("input", function () {
@@ -2887,8 +2924,13 @@ function initLogEvents() {
   const searchWorkout = $("searchWorkout");
   if (searchWorkout) searchWorkout.addEventListener("input", filterRecentWorkouts);
 
-  const mealTemplateSelect = $("mealTemplateSelect");
-  if (mealTemplateSelect) mealTemplateSelect.addEventListener("change", refreshMealTemplateMeta);
+  $("repeatFoodSource")?.addEventListener("change", refreshRepeatFoodPicker);
+  $("repeatFoodPortion")?.addEventListener("input", refreshRepeatFoodPreview);
+  $("repeatFoodForm")?.addEventListener("submit", confirmRepeatFood);
+  $("repeatFoodCancel")?.addEventListener("click", () => $("repeatFoodDialog").close());
+  $("repeatFoodDialog")?.addEventListener("cancel", event => {
+    if (savingRepeatFood) event.preventDefault();
+  });
 
   const protocolSel = $("workoutProtocol");
   if (protocolSel) {

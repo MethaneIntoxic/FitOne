@@ -6440,3 +6440,102 @@ body.timer-locked #timerOverlay {
 #saveWorkoutBtn { min-height: 44px; }
 .workout-save-date, #saveWorkoutBtn { scroll-margin-bottom: 110px; }
 #workoutWeightUnit { display: block; margin-top: 3px; }
+
+.repeat-food-heading,
+.repeat-food-buttons,
+.log-date-controls {
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.repeat-food-list {
+  display: grid;
+  gap: 0.5rem;
+  max-height: 15rem;
+  overflow-y: auto;
+  padding: 0.125rem;
+}
+
+.repeat-food-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.repeat-food-choice {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.repeat-food-choice span {
+  display: block;
+  font-size: 0.8125rem;
+}
+
+.repeat-food-remove,
+.repeat-food-buttons .btn {
+  min-height: 44px;
+}
+
+#repeatFoodDialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  height: fit-content;
+  box-sizing: border-box;
+  width: min(28rem, calc(100% - 1.5rem));
+  max-height: calc(100dvh - 1.5rem);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+  background: var(--bg2);
+  color: var(--text);
+}
+
+#repeatFoodDialog::backdrop {
+  background: rgb(0 0 0 / 65%);
+}
+
+#repeatFoodTitle,
+#repeatFoodItems {
+  overflow-wrap: anywhere;
+}
+
+#repeatFoodTitle {
+  font-size: 1.125rem;
+  margin-bottom: 0.75rem;
+}
+
+#repeatFoodItems {
+  padding-left: 1.25rem;
+}
+
+#repeatFoodNutrition {
+  margin: 0.625rem 0;
+}
+
+.repeat-food-buttons {
+  display: flex;
+  justify-content: flex-end;
+}
+
+
+.log-date-controls {
+  display: flex;
+  align-items: center;
+}
+
+.log-date-controls input {
+  flex: 1 1 9rem;
+  min-width: 0;
+}
+
+.log-date-controls .btn {
+  min-height: 44px;
+}
