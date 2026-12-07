@@ -196,7 +196,7 @@ function loadEntityRecords() {
       const tx = db.transaction(ENTITY_DB_STORE, "readonly");
       const req = tx.objectStore(ENTITY_DB_STORE).getAll();
       req.onsuccess = function () {
-        resolve(Array.isArray(req.result) ? req.result : []);
+        resolve(Array.isArray(req.result) ? req.result.filter(row => row.key !== CLEAR_PREFERENCES_COMMIT_KEY) : []);
       };
       req.onerror = function () {
         reject(req.error || new Error("IndexedDB read failed"));
@@ -205,39 +205,147 @@ function loadEntityRecords() {
   });
 }
 
-function clearEntityStore() {
-  _entityStoreCache = Object.create(null);
-  for (const key of [WORKOUT_DRAFT_KEY, WORKOUT_PENDING_KEY, WORKOUT_DELETIONS_KEY, WORKOUT_CHANGES_KEY, ...Object.values(LOG_CHANGE_KEYS), ...Object.values(MANAGED_CHANGE_KEYS)]) {
-    try { localStorage.removeItem(key); } catch { /* storage unavailable */ }
+function assertNoPendingEntityData() {
+  const browserCopies = [
+    ...ENTITY_KEYS, WORKOUT_PENDING_KEY, WORKOUT_DELETIONS_KEY, WORKOUT_CHANGES_KEY,
+    ...Object.values(LOG_CHANGE_KEYS), ...Object.values(MANAGED_CHANGE_KEYS),
+  ];
+  if (browserCopies.some(key => localStorage.getItem(key) !== null)) {
+    throw new Error("Delete All and Undo are paused while pending browser records need recovery. Both copies are retained.");
   }
-  ENTITY_KEYS.forEach(function (key) {
-    try {
-      localStorage.removeItem(key);
-    } catch {
-      /* ignore */
-    }
-  });
-
-  return openEntityDb()
-    .then(function (db) {
-      return new Promise(function (resolve, reject) {
-        const tx = db.transaction(ENTITY_DB_STORE, "readwrite");
-        tx.objectStore(ENTITY_DB_STORE).clear();
-        tx.oncomplete = function () {
-          resolve(true);
-        };
-        tx.onerror = function () {
-          reject(tx.error || new Error("IndexedDB clear failed"));
-        };
-      });
-    })
-    .catch(function () {
-      return false;
-    });
 }
 
-if (typeof window !== "undefined") {
-  window.clearEntityStore = clearEntityStore;
+const CLEAR_PREFERENCES_RECOVERY_KEY = "ft_clear_preferences_recovery_v1";
+const CLEAR_PREFERENCES_COMMIT_KEY = "ft_clear_preferences_commit_v1";
+const CLEAR_PREFERENCE_KEYS = [KEYS.settings, "ft_onboarding_complete", "ft_last_backup_download_request", WORKOUT_DRAFT_KEY];
+
+function restoreClearPreferences(keys = CLEAR_PREFERENCE_KEYS) {
+  const raw = localStorage.getItem(CLEAR_PREFERENCES_RECOVERY_KEY);
+  if (raw === null) return;
+  const { before, after } = JSON.parse(raw);
+  if (!CLEAR_PREFERENCE_KEYS.every(key => [before?.[key], after?.[key]].every(value =>
+    value === null || typeof value === "string"))) {
+    throw new Error("A browser preferences recovery copy could not be verified.");
+  }
+  for (const key of keys) {
+    if (localStorage.getItem(key) !== after[key] || before[key] === after[key]) continue;
+    if (before[key] === null) localStorage.removeItem(key);
+    else localStorage.setItem(key, before[key]);
+  }
+  localStorage.removeItem(CLEAR_PREFERENCES_RECOVERY_KEY);
+}
+
+async function recoverInterruptedClearPreferences() {
+  const pending = JSON.parse(localStorage.getItem(CLEAR_PREFERENCES_RECOVERY_KEY) || "null");
+  if (!pending) return;
+  if (pending.id) {
+    const db = await openEntityDb();
+    const committed = await new Promise((resolve, reject) => {
+      const request = db.transaction(ENTITY_DB_STORE, "readonly").objectStore(ENTITY_DB_STORE).get(CLEAR_PREFERENCES_COMMIT_KEY);
+      request.onsuccess = () => resolve(request.result?.value === pending.id);
+      request.onerror = () => reject(request.error);
+    });
+    if (committed) {
+      localStorage.removeItem(CLEAR_PREFERENCES_RECOVERY_KEY);
+      return;
+    }
+  }
+  restoreClearPreferences();
+}
+
+async function changeEntireEntityStore(update, before, after) {
+  if (typeof navigator === "undefined" || !navigator.locks) {
+    throw new Error("This browser cannot safely coordinate Delete All and Undo across tabs.");
+  }
+  await entityStoreReady;
+  const db = await openEntityDb().catch(() => {
+    throw new Error("Browser storage is unavailable. The full set of records cannot be verified.");
+  });
+  return withEntityWriteLocks(ENTITY_KEYS, () => new Promise((resolve, reject) => {
+    const tx = db.transaction(ENTITY_DB_STORE, "readwrite");
+    const store = tx.objectStore(ENTITY_DB_STORE);
+    const request = store.getAll();
+    let failure;
+    let current;
+    let next;
+    let stagedPreferences = false;
+    const changedKeys = [];
+    request.onsuccess = () => {
+      try {
+        assertNoPendingEntityData();
+        if (localStorage.getItem(CLEAR_PREFERENCES_RECOVERY_KEY) !== null) {
+          throw new Error("A browser preferences recovery copy is pending.");
+        }
+        if (CLEAR_PREFERENCE_KEYS.some(key => localStorage.getItem(key) !== before[key])) {
+          throw new Error("Browser preferences or the workout draft changed. The newer values are retained.");
+        }
+        current = request.result.filter(row => row.key !== CLEAR_PREFERENCES_COMMIT_KEY);
+        if (current.some(row => !ENTITY_KEYS.includes(row.key) || !Object.hasOwn(row, "value"))) {
+          throw new Error("Unrecognized storage records cannot be safely recovered.");
+        }
+        next = update(current);
+
+        // The receipt distinguishes an interrupted commit from an aborted one.
+        const id = uid();
+        localStorage.setItem(CLEAR_PREFERENCES_RECOVERY_KEY, JSON.stringify({ id, before, after }));
+        stagedPreferences = true;
+        for (const key of CLEAR_PREFERENCE_KEYS) {
+          if (localStorage.getItem(key) !== before[key]) {
+            throw new Error("Browser preferences or the workout draft changed. The newer values are retained.");
+          }
+          if (before[key] === after[key]) continue;
+          if (after[key] === null) localStorage.removeItem(key);
+          else localStorage.setItem(key, after[key]);
+          changedKeys.push(key);
+        }
+        if (next.length) {
+          for (const row of next) store.put(row);
+        } else {
+          store.clear();
+        }
+        store.put({ key: CLEAR_PREFERENCES_COMMIT_KEY, value: id });
+      } catch (error) {
+        failure = error;
+        tx.abort();
+      }
+    };
+    tx.oncomplete = () => {
+      _entityStoreCache = Object.assign(Object.create(null), Object.fromEntries(next.map(row => [row.key, row.value])));
+      for (const key of MANAGED_ENTITY_KEYS) delete _managedFallbackBase[key];
+      try { localStorage.removeItem(CLEAR_PREFERENCES_RECOVERY_KEY); }
+      catch { /* The retained copy is safer than an incomplete cleanup. */ }
+      resolve(current);
+    };
+    tx.onabort = () => {
+      try {
+        if (stagedPreferences) restoreClearPreferences(changedKeys);
+        reject(failure || tx.error || new Error("Browser storage transaction was aborted."));
+      } catch {
+        reject(new Error("Browser storage aborted. The preferences recovery copy is retained."));
+      }
+    };
+  }));
+}
+
+function clearEntityStore(before, after) {
+  return changeEntireEntityStore(() => [], before, after);
+}
+
+function restoreClearedEntityStore(snapshot, before, after) {
+  return changeEntireEntityStore(current => {
+    if (current.length) throw new Error("Newer data was saved after Delete All. Undo stopped to preserve it.");
+    return snapshot;
+  }, before, after);
+}
+
+// A cached shell may briefly load the previous export script. Its Delete All
+// handler clears browser copies even if IndexedDB rejects the operation.
+if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
+  document.addEventListener("click", event => {
+    if (window.fitOneSafeClearData || !event.target.closest?.("#deleteAllDataBtn, #settingsClearAllDataBtn")) return;
+    event.stopImmediatePropagation();
+    showToast("Delete All is available after the app update.", "warning");
+  }, true);
 }
 
 function withWorkoutWriteLock(callback) {
@@ -534,6 +642,10 @@ async function transactImportRecords(keys, update, { readOnly = false } = {}) {
     Object.assign(_entityStoreCache, values);
     return result;
   };
+  return withEntityWriteLocks(keys, run);
+}
+
+function withEntityWriteLocks(keys, run) {
   const runWithWorkoutLock = () => keys.some(key => WORKOUT_ENTITY_KEYS.includes(key)) ? withWorkoutWriteLock(run) : run();
   const lockKeys = keys.filter(key => LOG_CHANGE_KEYS[key] || MANAGED_CHANGE_KEYS[key]).sort();
   const locked = lockKeys.reduceRight((callback, key) => () => withLogWriteLock(key, callback), runWithWorkoutLock);
@@ -545,12 +657,19 @@ function appendLogEntries(key, entries) {
 }
 
 function hydrateEntityStoreFromIndexedDb() {
-  return withWorkoutWriteLock(async () => {
-    const fallback = readWorkoutFallback();
-    if (Object.values(fallback.stored).every(value => value === null)) return;
-    await reconcileWorkoutFallback(await openEntityDb(), fallback);
-  })
-    .catch(() => { /* a failed transaction leaves the fallback intact */ })
+  return Promise.resolve().then(async () => {
+    if (localStorage.getItem(CLEAR_PREFERENCES_RECOVERY_KEY) !== null) {
+      await withEntityWriteLocks(ENTITY_KEYS, async () => {
+        await recoverInterruptedClearPreferences();
+        updateSettings(loadSettings());
+      }).catch(() => { /* Keep unreadable or unwritable recovery data. */ });
+    }
+    await withWorkoutWriteLock(async () => {
+      const fallback = readWorkoutFallback();
+      if (Object.values(fallback.stored).every(value => value === null)) return;
+      await reconcileWorkoutFallback(await openEntityDb(), fallback);
+    });
+  }).catch(() => { /* a failed transaction leaves the fallback intact */ })
     .then(async () => {
       await Promise.all(Object.entries(LOG_CHANGE_KEYS).map(([key, storageKey]) =>
         withLogWriteLock(key, async () => {

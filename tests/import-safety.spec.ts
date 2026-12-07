@@ -3,7 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 declare const KEYS: Record<string, string>;
 declare const entityStoreReady: Promise<void>;
 declare function loadEntityRecords(): Promise<{ key: string; value: any[] }[]>;
-declare function writeEntityRecord(key: string, rows: unknown[]): Promise<boolean>;
+declare function writeEntityRecord(key: string, value: unknown): Promise<boolean>;
 declare function openEntityDb(): Promise<IDBDatabase>;
 declare function updateEntityRecords(db: IDBDatabase, keys: string[], update: (rows: Record<string, unknown[]>) => void): Promise<unknown>;
 declare function createBackupSnapshot(options: { download: boolean; reason: string }): Promise<{ local: boolean; requested: boolean }>;
@@ -458,4 +458,205 @@ test("a conflicting offline deletion preserves the newer durable row and its pen
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem("ft_food_items_changes_v1")!))).toEqual([
     ["shared", { id: "shared", name: "Previous recipe" }, null],
   ]);
+});
+
+test("legacy linkage considers all typed workouts and preserves the stored relationship", async ({ page }) => {
+  await start(page);
+  const date = "2025-02-18";
+  const child = { id: "cardio", workout_id: 0, distance_km: 4, date };
+  const workouts = [0, "0"].map(id => ({ id, name: typeof id, date }));
+  await page.evaluate(async ({ workouts, child }) => {
+    await writeEntityRecord(KEYS.workouts, workouts);
+    await writeEntityRecord(KEYS.cardios, [child]);
+  }, { workouts, child });
+  await page.getByLabel("Dataset").selectOption("cardios");
+  await page.getByLabel("Import mode").selectOption("replace");
+  const legacy = "id,workout_id,date,distance_km\ncardio,0," + date + ",5";
+  await upload(page, "#importFile", "old.csv", legacy);
+  await expect(page.locator("#importSummary")).toContainText("Ambiguous linked workout ID");
+  await expect(page.locator("#commitImportBtn")).toHaveCount(0);
+  expect(await rows(page, "workouts")).toEqual(workouts);
+  expect(await rows(page, "cardios")).toEqual([child]);
+  const typed = await page.evaluate(child => toCsv([{ ...child, distance_km: 6 }], DATA_SCHEMAS.cardios), child);
+  await upload(page, "#importFile", "cardios.csv", typed);
+  await page.locator("#commitImportBtn").click();
+  await expect(page.locator("#importSummary")).toContainText("Imported 1");
+  expect(await rows(page, "cardios")).toEqual([expect.objectContaining({ workout_id: 0, distance_km: 6 })]);
+  expect(await rows(page, "workouts")).toEqual(workouts);
+  await page.evaluate(workout => writeEntityRecord(KEYS.workouts, [workout]), workouts[0]);
+  await upload(page, "#importFile", "old.csv", legacy);
+  await page.locator("#commitImportBtn").click();
+  await expect(page.locator("#importSummary")).toContainText("Imported 1");
+  expect(await rows(page, "cardios")).toEqual([expect.objectContaining({ workout_id: 0, distance_km: 5 })]);
+});
+
+test.describe("local date interpretation", () => {
+  test.use({ timezoneId: "America/New_York" });
+
+  test("legacy date formats retain local interpretation and validate leap days and timezone offsets", async ({ page }) => {
+    await start(page);
+    const heading = "Activity ID,Date,Title,Time,Distance,Calories\n";
+    const input = [
+      "1,2/8/25,US short,00:20:00,3,50",
+      "2,2025/2/9,Year first,00:20:00,3,50",
+      "3,2/29/24,Leap day,00:20:00,3,50",
+      "4,2/29/25,Invalid leap day,00:20:00,3,50",
+      "5,2025/02/30,Impossible,00:20:00,3,50",
+      "6,2025-02-18T23:30:00-02:00,Offset,00:20:00,3,50",
+      "7,2025/2/9,Malformed duration,00:75:00,3,50",
+    ];
+    await upload(page, "#activityImportFile", "garmin.csv", heading + input.join("\n"));
+    await expect(page.locator("#importSummary")).toContainText("4 activities to write · 0 duplicate · 3 invalid");
+    await page.locator("#commitImportBtn").click();
+    await expect(page.locator("#importSummary")).toContainText("Imported 4");
+    const saved = await rows(page, "cardios");
+    expect(saved.map(row => row.date)).toEqual(["2025-02-08", "2025-02-09", "2024-02-29", "2025-02-18"]);
+    expect(saved[3].timestamp).toBe(Date.parse("2025-02-19T01:30:00Z"));
+  });
+});
+
+async function confirmDeleteAll(page: Page) {
+  await page.locator("#deleteAllDataBtn").press("Enter");
+  await page.locator("#confirmOk").click();
+  await expect(page.locator(".confirm-overlay")).toHaveCount(0);
+}
+
+test("Delete All blocks retained legacy conflicts, offline journals and unreadable browser copies", async ({ page }) => {
+  await start(page);
+  const durable = [{ id: "stored", name: "Stored routine" }];
+  await page.evaluate(data => writeEntityRecord(KEYS.protocols, data), durable);
+  for (const [key, raw] of [
+    ["ft_protocols", JSON.stringify([{ id: "legacy", name: "Only legacy copy" }])],
+    ["ft_protocols_changes_v1", JSON.stringify([["stored", { id: "stored", name: "Old" }, { id: "stored", name: "Offline edit" }]])],
+    ["ft_photos", "{ unreadable"],
+  ]) {
+    await page.evaluate(([key, raw]) => localStorage.setItem(key, raw), [key, raw]);
+    await confirmDeleteAll(page);
+    await expect(page.getByText(/Delete All stopped.*pending browser records/).first()).toBeVisible();
+    await expect(page.locator(".confirm-overlay")).toHaveCount(0);
+    await expect(page.locator(".toast-undo")).toHaveCount(0);
+    expect(await rows(page, "protocols")).toEqual(durable);
+    expect(await page.evaluate(key => localStorage.getItem(key), key)).toBe(raw);
+    await page.evaluate(key => localStorage.removeItem(key), key);
+  }
+  await page.evaluate(() => writeEntityRecord("unknown-store-record", [{ id: "untouched" }]));
+  await confirmDeleteAll(page);
+  await expect(page.getByText(/Unrecognized storage records/)).toBeVisible();
+  expect(await page.evaluate(async () => (await loadEntityRecords()).find(row => row.key === "unknown-store-record")?.value))
+    .toEqual([{ id: "untouched" }]);
+  expect(await rows(page, "protocols")).toEqual(durable);
+});
+
+test("Delete All and Undo roll back failed transactions and preserve later writes", async ({ page }) => {
+  await page.addInitScript(() => {
+    const clear = IDBObjectStore.prototype.clear;
+    IDBObjectStore.prototype.clear = function () {
+      const request = clear.call(this);
+      if (sessionStorage.getItem("abort-clear")) request.addEventListener("success", () => this.transaction.abort(), { once: true });
+      return request;
+    };
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (row, ...args) {
+      const request = put.call(this, row, ...args);
+      if (row.key === "ft_food" && sessionStorage.getItem("abort-undo")) {
+        request.addEventListener("success", () => this.transaction.abort(), { once: true });
+      }
+      return request;
+    };
+  });
+  await start(page);
+  const sample = [{ id: "sample", date: "2025-02-18", name: "Sample food" }];
+  const reset = () => page.evaluate(async sample => {
+    await writeEntityRecord(KEYS.food, sample);
+    localStorage.setItem(KEYS.settings, JSON.stringify({ displayName: "Sample name" }));
+  }, sample);
+  const undo = () => page.locator(".toast-undo").getByRole("button", { name: "Undo" }).click();
+  const settingsRaw = () => page.evaluate(() => localStorage.getItem(KEYS.settings));
+  await reset();
+  await page.evaluate(() => sessionStorage.setItem("abort-clear", "1"));
+  await confirmDeleteAll(page);
+  await expect(page.getByText(/Delete All stopped.*aborted/)).toBeVisible();
+  expect(await rows(page, "food")).toEqual(sample);
+  expect(await settingsRaw()).toContain("Sample name");
+  await expect(page.locator(".toast-undo")).toHaveCount(0);
+  await expect(page.locator(".confirm-overlay")).toHaveCount(0);
+  await page.evaluate(() => sessionStorage.removeItem("abort-clear"));
+  await confirmDeleteAll(page);
+  await expect(page.locator(".toast-undo")).toContainText("All data deleted");
+  await undo();
+  await expect(page.getByText("Data restored", { exact: true })).toBeVisible();
+  expect(await rows(page, "food")).toEqual(sample);
+  expect(await settingsRaw()).toContain("Sample name");
+  await confirmDeleteAll(page);
+  await expect(page.locator(".toast-undo")).toContainText("All data deleted");
+  await page.evaluate(() => sessionStorage.setItem("abort-undo", "1"));
+  await undo();
+  await expect(page.getByText(/Undo stopped.*aborted/)).toBeVisible();
+  expect(await rows(page, "food")).toEqual([]);
+  expect(await settingsRaw()).toBeNull();
+  await page.evaluate(() => sessionStorage.removeItem("abort-undo"));
+  await reset();
+  await page.evaluate(() => {
+    const set = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      set.call(this, key, value);
+      if (key === "ft_clear_preferences_recovery_v1" && sessionStorage.getItem("edit-during-clear")) {
+        set.call(this, KEYS.settings, JSON.stringify({ displayName: "Concurrent preference" }));
+      }
+    };
+    sessionStorage.setItem("edit-during-clear", "1");
+  });
+  await confirmDeleteAll(page);
+  await expect(page.getByText(/Delete All stopped.*preferences or the workout draft changed/)).toBeVisible();
+  expect(await rows(page, "food")).toEqual(sample);
+  expect(await settingsRaw()).toContain("Concurrent preference");
+  await page.evaluate(() => sessionStorage.removeItem("edit-during-clear"));
+  await reset();
+  await confirmDeleteAll(page);
+  await expect(page.locator(".toast-undo")).toContainText("All data deleted");
+  const newer = [{ id: "newer", date: "2025-02-18", name: "Later entry" }];
+  await page.evaluate(async newer => {
+    await writeEntityRecord(KEYS.food, newer);
+    await writeEntityRecord(KEYS.challenges, [{ id: "later-challenge", title: "Later challenge" }]);
+  }, newer);
+  await undo();
+  await expect(page.getByText(/Newer data was saved after Delete All/)).toBeVisible();
+  expect(await rows(page, "food")).toEqual(newer);
+  expect(await rows(page, "challenges")).toEqual([{ id: "later-challenge", title: "Later challenge" }]);
+});
+
+
+test("startup rolls back interrupted preference changes without overwriting a newer value", async ({ page }) => {
+  await start(page);
+  await page.evaluate(() => {
+    const profile = JSON.stringify({ displayName: "Earlier name" });
+    const before = {
+      ft_settings: profile, ft_onboarding_complete: "1",
+      ft_last_backup_download_request: "2026-02-02T10:00:00Z", ft_workout_draft_v1: null,
+    };
+    const after = Object.fromEntries(Object.keys(before).map(key => [key, null]));
+    localStorage.setItem("ft_clear_preferences_recovery_v1", JSON.stringify({ id: "interrupted", before, after }));
+    localStorage.removeItem("ft_last_backup_download_request");
+    localStorage.setItem(KEYS.settings, JSON.stringify({ displayName: "Newer name" }));
+  });
+  await page.reload();
+  await ready(page);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem(KEYS.settings)!))).toEqual({ displayName: "Newer name" });
+  expect(await page.evaluate(() => localStorage.getItem("ft_last_backup_download_request"))).toBe("2026-02-02T10:00:00Z");
+  expect(await page.evaluate(() => localStorage.getItem("ft_clear_preferences_recovery_v1"))).toBeNull();
+
+  await page.evaluate(async () => {
+    const after = {
+      ft_settings: JSON.stringify({ displayName: "Restored by committed Undo" }), ft_onboarding_complete: "1",
+      ft_last_backup_download_request: null, ft_workout_draft_v1: null,
+    };
+    const before = { ...after, ft_settings: null };
+    await writeEntityRecord("ft_clear_preferences_commit_v1", "committed");
+    localStorage.setItem("ft_clear_preferences_recovery_v1", JSON.stringify({ id: "committed", before, after }));
+    localStorage.setItem(KEYS.settings, after.ft_settings);
+  });
+  await page.reload();
+  await ready(page);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem(KEYS.settings)!))).toEqual({ displayName: "Restored by committed Undo" });
+  expect(await page.evaluate(() => localStorage.getItem("ft_clear_preferences_recovery_v1"))).toBeNull();
 });

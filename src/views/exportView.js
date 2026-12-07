@@ -451,12 +451,19 @@ function validImportCalendarDate(year, month, day) {
 }
 
 function parseImportDateTime(raw) {
-  const iso = raw.match(/^(\d{4})[-/](\d{2})[-/](\d{2})(?=$|[T ])/);
+  const iso = raw.match(/^(\d{4})-(\d{2})-(\d{2})(?=$|[T ])/);
   if (iso) return validImportCalendarDate(...iso.slice(1)) ? Date.parse(raw) : NaN;
 
-  // CSV activity exports also use numeric US and English month-name dates.
-  const numeric = raw.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})(?=$|[ ,])/);
-  if (numeric) return validImportCalendarDate(numeric[3], numeric[1], numeric[2]) ? Date.parse(raw) : NaN;
+  // Keep legacy numeric dates local unless the file supplies a timezone.
+  const yearFirst = raw.match(/^(\d{4})([/-])(\d{1,2})\2(\d{1,2})(?=$|[ ,])(.*)$/);
+  const us = raw.match(/^(\d{1,2})([/-])(\d{1,2})\2(\d{4}|\d{2})(?=$|[ ,])(.*)$/);
+  if (yearFirst || us) {
+    const [, yearText, month, day, suffix] = (yearFirst && [null, yearFirst[1], yearFirst[3], yearFirst[4], yearFirst[5]]) ||
+      [null, us[4], us[1], us[3], us[5]];
+    const year = yearText.length === 2
+      ? Number(yearText) + (Number(yearText) < 50 ? 2000 : 1900) : Number(yearText);
+    return validImportCalendarDate(year, month, day) ? Date.parse(month + "/" + day + "/" + year + suffix) : NaN;
+  }
   const months = "jan feb mar apr may jun jul aug sep oct nov dec".split(" ");
   const text = raw.replace(/^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)(?:day|sday|nesday|rsday|urday)?,? /i, "");
   const monthFirst = text.match(/^([a-z]+) (\d{1,2}),? (\d{4})(?=$|[ ,])/i);
@@ -557,6 +564,7 @@ async function mapEntityImportRow(raw, entity, mapping, json, capturedAt) {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new Error("Expected an object or a complete CSV row");
   const row = json ? { ...raw } : {};
   let typedId = json;
+  let typedWorkoutLink = json;
   for (const [field, { column, automatic }] of Object.entries(mapping)) {
     delete row[field];
     if (!column) continue;
@@ -573,6 +581,7 @@ async function mapEntityImportRow(raw, entity, mapping, json, capturedAt) {
         if (!importIdValid(value) || (type === "number" && String(value) !== raw[source])) throw new Error("Invalid typed " + field);
         row[field] = value;
         if (field === "id") typedId = true;
+        if (field === "workout_id") typedWorkoutLink = true;
       } else {
         row[field] = typeof raw[source] === "string" && !json ? raw[source].trim() : raw[source];
       }
@@ -626,7 +635,7 @@ async function mapEntityImportRow(raw, entity, mapping, json, capturedAt) {
   }
   if (!importIdValid(row.id)) throw new Error("Invalid ID");
   row.timestamp = timestamp;
-  return { rows: { [ENTITY_STORAGE[entity]]: row }, typedId };
+  return { rows: { [ENTITY_STORAGE[entity]]: row }, typedId, typedWorkoutLink };
 }
 
 async function mapActivityImportRow(raw, source) {
@@ -759,21 +768,40 @@ function planImportChanges(file, replace, keys, current, mapped) {
   let duplicates = 0;
   const acceptedById = new Map();
   const legacyNumericIds = new Set(current[primary].filter(row => typeof row.id === "number").map(row => String(row.id)));
-  for (const { rows, index, typedId } of mapped.candidates) {
-    let entries = Object.entries(rows);
-    const incoming = rows[primary];
+  const legacyWorkoutIds = new Map();
+  const linksToWorkouts = file.kind === "entity" && [KEYS.strengthSets, KEYS.cardios].includes(primary);
+  if (linksToWorkouts) {
+    for (const id of ids[KEYS.workouts]) {
+      if (!importIdValid(id)) continue;
+      const text = String(id);
+      const candidates = legacyWorkoutIds.get(text) || [];
+      candidates.push(id);
+      legacyWorkoutIds.set(text, candidates);
+    }
+  }
+  for (const { rows, index, typedId, typedWorkoutLink } of mapped.candidates) {
+    let incoming = rows[primary];
+    const link = incoming.workout_id;
+    if (linksToWorkouts && importValue(link)) {
+      const candidates = typedWorkoutLink
+        ? (ids[KEYS.workouts].has(link) ? [link] : [])
+        : (legacyWorkoutIds.get(String(link)) || []);
+      if (candidates.length !== 1) {
+        const reason = candidates.length
+          ? "Ambiguous linked workout ID. Use a typed FitOne CSV or JSON export."
+          : "Linked workout is missing. Import workouts first.";
+        errors.push("Row " + (index + 1) + " · " + reason);
+        continue;
+      }
+      if (link !== candidates[0]) incoming = { ...incoming, workout_id: candidates[0] };
+    }
+    let entries = incoming === rows[primary] ? Object.entries(rows) : [[primary, incoming]];
     if (replace && !typedId && legacyNumericIds.has(incoming.id)) {
       errors.push("Row " + (index + 1) + " · Ambiguous CSV ID. Use a typed FitOne CSV or JSON export.");
       continue;
     }
     if (replace && acceptedById.has(incoming.id) && !sameImportRecords(acceptedById.get(incoming.id), incoming)) {
       errors.push("Row " + (index + 1) + " · This ID belongs to different records in the file.");
-      continue;
-    }
-    const link = rows[primary].workout_id;
-    if (file.kind === "entity" && [KEYS.strengthSets, KEYS.cardios].includes(primary) &&
-        importValue(link) && !ids[KEYS.workouts].has(link)) {
-      errors.push("Row " + (index + 1) + " · Linked workout is missing. Import workouts first.");
       continue;
     }
     if (file.kind === "activity") {
@@ -1079,77 +1107,58 @@ function printTemplate(kind) {
   w.print();
 }
 
+function refreshClearedDataViews() {
+  _recoveryPreview = null;
+  renderImportRecovery();
+  updateSettings(loadSettings());
+  restoreWorkoutDraft(readWorkoutDraft());
+  if (_loadSettingsUICallback) _loadSettingsUICallback();
+  refreshToday();
+  refreshLog();
+  refreshWorkoutHistory();
+  refreshFavorites();
+}
+
 function clearAllData() {
-  const backup = {
-    settings: { ...settings },
-    onboardingComplete: localStorage.getItem("ft_onboarding_complete") || "",
-    workoutDraft: localStorage.getItem(WORKOUT_DRAFT_KEY),
-    backupDownload: localStorage.getItem(LAST_BACKUP_DOWNLOAD_KEY),
-    pendingWorkout: localStorage.getItem(WORKOUT_PENDING_KEY),
-    workoutDeletions: localStorage.getItem(WORKOUT_DELETIONS_KEY),
-    workoutChanges: typeof WORKOUT_CHANGES_KEY === "undefined" ? null : localStorage.getItem(WORKOUT_CHANGES_KEY),
-    entities: {},
-  };
-
-  Object.keys(KEYS).forEach((alias) => {
-    if (alias === "settings") return;
-    backup.entities[alias] = loadData(KEYS[alias]);
-  });
-
-  showConfirmModal(
-    "Delete All Data",
-    "This will erase all fitness data and settings. You will have 5 seconds to undo.",
-    () => {
-      Promise.resolve(typeof window.clearEntityStore === "function" ? window.clearEntityStore() : false)
-        .finally(() => {
-          Object.values(KEYS).forEach((k) => localStorage.removeItem(k));
-          localStorage.removeItem("ft_onboarding_complete");
-          localStorage.removeItem(LAST_BACKUP_DOWNLOAD_KEY);
-          _recoveryPreview = null;
-          renderImportRecovery();
-          restoreWorkoutDraft(null);
-          updateSettings(defaultSettings());
-          safeSetItem(KEYS.settings, JSON.stringify(settings));
-          if (_loadSettingsUICallback) _loadSettingsUICallback();
-          if (typeof window.notifyDataChanged === "function") {
-            window.notifyDataChanged({ source: "data", reason: "clearAllData" });
-          } else {
-            refreshToday();
-            refreshLog();
-          }
-
-          showUndoToast("All data deleted", () => {
-            Object.keys(backup.entities).forEach((alias) => {
-              const key = KEYS[alias];
-              if (!key) return;
-              saveData(key, backup.entities[alias]);
-            });
-
-            updateSettings({ ...backup.settings });
-            safeSetItem(KEYS.settings, JSON.stringify(settings));
-
-            if (backup.backupDownload) safeSetItem(LAST_BACKUP_DOWNLOAD_KEY, backup.backupDownload);
-            renderImportRecovery();
-            if (backup.workoutDraft) safeSetItem(WORKOUT_DRAFT_KEY, backup.workoutDraft);
-            if (backup.pendingWorkout) safeSetItem(WORKOUT_PENDING_KEY, backup.pendingWorkout);
-            if (backup.workoutDeletions) safeSetItem(WORKOUT_DELETIONS_KEY, backup.workoutDeletions);
-            if (backup.workoutChanges) safeSetItem(WORKOUT_CHANGES_KEY, backup.workoutChanges);
-            restoreWorkoutDraft(readWorkoutDraft());
-            if (backup.onboardingComplete) {
-              safeSetItem("ft_onboarding_complete", backup.onboardingComplete);
-            }
-
-            if (_loadSettingsUICallback) _loadSettingsUICallback();
-            if (typeof window.notifyDataChanged === "function") {
-              window.notifyDataChanged({ source: "data", reason: "undoClearAllData" });
-            } else {
-              refreshToday();
-              refreshLog();
-            }
-          });
-        });
+  if (typeof restoreClearedEntityStore !== "function") {
+    showToast("Delete All is available after the app update.", "warning");
+    return;
+  }
+  showConfirmModal("Delete All Data", "This will erase all fitness data and settings. You will have 5 seconds to undo.", async () => {
+    let before;
+    let cleared;
+    let snapshot;
+    try {
+      before = Object.fromEntries(CLEAR_PREFERENCE_KEYS.map(key => [key, localStorage.getItem(key)]));
+      if (before[WORKOUT_DRAFT_KEY] !== null && !readWorkoutDraft()) {
+        throw new Error("The stored workout draft could not be verified.");
+      }
+      if (before[KEYS.settings] !== null) {
+        const stored = JSON.parse(before[KEYS.settings]);
+        if (!stored || typeof stored !== "object" || Array.isArray(stored)) throw new Error("Stored app settings could not be verified.");
+      }
+      cleared = Object.fromEntries(CLEAR_PREFERENCE_KEYS.map(key => [key, null]));
+      snapshot = await clearEntityStore(before, cleared);
+    } catch (error) {
+      showToast("Delete All stopped. " + error.message, "error");
+      return;
     }
-  );
+
+    // Some view refreshes seed challenge records. Wait until Undo has settled.
+    updateSettings(loadSettings());
+    restoreWorkoutDraft(null);
+    const refresh = setTimeout(refreshClearedDataViews, 5000);
+    showUndoToast("All data deleted", async () => {
+      clearTimeout(refresh);
+      try {
+        await restoreClearedEntityStore(snapshot, cleared, before);
+        refreshClearedDataViews();
+        showToast("Data restored", "success");
+      } catch (error) {
+        showToast("Undo stopped. " + error.message, "error");
+      }
+    });
+  });
 }
 
 function initExportEvents() {
@@ -1201,5 +1210,6 @@ function initExportEvents() {
   renderImportRecovery();
 }
 
+window.fitOneSafeClearData = true;
 window.createBackupSnapshot = createBackupSnapshot;
 window.runScheduledBackupIfDue = runScheduledBackupIfDue;
