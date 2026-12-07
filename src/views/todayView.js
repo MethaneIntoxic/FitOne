@@ -790,7 +790,7 @@ function refreshToday() {
       html += '<div class="meal-group-header"><span>' + esc(mealLabel) + '</span><span class="text-xs">' + mealCals + " cal</span></div>";
       byMeal[m].forEach((f) => {
         const time = f.timestamp ? fmtTime(f.timestamp) : "";
-        html += '<div class="list-item"><div class="list-item-main"><div class="list-item-title">' + esc(f.name) + '<span class="entry-time">' + time + '</span></div><div class="list-item-sub">' + (f.serving ? esc(f.serving) + " • " : "") + "P" + (f.protein || 0) + " C" + (f.carbs || 0) + " F" + (f.fat || 0) + '</div></div><div class="list-item-right" style="display:flex;align-items:center;gap:6px"><div style="font-weight:600">' + f.calories + ' cal</div><button class="btn-delete" data-delete-food="' + f.id + '" title="Delete" aria-label="Delete ' + escAttr(f.name) + '">✕</button></div></div>';
+        html += '<div class="list-item"><div class="list-item-main"><div class="list-item-title">' + esc(f.name) + '<span class="entry-time">' + time + '</span></div><div class="list-item-sub">' + (f.serving ? esc(f.serving) + " • " : "") + "P" + (f.protein || 0) + " C" + (f.carbs || 0) + " F" + (f.fat || 0) + '</div></div><div class="list-item-right" style="display:flex;align-items:center;gap:6px"><div style="font-weight:600">' + f.calories + ' cal</div><button class="btn-delete" data-delete-food="' + escAttr(JSON.stringify(f.id ?? null)) + '" title="Delete" aria-label="Delete ' + escAttr(f.name) + '">✕</button></div></div>';
       });
     });
     $("todayFood").innerHTML = html;
@@ -803,7 +803,7 @@ function refreshToday() {
     $("todayWorkouts").innerHTML = workouts
       .map((w) => {
         const time = w.timestamp ? fmtTime(w.timestamp) : "";
-        return '<div class="list-item"><div class="list-item-main"><div class="list-item-title">' + esc(w.name) + '<span class="entry-time">' + time + '</span></div><div class="list-item-sub">' + w.type + " • " + (w.duration || 0) + " min • " + (w.exercises || []).length + ' exercises</div></div><div class="list-item-right" style="display:flex;align-items:center;gap:6px"><span class="tag tag-blue">' + (w.caloriesBurned || 0) + ' cal</span><button class="btn-delete" data-delete-workout="' + w.id + '" title="Delete" aria-label="Delete workout">✕</button></div></div>';
+        return '<div class="list-item"><div class="list-item-main"><div class="list-item-title">' + esc(w.name) + '<span class="entry-time">' + time + '</span></div><div class="list-item-sub">' + w.type + " • " + (w.duration || 0) + " min • " + (w.exercises || []).length + ' exercises</div></div><div class="list-item-right" style="display:flex;align-items:center;gap:6px"><span class="tag tag-blue">' + (w.caloriesBurned || 0) + ' cal</span><button class="btn-delete" data-delete-workout="' + escAttr(JSON.stringify(w.id ?? null)) + '" title="Delete" aria-label="Delete workout">✕</button></div></div>';
       })
       .join("");
   } else {
@@ -1033,10 +1033,10 @@ function initTodayEvents() {
     }
 
     const delFood = e.target.closest("[data-delete-food]");
-    if (delFood) { deleteFood(delFood.dataset.deleteFood); return; }
+    if (delFood) { deleteFood(JSON.parse(delFood.dataset.deleteFood)); return; }
 
     const delWorkout = e.target.closest("[data-delete-workout]");
-    if (delWorkout) { deleteWorkout(delWorkout.dataset.deleteWorkout); return; }
+    if (delWorkout) { deleteWorkout(JSON.parse(delWorkout.dataset.deleteWorkout)); return; }
   });
 
   // Wellness sliders

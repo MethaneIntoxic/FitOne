@@ -196,7 +196,7 @@
   window.showWorkoutDetailView = function (workoutIdOrObj) {
     const workout = typeof workoutIdOrObj === "object"
       ? workoutIdOrObj
-      : (loadData(KEYS.workouts).find(function (w) { return String(w.id) === String(workoutIdOrObj); }) || null);
+      : (loadData(KEYS.workouts).find(function (w) { return w.id === workoutIdOrObj; }) || null);
 
     if (!workout) {
       showToast("Workout detail not found.", "warning");

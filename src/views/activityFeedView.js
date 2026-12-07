@@ -67,7 +67,7 @@
       : "";
 
     return (
-      '<button class="activity-feed-card is-' + tone + '" data-af-type="' + esc(type) + '" data-af-id="' + esc(String(item.id || "")) + '" data-af-exercise="' + esc(item.exercise || "") + '">' +
+      '<button class="activity-feed-card is-' + tone + '" data-af-type="' + esc(type) + '" data-af-id="' + escAttr(JSON.stringify(item.id ?? null)) + '" data-af-exercise="' + esc(item.exercise || "") + '">' +
       '<div class="activity-feed-card-top">' +
       '<div class="activity-feed-icon">' + symbolIcon(item.icon || "notifications") + '</div>' +
       '<div class="activity-feed-meta">' +
@@ -102,7 +102,7 @@
 
   function handleCardClick(card) {
     const type = card.getAttribute("data-af-type") || "";
-    const id = card.getAttribute("data-af-id") || "";
+    const id = JSON.parse(card.getAttribute("data-af-id"));
     const exercise = card.getAttribute("data-af-exercise") || "";
 
     if (type === "pr") {

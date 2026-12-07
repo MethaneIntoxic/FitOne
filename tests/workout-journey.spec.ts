@@ -197,6 +197,10 @@ async function startNamedWorkout(page: Page, name: string) {
   await page.locator("#workoutName").fill(name);
 }
 
+function todayWorkoutDelete(page: Page, id: string) {
+  return page.locator(`#panel-today [data-delete-workout=${JSON.stringify(JSON.stringify(id))}]`);
+}
+
 async function expectDurableWorkouts(page: Page, names: string[]) {
   await expect.poll(() => page.evaluate(async () => {
     const row = (await loadEntityRecords()).find(item => item.key === KEYS.workouts);
@@ -333,7 +337,7 @@ test("deleted history is removed when returning to a draft and rechecked before 
   await expect(page.locator("#exprg_1")).toContainText("55 kg × 9");
   const mirror = await context.newPage();
   await openFitOne(mirror);
-  await mirror.locator("#panel-today [data-delete-workout=history]").press("Enter");
+  await todayWorkoutDelete(mirror, "history").press("Enter");
   await mirror.locator("#confirmOk").press("Enter");
   await expectDurableWorkouts(mirror, []);
   await page.getByRole("button", { name: "Use last", exact: true }).press("Enter");
@@ -392,7 +396,7 @@ test("a failed fallback delete preserves the only copy through reload and Indexe
   await expect.poll(() => page.evaluate(() => localStorage.getItem("ft_workouts"))).toContain("Only fallback copy");
   await page.getByRole("tab", { name: "Today", exact: true }).press("Enter");
   const id = await page.evaluate(() => loadData(KEYS.workouts)[0].id);
-  await page.locator(`#panel-today [data-delete-workout="${id}"]`).press("Enter");
+  await todayWorkoutDelete(page, id).press("Enter");
   // Fail the old implementation's second write and the fixed version's only write.
   await page.evaluate(() => {
     const write = Storage.prototype.setItem;
@@ -410,7 +414,7 @@ test("a failed fallback delete preserves the only copy through reload and Indexe
   ])).toEqual([null, null]);
   await page.reload();
   await page.evaluate(() => entityStoreReady);
-  await expect(page.locator(`#panel-today [data-delete-workout="${id}"]`)).toBeVisible();
+  await expect(todayWorkoutDelete(page, id)).toBeVisible();
   // Also recover from the orphan deletion marker the previous build could leave.
   await page.evaluate(id => {
     localStorage.setItem("ft_workout_deletions_v1", JSON.stringify([id]));
@@ -465,13 +469,13 @@ test("fallback Delete and Undo survive write failures and interrupted reconcilia
   await page.getByRole("tab", { name: "Today", exact: true }).press("Enter");
   const id = await page.evaluate(() => loadData(KEYS.workouts)[0].id);
   const removeWorkout = async () => {
-    await page.locator(`#panel-today [data-delete-workout="${id}"]`).press("Enter");
+    await todayWorkoutDelete(page, id).press("Enter");
     await page.locator("#confirmOk").click();
-    await expect(page.locator(`#panel-today [data-delete-workout="${id}"]`)).toHaveCount(0);
+    await expect(todayWorkoutDelete(page, id)).toHaveCount(0);
   };
   const undo = page.locator(".toast-undo").getByRole("button", { name: "Undo" });
   await page.evaluate(() => localStorage.setItem("test-fail-change", "1"));
-  await page.locator(`#panel-today [data-delete-workout="${id}"]`).press("Enter");
+  await todayWorkoutDelete(page, id).press("Enter");
   await page.locator("#confirmOk").click();
   await expect(page.getByText("Workout could not be deleted.", { exact: true })).toBeVisible();
   await expect(page.locator("#confirmOk")).toHaveCount(0);
@@ -484,7 +488,7 @@ test("fallback Delete and Undo survive write failures and interrupted reconcilia
   await page.reload();
   await page.evaluate(() => entityStoreReady);
   await expect(page.locator("#panel-today [data-delete-workout]")).toHaveCount(1);
-  await expect(page.locator(`#panel-today [data-delete-workout="${id}"]`)).toHaveCount(0);
+  await expect(todayWorkoutDelete(page, id)).toHaveCount(0);
   // An aborted IndexedDB replay leaves the raw rows and committed deletion together.
   await page.evaluate(() => {
     localStorage.removeItem("test-workout-outage");
@@ -536,4 +540,49 @@ test("fallback Delete and Undo survive write failures and interrupted reconcilia
     await page.evaluate(() => entityStoreReady);
     await expectDurableWorkouts(page, ["Unrelated fallback session", "Successful fallback Undo"]);
   }
+});
+
+test("workout history and activity feed keep typed detail, delete and undo targets", async ({ page }) => {
+  await openFitOne(page);
+  await page.evaluate(async () => {
+    const date = today();
+    const base = { date, type: "strength", exercises: [], timestamp: Date.now() };
+    await writeEntityRecord(KEYS.workouts, [
+      { ...base, id: "0", name: "String workout" },
+      { ...base, id: 0, name: "Numeric workout" },
+      { ...base, id: "other", name: "Unrelated workout" },
+    ]);
+  });
+  await page.reload();
+  await expect(page.locator("#app")).toHaveAttribute("data-app-ready", "1");
+  await page.evaluate(() => entityStoreReady);
+  await page.locator('[data-action="openActivityFeed"]').click();
+  await page.locator("#activityFeedOverlay").getByRole("button", { name: /Numeric workout completed/ }).click();
+  await expect(page.locator("#workoutDetailOverlay h2")).toHaveText("NUMERIC WORKOUT");
+  await page.locator("#workoutDetailBack").click();
+  await page.getByRole("tab", { name: "Log", exact: true }).click();
+  await page.locator('[data-subtab="log-workout"]').click();
+  const recent = (name: string) => page.locator("#recentWorkouts .list-item").filter({ hasText: name });
+  for (const name of ["Numeric workout", "String workout"]) {
+    await recent(name).locator(".list-item-title").click();
+    await expect(page.locator("#workoutDetailOverlay h2")).toHaveText(name.toUpperCase());
+    await page.locator("#workoutDetailBack").click();
+  }
+  await recent("Numeric workout").locator("[data-delete-workout]").click();
+  await expect(page.locator(".confirm-message")).toContainText("Numeric workout");
+  await page.locator("#confirmOk").click();
+  await expectDurableWorkouts(page, ["String workout", "Unrelated workout"]);
+  await expect(page.locator("#confirmOk")).toHaveCount(0);
+  await page.locator(".toast-undo").getByRole("button", { name: "Undo" }).click();
+  await expectDurableWorkouts(page, ["Numeric workout", "String workout", "Unrelated workout"]);
+  await page.getByRole("tab", { name: "Today", exact: true }).click();
+  await todayWorkoutDelete(page, "0").click();
+  await expect(page.locator(".confirm-message")).toContainText("String workout");
+  await page.locator("#confirmOk").click();
+  await expectDurableWorkouts(page, ["Numeric workout", "Unrelated workout"]);
+  await page.reload();
+  await page.evaluate(() => entityStoreReady);
+  const ids = await page.evaluate(async () => (await loadEntityRecords())
+    .find(item => item.key === KEYS.workouts)?.value.map((row: { id: string | number }) => row.id));
+  expect(ids).toEqual(["other", 0]);
 });

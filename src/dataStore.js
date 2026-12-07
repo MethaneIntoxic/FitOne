@@ -1058,7 +1058,7 @@ function getRecentActivity(limit) {
       return sum + (Number(ex.weight) || 0) * (Number(ex.reps) || 0) * (Number(ex.sets) || 0);
     }, 0);
     timeline.push({
-      id: w.id || uid(),
+      id: w.id ?? uid(),
       type: "workout",
       icon: "fitness_center",
       title: (w.name || "Workout") + " completed",

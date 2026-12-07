@@ -434,3 +434,92 @@ test("repeat save emits the legacy callbacks once after durability and skips fai
   ]);
   expect(await stored(page, "food")).toHaveLength(4);
 });
+
+test("food history edits, repeats, deletes and undoes the exact typed ID", async ({ page }) => {
+  const { current, yesterday } = await dates(page);
+  await page.evaluate(async date => {
+    await applySyncPayload({ entities: { food: [
+      { id: 0, name: "Numeric rye", date, calories: 80, timestamp: 1, meal: "breakfast" },
+      { id: "0", name: "String oats", date, calories: 140, timestamp: 2, meal: "breakfast" },
+      { id: "keep", name: "Unrelated fruit", date, calories: 35, timestamp: 3, meal: "breakfast" },
+    ] } }, "merge");
+  }, current);
+  await page.reload();
+  await ready(page);
+  await foodPanel(page);
+  const recent = (name: string) => page.locator("#recentFood .list-item").filter({ hasText: name });
+  const verify = (rows: unknown[]) => expect.poll(() => stored(page, "food")).toEqual(expect.arrayContaining(rows));
+  for (const [id, name, calories] of [[0, "Numeric rye", 81], ["0", "String oats", 141]] as const) {
+    await recent(name).getByRole("button", { name: "Log again" }).click();
+    const repeat = page.getByRole("dialog", { name });
+    await expect(repeat).toBeVisible();
+    await repeat.getByRole("button", { name: "Cancel" }).click();
+    await recent(name).getByRole("button", { name: "Edit", exact: true }).click();
+    await expect(page.locator("#foodName")).toHaveValue(name);
+    await page.locator("#foodCalories").fill(String(calories));
+    await page.locator("#foodDate").fill(yesterday);
+    await page.getByRole("button", { name: "Update Food" }).click();
+    await verify([expect.objectContaining({ id, name, date: yesterday, calories })]);
+  }
+  await page.reload();
+  await ready(page);
+  await foodPanel(page);
+  await verify([
+    expect.objectContaining({ id: 0, name: "Numeric rye", calories: 81 }),
+    expect.objectContaining({ id: "0", name: "String oats", calories: 141 }),
+    expect.objectContaining({ id: "keep", calories: 35 }),
+  ]);
+  const confirmDelete = async (name: string) => {
+    await expect(page.locator(".confirm-message")).toContainText(name);
+    await page.locator("#confirmOk").click();
+    await expect(page.locator("#confirmOk")).toHaveCount(0);
+  };
+  await recent("Numeric rye").getByRole("button", { name: "Delete", exact: true }).click();
+  await confirmDelete("Numeric rye");
+  await expect.poll(async () => (await stored(page, "food")).map(row => row.id)).toEqual(["0", "keep"]);
+  await page.locator(".toast-undo").getByRole("button", { name: "Undo" }).click();
+  await verify([expect.objectContaining({ id: 0, calories: 81, date: yesterday })]);
+
+  // Move the string-ID entry back to Today to exercise its separate delete handler.
+  await recent("String oats").getByRole("button", { name: "Edit", exact: true }).click();
+  await page.locator("#foodDate").fill(current);
+  await page.getByRole("button", { name: "Update Food" }).click();
+  await verify([expect.objectContaining({ id: "0", date: current })]);
+  await page.getByRole("tab", { name: "Today", exact: true }).click();
+  await page.locator("#todayFood").getByRole("button", { name: "Delete String oats" }).click();
+  await confirmDelete("String oats");
+  await expect.poll(async () => (await stored(page, "food")).map(row => row.id)).toEqual(["keep", 0]);
+  await page.reload();
+  await ready(page);
+  expect(await stored(page, "food")).toEqual([
+    expect.objectContaining({ id: "keep", calories: 35 }),
+    expect.objectContaining({ id: 0, name: "Numeric rye", calories: 81, date: yesterday }),
+  ]);
+});
+
+test("body history deletes either ID form and undo restores the exact measurement", async ({ page }) => {
+  const { current } = await dates(page);
+  await page.evaluate(date => applySyncPayload({ entities: { body: [
+    { id: 73, date, weight: 70.1, timestamp: 1 },
+    { id: "73", date, weight: 81.2, timestamp: 2 },
+    { id: "other", date, weight: 72.3, timestamp: 3 },
+  ] } }, "merge"), current);
+  await page.reload();
+  await ready(page);
+  await page.getByRole("tab", { name: "Log", exact: true }).click();
+  await page.locator('[data-subtab="log-body"]').click();
+  const remove = (weight: string) => page.locator("#bodyHistory .list-item")
+    .filter({ hasText: weight }).locator("[data-delete-body]").click();
+  await remove("70.1");
+  await expect.poll(async () => (await stored(page, "body")).map(row => row.id)).toEqual(["73", "other"]);
+  await page.locator(".toast-undo").getByRole("button", { name: "Undo" }).click();
+  await expect.poll(async () => (await stored(page, "body")).map(row => row.id)).toEqual(["73", "other", 73]);
+  await remove("81.2");
+  await expect.poll(async () => (await stored(page, "body")).map(row => row.id)).toEqual(["other", 73]);
+  await page.reload();
+  await ready(page);
+  expect(await stored(page, "body")).toEqual([
+    expect.objectContaining({ id: "other", weight: 72.3 }),
+    expect.objectContaining({ id: 73, weight: 70.1 }),
+  ]);
+});

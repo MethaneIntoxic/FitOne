@@ -11,6 +11,7 @@ const baselines = [
   { version: "fitone-v15", commit: "0514eee71f1c471e00c896c1915e07614510e5b5", asset: "src/dataStore.js", url: "src/dataStore.js?v=20261207b", tabs: 4 },
   { version: "fitone-v16", commit: "5e203f35b09544b3b2c9af196d155720cb1e5ca8", asset: "src/views/logView.js", url: "src/views/logView.js?v=20261207b", tabs: 4 },
   { version: "fitone-v17", commit: "e23887a7c0ae872d04e926f4164c6d9a56d00641", asset: "src/views/logView.js", url: "src/views/logView.js?v=20261207d", tabs: 4 },
+  { version: "fitone-v18", commit: "dbd8626c9b9e4b2d2c13e4894ca396d7814bf1df", asset: "src/views/logView.js", url: "src/views/logView.js?v=20261207e", tabs: 4 },
 ];
 const MIME_TYPES: Record<string, string> = {
   ".html": "text/html",
@@ -105,7 +106,7 @@ for (const baseline of baselines) {
         const registration = await navigator.serviceWorker.ready;
         await registration.update();
       });
-      await waitForCache("fitone-v18");
+      await waitForCache("fitone-v19");
       await context.setOffline(true);
       expect((await page.reload())?.fromServiceWorker()).toBe(true);
       await expect(page.locator("#app")).toHaveAttribute("data-app-ready", "1");

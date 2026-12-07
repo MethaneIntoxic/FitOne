@@ -1318,10 +1318,10 @@ async function logFood() {
 
   const date = readLogDate("foodDate");
   if (!date) return;
-  const editId = $("foodEditId").value;
+  const editId = JSON.parse($("foodEditId").value || "null");
 
   const entry = {
-    id: editId || uid(), date, name,
+    id: editId ?? uid(), date, name,
     calories: cal || Math.round(pro * 4 + carb * 4 + fat * 9),
     protein: pro, carbs: carb, fat,
     fiber, sugar, sodium,
@@ -1332,18 +1332,18 @@ async function logFood() {
 
   button.disabled = true;
   const saved = await saveLogChange(KEYS.food, current => {
-    if (!editId) return current.concat(entry);
+    if (editId === null) return current.concat(entry);
     if (!current.some(row => row.id === editId)) throw new Error("Food no longer exists");
     return current.map(row => row.id === editId ? { ...row, ...entry } : row);
   });
   button.disabled = false;
   if (!saved) return;
-  if (editId) cancelEditFood();
+  if (editId !== null) cancelEditFood();
   else if ($("foodFavorite").checked) {
     saveFavorite(entry);
     $("foodFavorite").checked = false;
   }
-  showToast(editId ? "Food updated!" : "Food logged!");
+  showToast(editId !== null ? "Food updated!" : "Food logged!");
   ["foodName", "foodCalories", "foodProtein", "foodCarbs", "foodFat", "foodFiber", "foodSugar", "foodSodium", "foodServing"].forEach((id) => ($(id).value = ""));
   $("foodCalories").dataset.manualEntry = "";
   refreshCalorieGuidance();
@@ -1374,6 +1374,7 @@ function clearTodayFood() {
 }
 
 function deleteFood(id) {
+  if (id == null) return;
   const item = loadData(KEYS.food).find(row => row.id === id);
   if (!item) return;
   showConfirmModal("Delete Food Entry", 'Remove "' + esc(item.name || "this food entry") + '"? You can still undo it right after.', async () => {
@@ -1395,6 +1396,7 @@ function deleteFood(id) {
 }
 
 function editFood(id) {
+  if (id == null) return;
   const food = loadData(KEYS.food).find((f) => f.id === id);
   if (!food) return;
   $("foodName").value = food.name;
@@ -1409,7 +1411,7 @@ function editFood(id) {
   $("foodServing").value = food.serving || "";
   $("foodMeal").value = food.meal || "breakfast";
   $("foodDate").value = food.date || today();
-  $("foodEditId").value = id;
+  $("foodEditId").value = JSON.stringify(id);
   $("foodFormTitle").textContent = "Edit Food";
   $("foodSubmitBtn").textContent = "Update Food";
   $("foodCancelEdit").classList.remove("hidden");
@@ -1434,6 +1436,7 @@ function cancelEditFood() {
 }
 
 function duplicateFood(id) {
+  if (id == null) return;
   openRepeatFoodPreview("recent", id);
 }
 
@@ -2293,6 +2296,7 @@ async function logWorkout() {
 }
 
 function deleteWorkout(id) {
+  if (id == null) return;
   const data = loadData(KEYS.workouts);
   const item = data.find((w) => w.id === id);
   if (!item) return;
@@ -2358,6 +2362,7 @@ async function logBody() {
 }
 
 async function deleteBody(id) {
+  if (id == null) return;
   const item = loadData(KEYS.body).find(row => row.id === id);
   if (!item) return;
   let removed;
@@ -2639,19 +2644,19 @@ function filterRecentWorkouts() {
 
 function buildRecentFoodItemHtml(f) {
   const time = f.timestamp ? fmtTime(f.timestamp) : "";
-  return '<div class="list-item"><div class="list-item-main"><div class="list-item-title">' + esc(f.name) + '<span class="entry-time">' + time + '</span></div><div class="list-item-sub">' + fmtDate(f.date) + " • " + (f.meal || "") + (f.serving ? " • " + esc(f.serving) : "") + " • P" + (f.protein || 0) + " C" + (f.carbs || 0) + " F" + (f.fat || 0) + esc(formatMicronutrientInline(f)) + '</div></div><div class="list-item-right" style="display:flex;flex-direction:column;align-items:flex-end;gap:4px"><div style="font-weight:600">' + f.calories + ' cal</div><div style="display:flex;gap:4px"><button class="btn-icon" data-duplicate-food="' + escAttr(JSON.stringify(f.id ?? null)) + '" title="Log again" aria-label="Log again"><svg class="app-icon" aria-hidden="true" focusable="false"><use href="assets/ui-icons.svg#replay"></use></svg></button><button class="btn-icon" data-edit-food="' + f.id + '" title="Edit" aria-label="Edit"><svg class="app-icon" aria-hidden="true" focusable="false"><use href="assets/ui-icons.svg#edit"></use></svg></button><button class="btn-delete" data-delete-food="' + f.id + '" title="Delete" aria-label="Delete">✕</button></div></div></div>';
+  return '<div class="list-item"><div class="list-item-main"><div class="list-item-title">' + esc(f.name) + '<span class="entry-time">' + time + '</span></div><div class="list-item-sub">' + fmtDate(f.date) + " • " + (f.meal || "") + (f.serving ? " • " + esc(f.serving) : "") + " • P" + (f.protein || 0) + " C" + (f.carbs || 0) + " F" + (f.fat || 0) + esc(formatMicronutrientInline(f)) + '</div></div><div class="list-item-right" style="display:flex;flex-direction:column;align-items:flex-end;gap:4px"><div style="font-weight:600">' + f.calories + ' cal</div><div style="display:flex;gap:4px"><button class="btn-icon" data-duplicate-food="' + escAttr(JSON.stringify(f.id ?? null)) + '" title="Log again" aria-label="Log again"><svg class="app-icon" aria-hidden="true" focusable="false"><use href="assets/ui-icons.svg#replay"></use></svg></button><button class="btn-icon" data-edit-food="' + escAttr(JSON.stringify(f.id ?? null)) + '" title="Edit" aria-label="Edit"><svg class="app-icon" aria-hidden="true" focusable="false"><use href="assets/ui-icons.svg#edit"></use></svg></button><button class="btn-delete" data-delete-food="' + escAttr(JSON.stringify(f.id ?? null)) + '" title="Delete" aria-label="Delete">✕</button></div></div></div>';
 }
 
 function buildRecentWorkoutItemHtml(w) {
   const time = w.timestamp ? fmtTime(w.timestamp) : "";
   const setPreview = renderWorkoutSetPreview(w);
   const targetHints = (w.exercises || []).map((ex) => renderTargetChip(ex)).filter(Boolean).slice(0, 2).join("");
-  return '<div class="list-item" data-open-workout="' + w.id + '"><div class="list-item-main"><div class="list-item-title">' + esc(w.name) + '<span class="entry-time">' + time + '</span></div><div class="list-item-sub">' + fmtDate(w.date) + " • " + w.type + " • " + (w.duration || 0) + " min • " + (w.exercises || []).length + ' ex</div>' + setPreview + targetHints + '</div><div class="list-item-right" style="display:flex;flex-direction:column;align-items:flex-end;gap:4px"><span class="tag tag-blue">' + (w.caloriesBurned || 0) + ' cal</span><button class="btn-delete" data-delete-workout="' + w.id + '" title="Delete">✕</button></div></div>';
+  return '<div class="list-item" data-open-workout="' + escAttr(JSON.stringify(w.id ?? null)) + '"><div class="list-item-main"><div class="list-item-title">' + esc(w.name) + '<span class="entry-time">' + time + '</span></div><div class="list-item-sub">' + fmtDate(w.date) + " • " + w.type + " • " + (w.duration || 0) + " min • " + (w.exercises || []).length + ' ex</div>' + setPreview + targetHints + '</div><div class="list-item-right" style="display:flex;flex-direction:column;align-items:flex-end;gap:4px"><span class="tag tag-blue">' + (w.caloriesBurned || 0) + ' cal</span><button class="btn-delete" data-delete-workout="' + escAttr(JSON.stringify(w.id ?? null)) + '" title="Delete">✕</button></div></div>';
 }
 
 function buildRecentBodyItemHtml(b) {
   const time = b.timestamp ? fmtTime(b.timestamp) : "";
-  return '<div class="list-item"><div class="list-item-main"><div class="list-item-title">' + b.weight + " " + esc(b.weightUnit || settings.weightUnit) + '<span class="entry-time">' + time + '</span></div><div class="list-item-sub">' + fmtDate(b.date) + (b.bodyFat ? " • BF " + b.bodyFat + "%" : "") + (b.waist ? " • Waist " + b.waist + settings.measureUnit : "") + '</div></div><div class="list-item-right"><button class="btn-delete" data-delete-body="' + b.id + '" title="Delete">✕</button></div></div>';
+  return '<div class="list-item"><div class="list-item-main"><div class="list-item-title">' + b.weight + " " + esc(b.weightUnit || settings.weightUnit) + '<span class="entry-time">' + time + '</span></div><div class="list-item-sub">' + fmtDate(b.date) + (b.bodyFat ? " • BF " + b.bodyFat + "%" : "") + (b.waist ? " • Waist " + b.waist + settings.measureUnit : "") + '</div></div><div class="list-item-right"><button class="btn-delete" data-delete-body="' + escAttr(JSON.stringify(b.id ?? null)) + '" title="Delete">✕</button></div></div>';
 }
 
 function renderRecentFoodList(allFood) {
@@ -2831,24 +2836,24 @@ function initLogEvents() {
 
     // Food actions
     const delFood = e.target.closest("[data-delete-food]");
-    if (delFood) { deleteFood(delFood.dataset.deleteFood); return; }
+    if (delFood) { deleteFood(JSON.parse(delFood.dataset.deleteFood)); return; }
     const editFoodEl = e.target.closest("[data-edit-food]");
-    if (editFoodEl) { editFood(editFoodEl.dataset.editFood); return; }
+    if (editFoodEl) { editFood(JSON.parse(editFoodEl.dataset.editFood)); return; }
     const dupFood = e.target.closest("[data-duplicate-food]");
     if (dupFood) { duplicateFood(JSON.parse(dupFood.dataset.duplicateFood)); return; }
 
     // Workout actions
     const delWorkout = e.target.closest("[data-delete-workout]");
-    if (delWorkout) { deleteWorkout(delWorkout.dataset.deleteWorkout); return; }
+    if (delWorkout) { deleteWorkout(JSON.parse(delWorkout.dataset.deleteWorkout)); return; }
     const openWorkout = e.target.closest("[data-open-workout]");
     if (openWorkout && typeof showWorkoutDetailView === "function") {
-      showWorkoutDetailView(openWorkout.dataset.openWorkout);
+      showWorkoutDetailView(JSON.parse(openWorkout.dataset.openWorkout));
       return;
     }
 
     // Body actions
     const delBody = e.target.closest("[data-delete-body]");
-    if (delBody) { deleteBody(delBody.dataset.deleteBody); return; }
+    if (delBody) { deleteBody(JSON.parse(delBody.dataset.deleteBody)); return; }
 
     // Remove exercise row
     const removeRow = e.target.closest("[data-remove-row]");
