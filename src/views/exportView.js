@@ -1120,7 +1120,7 @@ function refreshClearedDataViews() {
 }
 
 function clearAllData() {
-  if (typeof restoreClearedEntityStore !== "function") {
+  if (typeof restoreClearedEntityStoreWithReceipt !== "function") {
     showToast("Delete All is available after the app update.", "warning");
     return;
   }
@@ -1138,7 +1138,7 @@ function clearAllData() {
         if (!stored || typeof stored !== "object" || Array.isArray(stored)) throw new Error("Stored app settings could not be verified.");
       }
       cleared = Object.fromEntries(CLEAR_PREFERENCE_KEYS.map(key => [key, null]));
-      snapshot = await clearEntityStore(before, cleared);
+      snapshot = await clearEntityStoreWithReceipt(before, cleared);
     } catch (error) {
       showToast("Delete All stopped. " + error.message, "error");
       return;
@@ -1151,7 +1151,7 @@ function clearAllData() {
     showUndoToast("All data deleted", async () => {
       clearTimeout(refresh);
       try {
-        await restoreClearedEntityStore(snapshot, cleared, before);
+        await restoreClearedEntityStoreWithReceipt(snapshot, cleared, before);
         refreshClearedDataViews();
         showToast("Data restored", "success");
       } catch (error) {

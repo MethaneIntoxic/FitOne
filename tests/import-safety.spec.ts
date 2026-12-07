@@ -660,3 +660,76 @@ test("startup rolls back interrupted preference changes without overwriting a ne
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem(KEYS.settings)!))).toEqual({ displayName: "Restored by committed Undo" });
   expect(await page.evaluate(() => localStorage.getItem("ft_clear_preferences_recovery_v1"))).toBeNull();
 });
+
+test("a second Delete All in another tab invalidates the first Undo even when storage stays empty", async ({ page, context }) => {
+  await start(page);
+  const mirror = await context.newPage();
+  await mirror.goto("/");
+  await ready(mirror);
+  await studio(mirror);
+  await page.evaluate(async () => {
+    await writeEntityRecord(KEYS.workouts, [{ id: "deleted", date: "2025-02-18", name: "Original workout" }]);
+    localStorage.setItem(KEYS.settings, JSON.stringify({ displayName: "Original profile" }));
+  });
+
+  const receipt = (p: Page) => p.evaluate(async () => {
+    const db = await openEntityDb();
+    const tx = db.transaction("entities", "readonly");
+    return new Promise<string | undefined>((resolve, reject) => {
+      const request = tx.objectStore("entities").get("ft_clear_preferences_commit_v1");
+      request.onsuccess = () => resolve(request.result?.value);
+      request.onerror = () => reject(request.error);
+    });
+  });
+  for (const tab of [page, mirror]) await tab.locator("#deleteAllDataBtn").press("Enter");
+  await page.locator("#confirmOk").click();
+  const originalUndo = page.locator(".toast-undo").getByRole("button", { name: "Undo" });
+  await expect(originalUndo).toBeVisible();
+  const originalReceipt = await receipt(page);
+  await mirror.locator("#confirmOk").click();
+  await expect(mirror.locator(".toast-undo")).toContainText("All data deleted");
+  const latestReceipt = await receipt(mirror);
+  expect(originalReceipt).toBeTruthy();
+  expect(latestReceipt).toBeTruthy();
+  expect(latestReceipt).not.toBe(originalReceipt);
+
+  await originalUndo.click();
+  await expect(page.getByText(/Undo stopped.*newer Delete All/)).toBeVisible();
+  expect(await rows(mirror, "workouts")).toEqual([]);
+  expect(await receipt(mirror)).toBe(latestReceipt);
+  expect(await mirror.evaluate(() => localStorage.getItem(KEYS.settings))).toBeNull();
+});
+
+test("a newer Replace invalidates an older restore confirmation even when its records match", async ({ page, context }) => {
+  await start(page);
+  const mirror = await context.newPage();
+  await mirror.goto("/");
+  await ready(mirror);
+  await studio(mirror);
+
+  await page.evaluate(() => writeEntityRecord(KEYS.food, [
+    { id: "original", name: "Original food", date: "2025-02-18" },
+  ]));
+  const replacement = "id,date,food_name,protein,timestamp\nreplacement,2025-02-18,Replacement,12,1740000000000";
+  const replace = async (tab: Page) => {
+    await tab.getByLabel("Dataset").selectOption("food_logs");
+    await tab.getByLabel("Import mode").selectOption("replace");
+    await upload(tab, "#importFile", "replacement.csv", replacement);
+    await tab.locator("#commitImportBtn").click();
+    await expect(tab.locator("#importSummary")).toContainText("Imported 1");
+  };
+  await replace(page);
+  await page.getByRole("button", { name: "Review Restore" }).click();
+  await expect(page.getByRole("button", { name: "Confirm Restore" })).toBeVisible();
+  const originalSnapshot = (await rows(page, "importRecovery"))[0];
+  const replacementRows = await rows(page, "food");
+  await replace(mirror);
+  const latestSnapshot = (await rows(mirror, "importRecovery"))[0];
+  expect(latestSnapshot.id).not.toBe(originalSnapshot.id);
+  expect(await rows(mirror, "food")).toEqual(replacementRows);
+
+  await page.getByRole("button", { name: "Confirm Restore" }).click();
+  await expect(page.locator("#importRecoveryMessage")).toContainText("The recovery snapshot changed");
+  expect(await rows(mirror, "importRecovery")).toEqual([latestSnapshot]);
+  expect(await rows(mirror, "food")).toEqual(replacementRows);
+});

@@ -253,7 +253,7 @@ async function recoverInterruptedClearPreferences() {
   restoreClearPreferences();
 }
 
-async function changeEntireEntityStore(update, before, after) {
+async function changeEntireEntityStore(update, before, after, expectedReceipt) {
   if (typeof navigator === "undefined" || !navigator.locks) {
     throw new Error("This browser cannot safely coordinate Delete All and Undo across tabs.");
   }
@@ -265,6 +265,7 @@ async function changeEntireEntityStore(update, before, after) {
     const tx = db.transaction(ENTITY_DB_STORE, "readwrite");
     const store = tx.objectStore(ENTITY_DB_STORE);
     const request = store.getAll();
+    const receipt = uid();
     let failure;
     let current;
     let next;
@@ -279,6 +280,10 @@ async function changeEntireEntityStore(update, before, after) {
         if (CLEAR_PREFERENCE_KEYS.some(key => localStorage.getItem(key) !== before[key])) {
           throw new Error("Browser preferences or the workout draft changed. The newer values are retained.");
         }
+        const latestReceipt = request.result.find(row => row.key === CLEAR_PREFERENCES_COMMIT_KEY)?.value;
+        if (expectedReceipt !== undefined && latestReceipt !== expectedReceipt) {
+          throw new Error("A newer Delete All or Undo has superseded this deletion.");
+        }
         current = request.result.filter(row => row.key !== CLEAR_PREFERENCES_COMMIT_KEY);
         if (current.some(row => !ENTITY_KEYS.includes(row.key) || !Object.hasOwn(row, "value"))) {
           throw new Error("Unrecognized storage records cannot be safely recovered.");
@@ -286,8 +291,7 @@ async function changeEntireEntityStore(update, before, after) {
         next = update(current);
 
         // The receipt distinguishes an interrupted commit from an aborted one.
-        const id = uid();
-        localStorage.setItem(CLEAR_PREFERENCES_RECOVERY_KEY, JSON.stringify({ id, before, after }));
+        localStorage.setItem(CLEAR_PREFERENCES_RECOVERY_KEY, JSON.stringify({ id: receipt, before, after }));
         stagedPreferences = true;
         for (const key of CLEAR_PREFERENCE_KEYS) {
           if (localStorage.getItem(key) !== before[key]) {
@@ -303,7 +307,7 @@ async function changeEntireEntityStore(update, before, after) {
         } else {
           store.clear();
         }
-        store.put({ key: CLEAR_PREFERENCES_COMMIT_KEY, value: id });
+        store.put({ key: CLEAR_PREFERENCES_COMMIT_KEY, value: receipt });
       } catch (error) {
         failure = error;
         tx.abort();
@@ -314,7 +318,7 @@ async function changeEntireEntityStore(update, before, after) {
       for (const key of MANAGED_ENTITY_KEYS) delete _managedFallbackBase[key];
       try { localStorage.removeItem(CLEAR_PREFERENCES_RECOVERY_KEY); }
       catch { /* The retained copy is safer than an incomplete cleanup. */ }
-      resolve(current);
+      resolve({ records: current, receipt });
     };
     tx.onabort = () => {
       try {
@@ -327,15 +331,18 @@ async function changeEntireEntityStore(update, before, after) {
   }));
 }
 
-function clearEntityStore(before, after) {
+function clearEntityStoreWithReceipt(before, after) {
   return changeEntireEntityStore(() => [], before, after);
 }
 
-function restoreClearedEntityStore(snapshot, before, after) {
-  return changeEntireEntityStore(current => {
+async function restoreClearedEntityStoreWithReceipt(snapshot, before, after) {
+  if (typeof snapshot?.receipt !== "string" || !snapshot.receipt) {
+    throw new Error("This deletion could not be verified.");
+  }
+  await changeEntireEntityStore(current => {
     if (current.length) throw new Error("Newer data was saved after Delete All. Undo stopped to preserve it.");
-    return snapshot;
-  }, before, after);
+    return snapshot.records;
+  }, before, after, snapshot.receipt);
 }
 
 // A cached shell may briefly load the previous export script. Its Delete All
