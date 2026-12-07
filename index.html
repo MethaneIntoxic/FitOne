@@ -11,7 +11,7 @@
 <title>FitOne</title>
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="styles/brand-assets.css">
-<link rel="stylesheet" href="styles/main.css?v=20261207d">
+<link rel="stylesheet" href="styles/main.css?v=20261207g">
 <link rel="manifest" href="pwa/manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
@@ -500,6 +500,37 @@
 
   <!-- ========== TAB: ANALYTICS ========== -->
   <div class="tab-panel stats-panel" id="panel-analytics">
+    <section id="weeklyStats" class="card weekly-stats hidden" aria-labelledby="weeklyStatsTitle">
+      <h2 id="weeklyStatsTitle" class="card-title">This week vs last week</h2>
+      <table class="weekly-stats-table" aria-labelledby="weeklyStatsTitle">
+        <thead>
+          <tr>
+            <td></td>
+            <th scope="col">This week <span id="weeklyStatsCurrentRange"></span></th>
+            <th scope="col">Last week <span id="weeklyStatsPreviousRange"></span></th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th scope="row">Sessions completed</th>
+            <td id="weeklyStatsCurrentSessions"></td>
+            <td id="weeklyStatsPreviousSessions"></td>
+          </tr>
+          <tr>
+            <th scope="row">Average protein</th>
+            <td id="weeklyStatsCurrentProtein"></td>
+            <td id="weeklyStatsPreviousProtein"></td>
+          </tr>
+          <tr>
+            <th scope="row">Average weight</th>
+            <td id="weeklyStatsCurrentWeight"></td>
+            <td id="weeklyStatsPreviousWeight"></td>
+          </tr>
+        </tbody>
+      </table>
+      <p id="weeklyStatsWeightTrend" class="text-sm"></p>
+      <p id="weeklyStatsUnknownWeights" class="text-xs stats-muted-label hidden">Weights without a recorded unit are excluded.</p>
+    </section>
     <div class="sub-tabs">
       <button class="sub-tab active" data-subtab="analytics-performance">Performance</button>
       <button class="sub-tab" data-subtab="analytics-calories">Diet</button>
@@ -1104,7 +1135,7 @@
 <div id="modalContainer"></div>
 <div id="pulseCenterRoot"></div>
 
-<script src="src/dataStore.js?v=20261207f"></script>
+<script src="src/dataStore.js?v=20261207g"></script>
 <script src="src/syncService.js?v=20261207e"></script>
 <script src="src/wearableIntegration.js?v=20261207"></script>
 <script src="src/foodDatabase.js?v=20261207"></script>
@@ -1130,7 +1161,7 @@
 <script src="src/views/settingsView.js?v=20261207e"></script>
 <script src="src/planGenerator.js?v=20261207"></script>
 <script src="src/views/protocolsView.js?v=20261207a"></script>
-<script src="src/views/analyticsView.js?v=20261207"></script>
+<script src="src/views/analyticsView.js?v=20261207g"></script>
 <script src="src/views/exportView.js?v=20261207e"></script>
 <script src="src/views/postWorkoutView.js?v=20261207b"></script>
 <script src="src/views/photosView.js?v=20261207"></script>

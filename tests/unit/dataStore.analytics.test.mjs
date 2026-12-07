@@ -217,3 +217,112 @@ describe("dataStore analytics and progression helpers", () => {
     expect(types).toContain("strength");
   });
 });
+
+describe("weekly Stats comparison", () => {
+  let ctx;
+
+  beforeEach(() => {
+    ctx = loadDataStoreContext();
+  });
+
+  function weekly(date, rows = {}) {
+    return ctx.calculateWeeklyStats(date, { workouts: [], cardios: [], food: [], body: [], ...rows });
+  }
+
+  it("ends both weeks on the reference weekday, including Mondays and the year boundary", () => {
+    const monday = weekly("2025-01-06");
+    expect(monday).toMatchObject({
+      elapsedDays: 1,
+      current: { start: "2025-01-06", end: "2025-01-06" },
+      previous: { start: "2024-12-30", end: "2024-12-30" },
+    });
+    const thursday = weekly("2025-01-02");
+    expect(thursday).toMatchObject({
+      elapsedDays: 4,
+      current: { start: "2024-12-30", end: "2025-01-02" },
+      previous: { start: "2024-12-23", end: "2024-12-26" },
+    });
+  });
+
+  it.each([
+    ["2024-03-10", "2024-03-04", "2024-02-26", "2024-03-03"],
+    ["2024-11-03", "2024-10-28", "2024-10-21", "2024-10-27"],
+  ])("keeps seven calendar dates across a clock-change week starting from %s", (anchor, start, priorStart, priorEnd) => {
+    const report = weekly(anchor, { workouts: [{ id: "past-boundary", date: priorStart }, { id: "current-boundary", date: anchor }] });
+    expect(report).toMatchObject({
+      elapsedDays: 7,
+      current: { start, end: anchor, sessions: 1 },
+      previous: { start: priorStart, end: priorEnd, sessions: 1 },
+    });
+  });
+
+  it("counts typed distinct sessions on the same day and excludes mirrored and orphaned cardio details", () => {
+    const report = weekly("2025-01-08", {
+      workouts: [
+        { id: 0, date: "2025-01-07" }, { id: "0", date: "2025-01-07" },
+        { id: 0, date: "2025-01-07" }, { id: "future", date: "2025-01-09" },
+      ],
+      cardios: [
+        { id: "mirrored-1", workout_id: 0, date: "2025-01-07" },
+        { id: "mirrored-2", workout_id: "0", date: "2025-01-07" },
+        { id: "orphan", workout_id: "deleted-session", date: "2025-01-06" },
+        { id: "0", date: "2025-01-07" }, { id: "0", date: "2025-01-07" },
+        { id: "last-week", date: "2025-01-01" },
+      ],
+    });
+    expect(report.current.sessions).toBe(3);
+    expect(report.previous.sessions).toBe(1);
+  });
+
+  it("uses logged dates and logged-day coverage for protein, with explicit empty periods", () => {
+    const report = weekly("2025-01-08", {
+      food: [
+        { date: "2025-01-06", protein: 25 }, { date: "2025-01-06", protein: "15" },
+        { date: "2025-01-08", protein: 0 }, { date: "2025-01-01", protein: 10, timestamp: Date.parse("2025-01-08") },
+        { date: "2025-01-02", protein: 100 }, { date: "2025-01-09", protein: 100 },
+        { timestamp: Date.parse("2025-01-07"), protein: 120 },
+      ],
+    });
+    expect(report).toMatchObject({
+      elapsedDays: 3,
+      current: { proteinDays: 2, proteinAverage: 20 },
+      previous: { proteinDays: 1, proteinAverage: 10 },
+    });
+    expect(weekly("2025-01-08").current).toMatchObject({ proteinDays: 0, proteinAverage: null });
+  });
+
+  it("converts known units and excludes unknown units, choosing the latest reading per day", () => {
+    const report = weekly("2025-01-08", {
+      body: [
+        { date: "2025-01-06", weight: 77, weightUnit: "kg", timestamp: 1 },
+        { date: "2025-01-06", weight: 75, weightUnit: "kg", timestamp: 2 },
+        { date: "2025-01-06", weight: 220, weightUnit: "stone", timestamp: 3 },
+        { date: "2025-01-07", weight: 165, weightUnit: "lbs" },
+        { date: "2025-01-08", weight: 164 },
+        { date: "2024-12-30", weight: 76, weightUnit: "kg" },
+        { date: "2025-01-01", weight: 167, weightUnit: "lb" },
+        { date: "2025-01-02", weight: 800, weightUnit: "kg" },
+      ],
+    });
+    expect(report.current).toMatchObject({ weightDays: 2, unknownWeightUnits: 2 });
+    expect(report.previous).toMatchObject({ weightDays: 2, unknownWeightUnits: 0 });
+    expect(report.current.averageWeightKg).toBeCloseTo((75 + 165 * 0.45359237) / 2, 8);
+    expect(report.weightDeltaKg).toBeCloseTo((-1 - 2 * 0.45359237) / 2, 8);
+  });
+
+  it("reports insufficient weight coverage when measurements come from only one comparable day", () => {
+    const report = weekly("2025-01-08", {
+      body: [
+        { date: "2025-01-06", weight: 75, weightUnit: "kg", timestamp: 1 },
+        { date: "2025-01-06", weight: 74, weightUnit: "kg", timestamp: 2 },
+        { date: "2025-01-07", weight: 165 },
+        { date: "2025-01-08", weight: 0, weightUnit: "kg" },
+        { date: "2024-12-30", weight: 76, weightUnit: "kg" },
+        { date: "2025-01-01", weight: 76, weightUnit: "kg" },
+      ],
+    });
+    expect(report.current).toMatchObject({ weightDays: 1, unknownWeightUnits: 1, averageWeightKg: 74 });
+    expect(report.weightDeltaKg).toBeNull();
+    expect(weekly("2025-01-08").current.averageWeightKg).toBeNull();
+  });
+});

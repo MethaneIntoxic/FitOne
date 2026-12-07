@@ -6539,3 +6539,41 @@ body.timer-locked #timerOverlay {
 .log-date-controls .btn {
   min-height: 44px;
 }
+
+.weekly-stats-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  text-align: left;
+}
+
+.weekly-stats-table th,
+.weekly-stats-table td {
+  padding: 0.5rem 0.25rem;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+.weekly-stats-table thead td:first-child {
+  width: 40%;
+}
+
+.weekly-stats-table thead th {
+  font-size: 0.875rem;
+}
+
+.weekly-stats-table tbody th,
+.weekly-stats-table tbody td {
+  border-top: 1px solid var(--border);
+}
+
+.weekly-stats-table span {
+  display: block;
+  color: var(--text2);
+  font-size: 0.75rem;
+  font-weight: normal;
+}
+
+#weeklyStatsWeightTrend {
+  margin-top: 0.5rem;
+}

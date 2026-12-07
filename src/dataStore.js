@@ -1217,6 +1217,69 @@ function getWorkoutVolume(workout) {
   }, 0);
 }
 
+function calculateWeeklyStats(referenceDate, { workouts, cardios, food, body }) {
+  // Move by local calendar days. A week containing a clock change still has seven dates.
+  const reference = new Date(referenceDate + "T12:00:00");
+  const mondayOffset = (reference.getDay() + 6) % 7;
+  const dateOffset = days => {
+    const date = new Date(reference);
+    date.setDate(date.getDate() + days);
+    return localDateStr(date);
+  };
+  const elapsedDays = mondayOffset + 1;
+
+  // Linked cardio rows are workout details, including those left after deleting a workout.
+  const standaloneCardio = cardios.filter(row => row.workout_id == null || row.workout_id === "");
+
+  function summarize(endOffset) {
+    const startOffset = endOffset - mondayOffset;
+    const dates = new Set(Array.from({ length: elapsedDays }, (_, index) => dateOffset(startOffset + index)));
+    const includes = row => dates.has(row.date);
+    const sessions = rows => new Set(rows.filter(includes).map(row => row.id === "" ? row : row.id ?? row)).size;
+
+    const proteinByDay = new Map();
+    for (const row of food.filter(includes)) {
+      const protein = Number(row.protein);
+      const grams = Number.isFinite(protein) && protein > 0 ? protein : 0;
+      proteinByDay.set(row.date, (proteinByDay.get(row.date) || 0) + grams);
+    }
+    const proteinDays = proteinByDay.size;
+    const proteinAverage = proteinDays
+      ? [...proteinByDay.values()].reduce((sum, grams) => sum + grams, 0) / proteinDays
+      : null;
+
+    // Use the latest comparable measurement on each day, so repeat weigh-ins
+    // don't give that day more influence on the average.
+    const recordedWeight = body.filter(includes).sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
+    const weightByDay = new Map();
+    let unknownWeightUnits = 0;
+    for (const row of recordedWeight) {
+      const weight = Number(row.weight);
+      if (!Number.isFinite(weight) || weight <= 0) continue;
+      const unit = String(row.weightUnit || "").toLowerCase().trim();
+      if (unit === "kg") weightByDay.set(row.date, weight);
+      else if (unit === "lbs" || unit === "lb") weightByDay.set(row.date, weight * 0.45359237);
+      else unknownWeightUnits++;
+    }
+    const weightDays = weightByDay.size;
+    return {
+      start: dateOffset(startOffset), end: dateOffset(endOffset),
+      sessions: sessions(workouts) + sessions(standaloneCardio),
+      proteinAverage, proteinDays, weightDays, unknownWeightUnits,
+      averageWeightKg: weightDays
+        ? [...weightByDay.values()].reduce((sum, kg) => sum + kg, 0) / weightDays
+        : null,
+    };
+  }
+
+  const current = summarize(0);
+  const previous = summarize(-7);
+  const weightDeltaKg = current.weightDays >= 2 && previous.weightDays >= 2
+    ? current.averageWeightKg - previous.averageWeightKg
+    : null;
+  return { current, previous, elapsedDays, weightDeltaKg };
+}
+
 function getWeeklyPerformanceSummary(referenceDate) {
   const anchor = referenceDate || today();
   const dayMs = 24 * 60 * 60 * 1000;

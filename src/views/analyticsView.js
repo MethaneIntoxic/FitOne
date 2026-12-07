@@ -594,7 +594,56 @@ function bindReportCardActions() {
 
 
 // ========== REFRESH ==========
+function refreshWeeklyStats() {
+  const card = $("weeklyStats");
+  if (!card || typeof calculateWeeklyStats !== "function") return;
+
+  const comparison = calculateWeeklyStats(today(), {
+    workouts: analyticsLoadData(KEYS.workouts),
+    cardios: analyticsLoadData(KEYS.cardios),
+    food: analyticsLoadData(KEYS.food),
+    body: analyticsLoadData(KEYS.body),
+  });
+  const { current, previous, elapsedDays, weightDeltaKg } = comparison;
+  const showYear = current.end.slice(0, 4) !== previous.start.slice(0, 4);
+  const rangeFormatter = new Intl.DateTimeFormat(undefined, {
+    month: "short", day: "numeric", ...(showYear ? { year: "numeric" } : {}),
+  });
+  const formatDate = day => rangeFormatter.format(new Date(day + "T12:00:00"));
+  const unit = settings.weightUnit === "lbs" ? "lbs" : "kg";
+  const displayWeight = kg => unit === "lbs" ? kg / 0.45359237 : kg;
+  const weightText = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1, minimumFractionDigits: 1 });
+  const setMetric = (id, value, coverage) => {
+    const cell = $(id);
+    cell.textContent = value;
+    const detail = document.createElement("span");
+    detail.textContent = coverage;
+    cell.append(detail);
+  };
+  for (const [label, period] of [["Current", current], ["Previous", previous]]) {
+    const prefix = "weeklyStats" + label;
+    $(prefix + "Range").textContent = period.start === period.end
+      ? formatDate(period.start)
+      : formatDate(period.start) + " – " + formatDate(period.end);
+    $(prefix + "Sessions").textContent = period.sessions;
+    setMetric(prefix + "Protein", period.proteinAverage === null ? "No food logged" : Math.round(period.proteinAverage) + " g",
+      period.proteinDays + " of " + elapsedDays + " days logged");
+    setMetric(prefix + "Weight", period.averageWeightKg === null ? "No comparable weights" : weightText.format(displayWeight(period.averageWeightKg)) + " " + unit,
+      period.weightDays + (period.weightDays === 1 ? " weigh-in day" : " weigh-in days"));
+  }
+
+  const delta = weightDeltaKg === null ? null : Math.round(displayWeight(weightDeltaKg) * 10) / 10;
+  $("weeklyStatsWeightTrend").textContent = delta === null
+    ? "Not enough weight data for a trend. Log at least two weigh-in days in each period."
+    : delta === 0
+      ? "Average weight held steady."
+      : "Average weight " + (delta > 0 ? "rose" : "fell") + " by " + weightText.format(Math.abs(delta)) + " " + unit + ".";
+  $("weeklyStatsUnknownWeights").classList.toggle("hidden", current.unknownWeightUnits + previous.unknownWeightUnits === 0);
+  card.classList.remove("hidden");
+}
+
 function refreshAnalytics() {
+  refreshWeeklyStats();
   const activeSubTab = document.querySelector("#panel-analytics .sub-tab.active");
   const subtab = activeSubTab && activeSubTab.dataset && activeSubTab.dataset.subtab
     ? activeSubTab.dataset.subtab
@@ -1868,4 +1917,9 @@ document.addEventListener("DOMContentLoaded", () => {
   if (analyticsPanel && analyticsPanel.classList.contains("active")) {
     refreshAnalytics();
   }
+});
+
+
+window.addEventListener("fitone:entityStoreReady", () => {
+  if ($("panel-analytics")?.classList.contains("active")) refreshWeeklyStats();
 });
