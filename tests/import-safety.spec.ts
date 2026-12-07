@@ -255,3 +255,207 @@ test("welcome import opens Data Studio before selecting a file and can return to
   await expect(page.getByRole("button", { name: "Set up my log" })).toBeFocused();
   expect(await page.evaluate(() => localStorage.getItem("ft_onboarding_complete"))).toBeNull();
 });
+
+declare function toCsv(rows: unknown[], headers: string[]): string;
+declare const DATA_SCHEMAS: Record<string, string[]>;
+declare function changeManagedEntries(key: string, update: (rows: any[]) => any[]): Promise<any[]>;
+declare function saveData(key: string, rows: unknown[]): Promise<unknown>;
+declare function saveProtocol(): Promise<void>;
+declare function showProtocolModal(): void;
+declare function changeWorkoutRecord(id: string, restore?: any): Promise<any>;
+
+test("FitOne CSV keeps typed IDs and links, and legacy ambiguous Replace is blocked", async ({ page }) => {
+  await start(page);
+  const exports = await page.evaluate(async () => {
+    const workouts = [0, "0"].map((id, i) => ({ id, name: "Sample " + i, date: "2025-02-18", timestamp: 50, exercises: [] }));
+    await writeEntityRecord(KEYS.workouts, workouts);
+    await writeEntityRecord(KEYS.cardios, [0, "0"].map((workout_id, i) => ({
+      id: "child" + i, workout_id, date: "2025-02-18", timestamp: 50, distance_km: 4,
+    })));
+    return {
+      workouts: toCsv(workouts, DATA_SCHEMAS.workouts),
+      cardios: toCsv((await loadEntityRecords()).find(row => row.key === KEYS.cardios)!.value, DATA_SCHEMAS.cardios),
+    };
+  });
+  await page.getByLabel("Import mode").selectOption("replace");
+  await upload(page, "#importFile", "legacy.csv", "id,name,date\n0,Ambiguous,2025-02-18");
+  await expect(page.locator("#importSummary")).toContainText("Ambiguous CSV ID");
+  await expect(page.locator("#commitImportBtn")).toHaveCount(0);
+  await upload(page, "#importFile", "workouts.csv", exports.workouts);
+  await expect(page.locator("#importSummary")).toContainText("Overwrite 2 existing records");
+  await page.locator("#commitImportBtn").click();
+  await expect(page.locator("#importSummary")).toContainText("Imported 2");
+  expect((await rows(page, "workouts")).map(row => row.id)).toEqual([0, "0"]);
+  expect((await rows(page, "cardios")).map(row => row.workout_id)).toEqual([0, "0"]);
+  await page.getByLabel("Dataset").selectOption("cardios");
+  await upload(page, "#importFile", "cardios.csv", exports.cardios);
+  await page.locator("#commitImportBtn").click();
+  await expect(page.locator("#importSummary")).toContainText("Imported 2");
+  expect((await rows(page, "cardios")).map(row => row.workout_id)).toEqual([0, "0"]);
+  await upload(page, "#importFile", "third-party.csv", "id,date,distance_km\nrepeat,2025-02-18,15\nrepeat,2025-02-18,20");
+  await expect(page.locator("#importSummary")).toContainText("This ID belongs to different records");
+  await expect(page.locator("#commitImportBtn")).toHaveCount(0);
+});
+
+test("generic outage journals replay additions and deletions with abort and preserve ambiguous legacy copies", async ({ page, context }) => {
+  await page.addInitScript(() => {
+    if (sessionStorage.getItem("no-managed-db")) Object.defineProperty(window, "indexedDB", { value: undefined });
+    const original = typeof indexedDB === "undefined" ? undefined : IDBObjectStore.prototype.put;
+    if (original) IDBObjectStore.prototype.put = function (row, ...args) {
+      const request = original.call(this, row, ...args);
+      if (row.key === "ft_protocols" && sessionStorage.getItem("abort-managed")) {
+        request.addEventListener("success", () => this.transaction.abort(), { once: true });
+      }
+      return request;
+    };
+  });
+  await start(page);
+  const mirror = await context.newPage();
+  await mirror.goto("/");
+  await ready(mirror);
+  await mirror.evaluate(() => writeEntityRecord(KEYS.protocols, [{
+    id: "delete-later", name: "Delete later", createdAt: 50, plannedSets: [], baseRoutineId: null, version: 1,
+  }]));
+  await page.reload();
+  await ready(page);
+  await page.evaluate(async () => {
+    sessionStorage.setItem("no-managed-db", "1");
+    Object.defineProperty(window, "indexedDB", { value: undefined });
+    await changeManagedEntries(KEYS.protocols, rows => rows.concat({ id: "outage", name: "Outage routine" }));
+    await changeManagedEntries(KEYS.protocols, rows => rows.filter(row => row.id !== "delete-later"));
+  });
+  await page.reload();
+  await ready(page);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("ft_protocols_changes_v1")!).map((entry: any[]) => entry[0]))).toEqual(["outage", "delete-later"]);
+  await mirror.evaluate(async () => {
+    const stored = (await loadEntityRecords()).find(row => row.key === KEYS.protocols)!.value;
+    await writeEntityRecord(KEYS.protocols, [{ id: "concurrent", name: "Concurrent" }, ...stored]);
+  });
+  await page.evaluate(() => {
+    sessionStorage.removeItem("no-managed-db");
+    sessionStorage.setItem("abort-managed", "1");
+  });
+  await page.reload();
+  await ready(page);
+  expect((await rows(page, "protocols")).map(row => row.id)).toEqual(["concurrent", "delete-later"]);
+  expect(await page.evaluate(() => localStorage.getItem("ft_protocols_changes_v1"))).not.toBeNull();
+  await page.evaluate(() => sessionStorage.removeItem("abort-managed"));
+  await page.reload();
+  await ready(page);
+  expect((await rows(page, "protocols")).map(row => row.id)).toEqual(["concurrent", "outage"]);
+  expect(await page.evaluate(() => localStorage.getItem("ft_protocols_changes_v1"))).toBeNull();
+  await page.evaluate(() => localStorage.setItem(KEYS.protocols, JSON.stringify([{ id: "only-copy", name: "Legacy" }])));
+  await page.reload();
+  await ready(page);
+  await studio(page);
+  await upload(page, "#programImportFile", "program.csv", "ProgramName,Exercise,Reps\nRoutine,Squat,10");
+  await expect(page.locator("#programImportResult")).toContainText("Both copies are retained");
+  expect(await page.evaluate(() => localStorage.getItem(KEYS.protocols))).toContain("only-copy");
+  expect((await rows(page, "protocols")).map(row => row.id)).toEqual(["concurrent", "outage"]);
+});
+
+test("program imports compose with ordinary routine saves from a stale tab", async ({ page, context }) => {
+  await start(page);
+  const mirror = await context.newPage();
+  await mirror.goto("/");
+  await ready(mirror);
+  await upload(page, "#programImportFile", "program.csv", "ProgramName,Exercise,Reps\nImported,Squat,10");
+  await page.locator("#commitProgramImportBtn").click();
+  await expect.poll(async () => (await rows(page, "protocols")).map(row => row.name)).toEqual(["Imported - W1D1"]);
+  await mirror.evaluate(() => showProtocolModal());
+  await mirror.locator("#protoName").fill("Routine from the existing tab");
+  await mirror.evaluate(() => saveProtocol());
+  expect((await rows(page, "protocols")).map(row => row.name)).toEqual(["Imported - W1D1", "Routine from the existing tab"]);
+});
+
+test("photo Delete and Undo target the numeric ID through reload", async ({ page }) => {
+  await start(page);
+  const uri = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+  await page.getByLabel("Dataset").selectOption("photos");
+  await upload(page, "#importFile", "photos.json", JSON.stringify([0, "0"].map((id, i) =>
+    ({ id, date: "2025-02-18", uri, label: "Sample " + i }))));
+  await page.locator("#commitImportBtn").click();
+  await expect(page.locator("#importSummary")).toContainText("Imported 2");
+  await page.reload();
+  await ready(page);
+  await page.getByRole("tab", { name: "Log", exact: true }).press("Enter");
+  await page.locator('[data-subtab="log-body"]').press("Enter");
+  await page.getByAltText("Sample 0").dispatchEvent("contextmenu");
+  await page.locator("#confirmOk").click();
+  await expect.poll(async () => (await rows(page, "photos")).map(row => row.id)).toEqual(["0"]);
+  await page.locator(".toast-undo").getByRole("button", { name: "Undo" }).click();
+  await expect.poll(async () => (await rows(page, "photos")).map(row => row.id)).toEqual([0, "0"]);
+});
+
+test("activity dates and duration validate, atomic Delete supports Undo and deliberate reimport", async ({ page }) => {
+  await start(page);
+  const heading = "Activity ID,Activity Date,Activity Name,Elapsed Time,Distance (km),Calories\n";
+  const valid = '3,"Feb 18, 2025, 10:30:00 AM",Ride,2700,10,60';
+  await upload(page, "#activityImportFile", "strava.csv", heading +
+    "1,2025-02-30T10:00:00,Impossible date,600,4,55\n2,2025-02-18,Bad duration,junk,4,55\n" + valid);
+  await expect(page.locator("#importSummary")).toContainText("1 activity to write · 0 duplicate · 2 invalid");
+  await page.locator("#commitImportBtn").click();
+  await expect(page.locator("#importSummary")).toContainText("Imported 1 activity");
+  const id = (await rows(page, "workouts"))[0].id;
+  const [child] = await rows(page, "cardios");
+  expect(child).toMatchObject({ workout_id: id, duration_min: 45, date: "2025-02-18" });
+  await page.evaluate(async ({ child }) => {
+    await writeEntityRecord(KEYS.cardios, [child, { id: "independent" }]);
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (record, ...args) {
+      const request = put.call(this, record, ...args);
+      if (record.key === "ft_cardios" && sessionStorage.getItem("abort-activity")) {
+        request.addEventListener("success", () => this.transaction.abort(), { once: true });
+      }
+      return request;
+    };
+    sessionStorage.setItem("abort-activity", "1");
+  }, { child });
+  await expect(page.evaluate(id => changeWorkoutRecord(id), id)).rejects.toThrow();
+  expect((await rows(page, "workouts"))[0].id).toBe(id);
+  expect(await rows(page, "cardios")).toHaveLength(2);
+  await page.evaluate(async id => {
+    sessionStorage.removeItem("abort-activity");
+    const removed = await changeWorkoutRecord(id);
+    await changeWorkoutRecord(id, removed);
+  }, id);
+  expect((await rows(page, "cardios")).map(row => row.id)).toEqual(["independent", child.id]);
+  await page.evaluate(id => changeWorkoutRecord(id), id);
+  expect((await rows(page, "cardios")).map(row => row.id)).toEqual(["independent"]);
+  await upload(page, "#activityImportFile", "strava.csv", heading + valid);
+  await page.locator("#commitImportBtn").click();
+  await expect(page.locator("#importSummary")).toContainText("Imported 1 activity");
+  expect((await rows(page, "cardios")).map(row => row.id)).toEqual(["independent", child.id]);
+  // Older Delete removed the workout and left the imported cardio row behind.
+  await page.evaluate(() => writeEntityRecord(KEYS.workouts, []));
+  await upload(page, "#activityImportFile", "strava.csv", heading + valid);
+  await page.locator("#commitImportBtn").click();
+  await expect(page.locator("#importSummary")).toContainText("Imported 1 activity");
+  expect((await rows(page, "workouts")).map(row => row.id)).toEqual([id]);
+  expect((await rows(page, "cardios")).map(row => row.id)).toEqual(["independent", child.id]);
+});
+
+test("a conflicting offline deletion preserves the newer durable row and its pending intent", async ({ page, context }) => {
+  await start(page);
+  const mirror = await context.newPage();
+  await mirror.goto("/");
+  await ready(mirror);
+  await page.evaluate(() => changeManagedEntries(KEYS.foodItems, () => [{ id: "shared", name: "Previous recipe" }]));
+  await mirror.evaluate(() => changeManagedEntries(KEYS.foodItems, rows => rows.map(row => ({ ...row, name: "Newer recipe" }))));
+  await page.evaluate(async () => {
+    Object.defineProperty(window, "indexedDB", { value: undefined });
+    await saveData(KEYS.foodItems, []);
+  });
+  await page.reload();
+  await ready(page);
+  await studio(page);
+  await page.getByLabel("Dataset").selectOption("food_items");
+  await page.getByLabel("Import mode").selectOption("replace");
+  await upload(page, "#importFile", "foods.csv", "id,name\nsample,Sample");
+  await expect(page.locator("#importSummary")).toContainText("Pending changes are retained");
+  await expect(page.locator("#commitImportBtn")).toHaveCount(0);
+  expect(await rows(page, "foodItems")).toEqual([{ id: "shared", name: "Newer recipe" }]);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("ft_food_items_changes_v1")!))).toEqual([
+    ["shared", { id: "shared", name: "Previous recipe" }, null],
+  ]);
+});

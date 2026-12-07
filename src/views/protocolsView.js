@@ -668,7 +668,7 @@ function addProtoExercise() {
   renderProtocolBuilderEmptyState();
 }
 
-function saveProtocol() {
+async function saveProtocol() {
   const name = $("protoName").value.trim();
   if (!name) { showToast("Enter a protocol name", "error"); return; }
   const exercises = [];
@@ -707,7 +707,20 @@ function saveProtocol() {
     version: 1,
     baseRoutineId: null,
   };
-  protocolsAppendEntityItem(KEYS.protocols, proto);
+  const save = $("protoSaveBtn");
+  if (save?.disabled) return;
+  if (save) save.disabled = true;
+  try {
+    if (typeof changeManagedEntries === "function") {
+      await changeManagedEntries(KEYS.protocols, rows => rows.concat(proto));
+    } else {
+      protocolsAppendEntityItem(KEYS.protocols, proto);
+    }
+  } catch (error) {
+    if (save) save.disabled = false;
+    showToast(error.message || "Routine could not be saved.", "error");
+    return;
+  }
   closeModal();
   refreshProtocols();
   protocolsEmitDataChange({ source: "protocols", reason: "saveProtocol" });

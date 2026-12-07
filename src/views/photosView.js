@@ -78,8 +78,8 @@ function refreshPhotos() {
   Object.keys(groups).sort().reverse().forEach(date => {
     html += '<div class="photo-date-group"><div class="photo-date-label">' + fmtDate(date) + '</div><div class="photo-row">';
     groups[date].forEach(p => {
-      html += '<div class="photo-thumb" data-photo-id="' + p.id + '">' +
-        '<img src="' + p.uri + '" alt="' + esc(p.label || p.tag || '') + '" loading="lazy">' +
+      html += '<div class="photo-thumb" data-photo-id="' + escAttr(JSON.stringify(p.id)) + '">' +
+        '<img src="' + escAttr(p.uri) + '" alt="' + esc(p.label || p.tag || '') + '" loading="lazy">' +
         '<div class="photo-thumb-tag">' + esc(formatPhotoTag(p.tag)) + '</div>' +
         '</div>';
     });
@@ -180,7 +180,7 @@ function showAddPhotoModal() {
     $('photoFileInput').value = '';
   });
 
-  $('photoSaveBtn').addEventListener('click', () => {
+  $('photoSaveBtn').addEventListener('click', async () => {
     const uri = $('photoPreviewImg').src;
     if (!uri) return;
     const photo = {
@@ -192,7 +192,19 @@ function showAddPhotoModal() {
       uri: uri,
       timestamp: Date.now(),
     };
-    photosAppendEntityItem(KEYS.photos, photo);
+    const save = $("photoSaveBtn");
+    save.disabled = true;
+    try {
+      if (typeof changeManagedEntries === "function") {
+        await changeManagedEntries(KEYS.photos, rows => rows.concat(photo));
+      } else {
+        photosAppendEntityItem(KEYS.photos, photo);
+      }
+    } catch (error) {
+      save.disabled = false;
+      showToast(error.message || "Photo could not be saved.", "error");
+      return;
+    }
     closeModal();
     refreshPhotos();
     showToast('Photo saved!');
@@ -215,8 +227,8 @@ function showComparePhotos() {
       '<div class="modal-title">Before / After <button class="modal-close" id="compareClose" aria-label="Close">×</button></div>' +
       '<div class="compare-dates"><span>' + fmtDate(oldest.date) + '</span><span>' + fmtDate(newest.date) + '</span></div>' +
       '<div class="compare-container" id="compareContainer">' +
-        '<div class="compare-img compare-before"><img src="' + oldest.uri + '" alt="Before" draggable="false"></div>' +
-        '<div class="compare-img compare-after" id="compareAfter" style="width:50%"><img src="' + newest.uri + '" alt="After" draggable="false"></div>' +
+        '<div class="compare-img compare-before"><img src="' + escAttr(oldest.uri) + '" alt="Before" draggable="false"></div>' +
+        '<div class="compare-img compare-after" id="compareAfter" style="width:50%"><img src="' + escAttr(newest.uri) + '" alt="After" draggable="false"></div>' +
         '<div class="compare-slider" id="compareSlider"><div class="compare-handle"></div></div>' +
       '</div>' +
       '<div class="compare-select mt-12">' +
@@ -283,19 +295,42 @@ function initPhotoEvents() {
     const thumb = e.target.closest('.photo-thumb');
     if (!thumb) return;
     e.preventDefault();
-    const id = thumb.dataset.photoId;
-    showConfirmModal('Delete Photo', 'Remove this progress photo?', () => {
-      const previous = loadData(KEYS.photos);
-      const next = previous.filter(p => p.id !== id);
-      if (next.length === previous.length) return;
-
-      photosReplaceEntityItems(KEYS.photos, next);
+    const id = JSON.parse(thumb.dataset.photoId);
+    const updatePhotos = async update => {
+      if (typeof changeManagedEntries === "function") await changeManagedEntries(KEYS.photos, update);
+      else photosReplaceEntityItems(KEYS.photos, update(loadData(KEYS.photos)));
+    };
+    showConfirmModal('Delete Photo', 'Remove this progress photo?', async () => {
+      let removed;
+      let position;
+      try {
+        await updatePhotos(rows => {
+          position = rows.findIndex(photo => photo.id === id);
+          if (position < 0) return rows;
+          removed = rows[position];
+          return rows.filter(photo => photo.id !== id);
+        });
+      } catch (error) {
+        showToast(error.message || "Photo could not be deleted.", "error");
+        return;
+      }
+      if (!removed) return;
       refreshPhotos();
       photosEmitDataChange({ source: 'photos', reason: 'deletePhoto' });
 
       if (typeof showUndoToast === 'function') {
-        showUndoToast('Photo deleted', () => {
-          photosReplaceEntityItems(KEYS.photos, previous);
+        showUndoToast('Photo deleted', async () => {
+          try {
+            await updatePhotos(rows => {
+              if (rows.some(photo => photo.id === id)) return rows;
+              const next = rows.slice();
+              next.splice(position, 0, removed);
+              return next;
+            });
+          } catch (error) {
+            showToast(error.message || "Photo could not be restored.", "error");
+            return;
+          }
           refreshPhotos();
           showToast('Photo restored');
           if (typeof trackUXTelemetry === 'function') trackUXTelemetry('logging.undoCount');

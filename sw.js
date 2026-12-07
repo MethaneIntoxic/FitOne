@@ -1,10 +1,10 @@
-const CACHE_NAME = 'fitone-v21';
+const CACHE_NAME = 'fitone-v22';
 const ASSETS = [
   './',
   './index.html',
   './styles/brand-assets.css',
   './styles/main.css?v=20261207h',
-  './src/dataStore.js?v=20261207h',
+  './src/dataStore.js?v=20261207i',
   './src/syncService.js?v=20261207e',
   './src/wearableIntegration.js?v=20261207',
   './src/foodDatabase.js?v=20261207',
@@ -30,11 +30,11 @@ const ASSETS = [
   './src/views/workoutDetailView.js?v=20261207f',
   './src/views/pulseCenterView.js?v=20261207',
   './src/views/settingsView.js?v=20261207h',
-  './src/views/protocolsView.js?v=20261207a',
+  './src/views/protocolsView.js?v=20261207i',
   './src/views/analyticsView.js?v=20261207g',
-  './src/views/exportView.js?v=20261207h',
+  './src/views/exportView.js?v=20261207i',
   './src/views/postWorkoutView.js?v=20261207b',
-  './src/views/photosView.js?v=20261207',
+  './src/views/photosView.js?v=20261207i',
   './src/workers/analyticsWorker.js',
   './icons/icon-192.png',
   './icons/icon-512.png',

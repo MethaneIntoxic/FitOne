@@ -112,6 +112,10 @@ const WORKOUT_DELETIONS_KEY = "ft_workout_deletions_v1";
 const WORKOUT_CHANGES_KEY = "ft_workout_changes_v1";
 const LOG_CHANGE_KEYS = { [KEYS.food]: "ft_food_log_changes_v1", [KEYS.body]: "ft_body_log_changes_v1" };
 const WORKOUT_ENTITY_KEYS = [KEYS.strengthSets, KEYS.cardios, KEYS.workouts];
+const MANAGED_ENTITY_KEYS = [
+  KEYS.protocols, KEYS.photos, KEYS.foodItems, KEYS.dayPlans, KEYS.trainingPlan, KEYS.importRecovery,
+];
+const MANAGED_CHANGE_KEYS = Object.fromEntries(MANAGED_ENTITY_KEYS.map(key => [key, key + "_changes_v1"]));
 
 let _entityStoreCache = Object.create(null);
 let _entityDbPromise = null;
@@ -163,6 +167,7 @@ function openEntityDb() {
       resolve(req.result);
     };
     req.onerror = function () {
+      _entityDbPromise = null;
       reject(req.error || new Error("IndexedDB open failed"));
     };
   });
@@ -202,7 +207,7 @@ function loadEntityRecords() {
 
 function clearEntityStore() {
   _entityStoreCache = Object.create(null);
-  for (const key of [WORKOUT_DRAFT_KEY, WORKOUT_PENDING_KEY, WORKOUT_DELETIONS_KEY, WORKOUT_CHANGES_KEY, ...Object.values(LOG_CHANGE_KEYS)]) {
+  for (const key of [WORKOUT_DRAFT_KEY, WORKOUT_PENDING_KEY, WORKOUT_DELETIONS_KEY, WORKOUT_CHANGES_KEY, ...Object.values(LOG_CHANGE_KEYS), ...Object.values(MANAGED_CHANGE_KEYS)]) {
     try { localStorage.removeItem(key); } catch { /* storage unavailable */ }
   }
   ENTITY_KEYS.forEach(function (key) {
@@ -252,17 +257,19 @@ function updateEntityRecords(db, keys, update, { changedOnly = false } = {}) {
     const tx = db.transaction(ENTITY_DB_STORE, "readwrite");
     const store = tx.objectStore(ENTITY_DB_STORE);
     const values = {};
+    const present = new Set();
     let remaining = keys.length;
     let failure;
     let result;
     for (const key of keys) {
       const request = store.get(key);
       request.onsuccess = () => {
+        if (request.result) present.add(key);
         values[key] = request.result?.value || [];
         if (--remaining) return;
         try {
           const previous = changedOnly ? { ...values } : null;
-          result = update(values);
+          result = update(values, present);
           for (const entityKey of keys) {
             if (previous && previous[entityKey] === values[entityKey]) continue;
             store.put({ key: entityKey, value: values[entityKey], updatedAt: Date.now() });
@@ -401,6 +408,106 @@ async function changeLogEntries(key, update, { replace = false } = {}) {
   });
 }
 
+function sameEntityRecords(left, right) {
+  if (Object.is(left, right)) return true;
+  if (!left || !right || typeof left !== "object" || typeof right !== "object") return false;
+  if (Object.getPrototypeOf(left) !== Object.getPrototypeOf(right)) return false;
+  if (left instanceof Date) return Object.is(+left, +right);
+  if (!Array.isArray(left) && Object.getPrototypeOf(left) !== Object.prototype) return false;
+  if (Array.isArray(left) && left.length !== right.length) return false;
+  const keys = Object.keys(left);
+  return keys.length === Object.keys(right).length &&
+    keys.every(key => Object.hasOwn(right, key) && sameEntityRecords(left[key], right[key]));
+}
+
+function managedRowChanges(before, after) {
+  const previous = new Map(before.map(row => [row.id, row]));
+  const next = new Map(after.map(row => [row.id, row]));
+  return [...new Set([...previous.keys(), ...next.keys()])].flatMap(id => {
+    const from = previous.get(id) ?? null;
+    const to = next.get(id) ?? null;
+    return sameEntityRecords(from, to) ? [] : [[id, from, to]];
+  });
+}
+
+function applyManagedRowChanges(rows, changes) {
+  const current = new Map(rows.map(row => [row.id, row]));
+  if (current.size !== rows.length) throw new Error("Records have conflicting IDs. No changes were applied.");
+  for (const [id, from, to] of changes) {
+    const actual = current.get(id) ?? null;
+    if (sameEntityRecords(actual, to)) continue;
+    if (!sameEntityRecords(actual, from)) {
+      throw new Error("This record changed in another tab. Pending changes are retained.");
+    }
+    if (to === null) current.delete(id);
+    else current.set(id, to);
+  }
+  return [...current.values()];
+}
+
+async function reconcileManagedFallback(db, key) {
+  const journalKey = MANAGED_CHANGE_KEYS[key];
+  const raw = localStorage.getItem(journalKey);
+  const legacy = localStorage.getItem(key);
+  if (raw === null && legacy === null) return;
+  const { values } = await updateEntityRecords(db, [key], (rows, present) => {
+    if (legacy !== null) {
+      const local = JSON.parse(legacy);
+      if (!Array.isArray(local) || (present.has(key) && !sameEntityRecords(rows[key], local))) {
+        // A legacy full copy has no base. Missing rows could be deletes or unseen records.
+        throw new Error("An older browser copy conflicts with stored records. Both copies are retained. Import and restore are paused for this dataset.");
+      }
+      rows[key] = local;
+    }
+    if (raw !== null) rows[key] = applyManagedRowChanges(rows[key], JSON.parse(raw));
+  });
+  _entityStoreCache[key] = values[key];
+  if (localStorage.getItem(journalKey) !== raw || localStorage.getItem(key) !== legacy) {
+    throw new Error("Pending browser records changed during recovery. Try again.");
+  }
+  // Retire the legacy copy first. A surviving journal can be replayed by ID.
+  if (legacy !== null) localStorage.removeItem(key);
+  if (raw !== null) localStorage.removeItem(journalKey);
+  delete _managedFallbackBase[key];
+}
+
+async function changeManagedEntries(key, update, fallbackBase) {
+  await entityStoreReady;
+  const db = await openEntityDb().catch(() => null);
+  return withLogWriteLock(key, async () => {
+    if (db) {
+      await reconcileManagedFallback(db, key);
+      const { values } = await updateEntityRecords(db, [key], current => {
+        current[key] = update(current[key]);
+      });
+      _entityStoreCache[key] = values[key];
+      delete _managedFallbackBase[key];
+      return values[key];
+    }
+    if (typeof navigator === "undefined" || !navigator.locks) {
+      throw new Error("This browser cannot safely save these changes while storage is unavailable.");
+    }
+    const legacy = localStorage.getItem(key);
+    if (legacy !== null) throw new Error("An older browser copy is pending recovery. Your records are retained.");
+    const journalKey = MANAGED_CHANGE_KEYS[key];
+    const prior = JSON.parse(localStorage.getItem(journalKey) || "[]");
+    const base = _managedFallbackBase[key] ??= cloneStoreValue(fallbackBase ?? _entityStoreCache[key] ?? []);
+    const current = applyManagedRowChanges(base, prior);
+    const next = update(current);
+    const combined = new Map(prior.map(([id, from, to]) => [id, [id, from, to]]));
+    for (const [id, from, to] of managedRowChanges(current, next)) {
+      const original = combined.has(id) ? combined.get(id)[1] : from;
+      if (sameEntityRecords(original, to)) combined.delete(id);
+      else combined.set(id, [id, original, to]);
+    }
+    localStorage.setItem(journalKey, JSON.stringify([...combined.values()]));
+    _entityStoreCache[key] = next;
+    return next;
+  });
+}
+
+const _managedFallbackBase = Object.create(null);
+
 // Data Studio requires a complete view and one durable transaction. During
 // an IndexedDB outage, ordinary logging still uses its existing fallback.
 async function transactImportRecords(keys, update, { readOnly = false } = {}) {
@@ -411,14 +518,13 @@ async function transactImportRecords(keys, update, { readOnly = false } = {}) {
   const run = async () => {
     for (const key of keys) {
       if (LOG_CHANGE_KEYS[key]) await replayLogChanges(db, key);
+      if (MANAGED_CHANGE_KEYS[key]) await reconcileManagedFallback(db, key);
     }
     if (keys.some(key => WORKOUT_ENTITY_KEYS.includes(key))) {
       await reconcileWorkoutFallback(db, readWorkoutFallback());
     }
-    // Other entity writers may have left their only copy in browser storage.
-    // Require a reload instead of previewing or replacing an incomplete dataset.
     if (keys.some(key => localStorage.getItem(key) !== null)) {
-      throw new Error("Some records are pending recovery. Reload FitOne before importing.");
+      throw new Error("Pending browser records are retained. Import and restore are paused for this dataset.");
     }
     if (readOnly) {
       const rows = await loadEntityRecords();
@@ -428,9 +534,10 @@ async function transactImportRecords(keys, update, { readOnly = false } = {}) {
     Object.assign(_entityStoreCache, values);
     return result;
   };
-  const workout = () => keys.some(key => WORKOUT_ENTITY_KEYS.includes(key)) ? withWorkoutWriteLock(run) : run();
-  const body = () => keys.includes(KEYS.body) ? withLogWriteLock(KEYS.body, workout) : workout();
-  return keys.includes(KEYS.food) ? withLogWriteLock(KEYS.food, body) : body();
+  const runWithWorkoutLock = () => keys.some(key => WORKOUT_ENTITY_KEYS.includes(key)) ? withWorkoutWriteLock(run) : run();
+  const lockKeys = keys.filter(key => LOG_CHANGE_KEYS[key] || MANAGED_CHANGE_KEYS[key]).sort();
+  const locked = lockKeys.reduceRight((callback, key) => () => withLogWriteLock(key, callback), runWithWorkoutLock);
+  return locked();
 }
 
 function appendLogEntries(key, entries) {
@@ -449,6 +556,13 @@ function hydrateEntityStoreFromIndexedDb() {
         withLogWriteLock(key, async () => {
           if (localStorage.getItem(storageKey) !== null) await replayLogChanges(await openEntityDb(), key);
         }).catch(() => { /* keep fallback for retry */ })
+      ));
+      await Promise.all(MANAGED_ENTITY_KEYS.map(key =>
+        withLogWriteLock(key, async () => {
+          if (localStorage.getItem(key) !== null || localStorage.getItem(MANAGED_CHANGE_KEYS[key]) !== null) {
+            await reconcileManagedFallback(await openEntityDb(), key);
+          }
+        }).catch(() => { /* Keep both copies if recovery cannot finish safely. */ })
       ));
       return loadEntityRecords();
     })
@@ -479,7 +593,7 @@ function hydrateEntityStoreFromIndexedDb() {
           return;
         }
 
-        if (Object.prototype.hasOwnProperty.call(_entityStoreCache, key)) {
+        if (!MANAGED_CHANGE_KEYS[key] && Object.prototype.hasOwnProperty.call(_entityStoreCache, key)) {
           writes.push(writeEntityRecord(key, _entityStoreCache[key]));
         }
       });
@@ -490,7 +604,7 @@ function hydrateEntityStoreFromIndexedDb() {
         })
         .finally(function () {
           ENTITY_KEYS.forEach(function (key) {
-            if (WORKOUT_ENTITY_KEYS.includes(key) || (LOG_CHANGE_KEYS[key] && localStorage.getItem(LOG_CHANGE_KEYS[key]) !== null)) return;
+            if (MANAGED_CHANGE_KEYS[key] || WORKOUT_ENTITY_KEYS.includes(key) || (LOG_CHANGE_KEYS[key] && localStorage.getItem(LOG_CHANGE_KEYS[key]) !== null)) return;
             try {
               localStorage.removeItem(key);
             } catch {
@@ -510,6 +624,17 @@ function hydrateEntityStoreFromIndexedDb() {
           const changes = readLogChanges(localStorage.getItem(storageKey));
           _entityStoreCache[key] = applyLogChanges(_entityStoreCache[key] || [], changes);
         } catch { /* retain the seeded rows */ }
+      }
+      for (const key of MANAGED_ENTITY_KEYS) {
+        try {
+          const prior = JSON.parse(localStorage.getItem(MANAGED_CHANGE_KEYS[key]) || "[]");
+          const base = _managedFallbackBase[key] = cloneStoreValue(_entityStoreCache[key] || []);
+          // Seed the expected values for edits committed during a previous outage.
+          for (const [id, from] of prior) {
+            if (from !== null && !base.some(row => row.id === id)) base.push(from);
+          }
+          _entityStoreCache[key] = applyManagedRowChanges(base, prior);
+        } catch { /* Keep an unreadable or conflicting journal intact. */ }
       }
       _entityHydrated = true;
       if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") {
@@ -537,6 +662,18 @@ function loadData(key) {
 }
 
 function saveData(key, data) {
+  if (MANAGED_CHANGE_KEYS[key] && Array.isArray(data)) {
+    // Legacy callers submit a whole list. Persist only their actual changes.
+    const before = _entityStoreCache[key] || [];
+    const next = cloneStoreValue(data);
+    const changes = managedRowChanges(before, next);
+    _entityStoreCache[key] = next;
+    return changeManagedEntries(key, current => applyManagedRowChanges(current, changes), before).catch(error => {
+      if (_entityStoreCache[key] === next) _entityStoreCache[key] = before;
+      showToast(error.message || "Changes could not be saved.", "error");
+      emitDataChange({ source: "data", reason: "saveFailed" });
+    });
+  }
   if (isEntityKey(key)) {
     const payload = cloneStoreValue(data);
     _entityStoreCache[key] = payload;
@@ -633,12 +770,45 @@ async function commitWorkoutRecords(records) {
   });
 }
 
+const importedActivityUndo = new WeakMap();
+
+function updateImportedActivity(values, id, restore) {
+  const existing = values[KEYS.workouts].find(row => row.id === id);
+  if (restore) {
+    if (existing) return existing; // An intentional reimport supersedes the old Undo.
+    values[KEYS.workouts] = values[KEYS.workouts].concat(restore);
+    const linked = importedActivityUndo.get(restore);
+    for (const key of [KEYS.strengthSets, KEYS.cardios]) {
+      values[key] = appendRowsById(values[key], linked?.[key] || []);
+    }
+    return restore;
+  }
+  if (!existing) return;
+  const linked = {};
+  for (const key of [KEYS.strengthSets, KEYS.cardios]) {
+    linked[key] = values[key].filter(row => row.workout_id === id);
+    values[key] = values[key].filter(row => row.workout_id !== id);
+  }
+  values[KEYS.workouts] = values[KEYS.workouts].filter(row => row.id !== id);
+  importedActivityUndo.set(existing, linked);
+  return existing;
+}
+
 async function changeWorkoutRecord(id, restore) {
   await entityStoreReady;
   const db = await openEntityDb().catch(() => null);
   return withWorkoutWriteLock(async () => {
     const fallback = readWorkoutFallback();
     if (fallback.pendingId === id) throw new Error("Finish the pending save before changing this workout");
+    if (typeof id === "string" && /^import-activity-[0-9a-f]{64}$/.test(id)) {
+      // The complete imported pair may only be visible in IndexedDB.
+      if (!db) throw new Error("Activity storage is unavailable. No records were changed.");
+      await reconcileWorkoutFallback(db, fallback);
+      const { values, result } = await updateEntityRecords(db, WORKOUT_ENTITY_KEYS,
+        current => updateImportedActivity(current, id, restore), { changedOnly: true });
+      Object.assign(_entityStoreCache, values);
+      return result;
+    }
     const update = values => {
       const current = values[KEYS.workouts];
       const item = current.find(row => row.id === id);
@@ -711,6 +881,7 @@ if (typeof window !== "undefined") {
     emitDataChange,
     appendEntityItem,
     replaceEntityItems,
+    changeManagedEntries,
   });
   window.loadData = loadData;
   window.KEYS = KEYS;

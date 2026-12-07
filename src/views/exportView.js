@@ -20,7 +20,7 @@ const DATA_SCHEMAS = {
   food_items: ["id", "timestamp", "name", "serving", "calories", "protein", "carbs", "fat", "fiber", "sugar", "sodium"],
   food_logs: ["id", "timestamp", "date", "meal", "food_name", "serving", "calories", "protein", "carbs", "fat", "fiber", "sugar", "sodium"],
   protocols: ["id", "timestamp", "name", "description", "version", "base_routine_id"],
-  day_plans: ["id", "timestamp", "date", "name", "notes"],
+  day_plans: ["id", "timestamp", "date", "name", "notes", "protocol_id"],
 };
 
 const ENTITY_STORAGE = {
@@ -41,14 +41,20 @@ function setLoadSettingsUICallback(fn) {
   _loadSettingsUICallback = fn;
 }
 
+const CSV_TYPED_ID_FIELDS = ["id", "workout_id", "protocol_id", "base_routine_id"];
+
 function toCsv(rows, headers) {
+  const idFields = CSV_TYPED_ID_FIELDS.filter(field => headers.includes(field));
+  const csvHeaders = headers.concat(idFields.map(field => "fitone_" + field + "_type"));
   const escCsv = (v) => {
     const raw = v == null ? "" : String(v);
-    if (raw.includes('"') || raw.includes(",") || raw.includes("\n")) return '"' + raw.replace(/"/g, '""') + '"';
+    if (raw.includes('"') || raw.includes(",") || /[\r\n]/.test(raw)) return '"' + raw.replace(/"/g, '""') + '"';
     return raw;
   };
-  return [headers.join(",")]
-    .concat(rows.map((r) => headers.map((h) => escCsv(r[h])).join(",")))
+  return [csvHeaders.join(",")]
+    .concat(rows.map(row => headers.map(field => escCsv(row[field])).concat(
+      idFields.map(field => importIdValid(row[field]) ? typeof row[field] : "")
+    ).join(",")))
     .join("\n");
 }
 
@@ -125,7 +131,7 @@ function normalizeExportPayload() {
       type: w.type,
       duration_min: w.duration || 0,
       calories_burned: w.caloriesBurned || 0,
-      protocol_id: w.protocolId || "",
+      protocol_id: w.protocolId ?? "",
       notes: w.notes || "",
       weight_unit: w.weightUnit || "",
       exercises: w.exercises || [],
@@ -168,11 +174,11 @@ function normalizeExportPayload() {
       name: p.name,
       description: p.description || "",
       version: p.version || 1,
-      base_routine_id: p.baseRoutineId || "",
+      base_routine_id: p.baseRoutineId ?? "",
       exercises: p.exercises || [],
       plannedSets: p.plannedSets || [],
     })),
-    day_plans: loadData(KEYS.dayPlans),
+    day_plans: loadData(KEYS.dayPlans).map(plan => ({ ...plan, protocol_id: plan.protocolId ?? "" })),
   };
 }
 
@@ -316,10 +322,11 @@ function parseDurationToMinutes(rawValue) {
   if (!raw) return 0;
 
   if (/^\d+(\.\d+)?$/.test(raw)) {
-    return Math.max(0, Number(raw));
+    const duration = Number(raw);
+    if (Number.isFinite(duration)) return duration;
   }
 
-  const hhmmss = raw.match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/);
+  const hhmmss = raw.match(/^(\d{1,2}):([0-5]\d)(?::([0-5]\d))?$/);
   if (hhmmss) {
     const h = Number(hhmmss[1]) || 0;
     const m = Number(hhmmss[2]) || 0;
@@ -328,14 +335,15 @@ function parseDurationToMinutes(rawValue) {
   }
 
   const iso = raw.match(/^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/i);
-  if (iso) {
+  if (iso && iso.slice(1).some(Boolean)) {
     const h = Number(iso[1]) || 0;
     const m = Number(iso[2]) || 0;
     const s = Number(iso[3]) || 0;
-    return h * 60 + m + s / 60;
+    const duration = h * 60 + m + s / 60;
+    if (Number.isFinite(duration)) return duration;
   }
 
-  return 0;
+  throw new Error("Invalid activity duration");
 }
 
 function activityRowValue(row, candidates) {
@@ -436,21 +444,46 @@ function importIdValid(id) {
   return (typeof id === "string" && !!id.trim()) || (typeof id === "number" && Number.isFinite(id));
 }
 
+function validImportCalendarDate(year, month, day) {
+  const date = new Date(0);
+  date.setUTCFullYear(+year, +month - 1, +day);
+  return date.getUTCFullYear() === +year && date.getUTCMonth() === +month - 1 && date.getUTCDate() === +day;
+}
+
+function parseImportDateTime(raw) {
+  const iso = raw.match(/^(\d{4})[-/](\d{2})[-/](\d{2})(?=$|[T ])/);
+  if (iso) return validImportCalendarDate(...iso.slice(1)) ? Date.parse(raw) : NaN;
+
+  // CSV activity exports also use numeric US and English month-name dates.
+  const numeric = raw.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})(?=$|[ ,])/);
+  if (numeric) return validImportCalendarDate(numeric[3], numeric[1], numeric[2]) ? Date.parse(raw) : NaN;
+  const months = "jan feb mar apr may jun jul aug sep oct nov dec".split(" ");
+  const text = raw.replace(/^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)(?:day|sday|nesday|rsday|urday)?,? /i, "");
+  const monthFirst = text.match(/^([a-z]+) (\d{1,2}),? (\d{4})(?=$|[ ,])/i);
+  const dayFirst = text.match(/^(\d{1,2}) ([a-z]+) (\d{4})(?=$|[ ,])/i);
+  const named = monthFirst || dayFirst;
+  if (!named) return NaN;
+  const month = months.indexOf(named[monthFirst ? 1 : 2].slice(0, 3).toLowerCase()) + 1;
+  return validImportCalendarDate(named[3], month, named[monthFirst ? 2 : 1]) ? Date.parse(raw) : NaN;
+}
+
 function importDate(value) {
   if (!importValue(value)) return "";
+  if (typeof value !== "string" && typeof value !== "number") return "";
   const raw = String(value).trim();
   if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
-    const check = new Date(raw + "T12:00:00");
-    return Number.isFinite(+check) && localDateStr(check) === raw ? raw : "";
+    return Number.isFinite(parseImportDateTime(raw)) ? raw : "";
   }
-  const date = new Date(/^\d+$/.test(raw) ? Number(raw) : raw);
+  const time = /^-?\d+$/.test(raw) ? Number(raw) : parseImportDateTime(raw);
+  const date = new Date(time);
   return Number.isFinite(+date) ? localDateStr(date) : "";
 }
 
 function importTimestamp(value, date, capturedAt) {
   if (!importValue(value)) return date ? +new Date(date + "T12:00:00") : capturedAt;
+  if (typeof value !== "string" && typeof value !== "number") throw new Error("Invalid timestamp");
   const raw = String(value).trim();
-  const timestamp = /^\d+(\.\d+)?$/.test(raw) ? Number(raw) : Date.parse(raw);
+  const timestamp = /^-?\d+(\.\d+)?$/.test(raw) ? Number(raw) : parseImportDateTime(raw);
   if (!Number.isFinite(+new Date(timestamp))) throw new Error("Invalid timestamp");
   return timestamp;
 }
@@ -523,6 +556,7 @@ const IMPORT_REQUIRED_NAMES = {
 async function mapEntityImportRow(raw, entity, mapping, json, capturedAt) {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new Error("Expected an object or a complete CSV row");
   const row = json ? { ...raw } : {};
+  let typedId = json;
   for (const [field, { column, automatic }] of Object.entries(mapping)) {
     delete row[field];
     if (!column) continue;
@@ -532,7 +566,16 @@ async function mapEntityImportRow(raw, entity, mapping, json, capturedAt) {
       source = getHeaderAliasMatch(Object.keys(raw).filter(key => importValue(raw[key])), [field, ...aliases]);
     }
     if (source && Object.hasOwn(raw, source)) {
-      row[field] = typeof raw[source] === "string" && !json ? raw[source].trim() : raw[source];
+      const type = !json && source === field && CSV_TYPED_ID_FIELDS.includes(field) ? raw["fitone_" + field + "_type"] : "";
+      if (type) {
+        if (!["number", "string"].includes(type) || !importValue(raw[source])) throw new Error("Invalid type for " + field);
+        const value = type === "number" ? Number(raw[source]) : raw[source];
+        if (!importIdValid(value) || (type === "number" && String(value) !== raw[source])) throw new Error("Invalid typed " + field);
+        row[field] = value;
+        if (field === "id") typedId = true;
+      } else {
+        row[field] = typeof raw[source] === "string" && !json ? raw[source].trim() : raw[source];
+      }
     }
   }
   const required = IMPORT_REQUIRED_NAMES[entity];
@@ -554,6 +597,7 @@ async function mapEntityImportRow(raw, entity, mapping, json, capturedAt) {
     }
     row.exercises = row.exercises || [];
   }
+  if (entity === "day_plans" && importValue(row.protocol_id)) row.protocolId = row.protocol_id;
   if (entity === "measurements" && row.body_fat != null) row.bodyFat = row.body_fat;
   if (entity === "protocols") {
     row.baseRoutineId = importValue(row.base_routine_id) ? row.base_routine_id : (row.baseRoutineId ?? null);
@@ -582,7 +626,7 @@ async function mapEntityImportRow(raw, entity, mapping, json, capturedAt) {
   }
   if (!importIdValid(row.id)) throw new Error("Invalid ID");
   row.timestamp = timestamp;
-  return { [ENTITY_STORAGE[entity]]: row };
+  return { rows: { [ENTITY_STORAGE[entity]]: row }, typedId };
 }
 
 async function mapActivityImportRow(raw, source) {
@@ -665,10 +709,10 @@ async function mapImportCandidates(file, mapping) {
   const errors = [];
   for (const [index, row] of file.rows.entries()) {
     try {
-      const rows = file.kind === "activity"
-        ? await mapActivityImportRow(row, file.source)
+      const mapped = file.kind === "activity"
+        ? { rows: await mapActivityImportRow(row, file.source) }
         : await mapEntityImportRow(row, file.entity, mapping, file.json, file.capturedAt);
-      candidates.push({ rows, index });
+      candidates.push({ ...mapped, index });
     } catch (error) {
       errors.push("Row " + (index + 1) + " · " + error.message);
     }
@@ -713,19 +757,42 @@ function planImportChanges(file, replace, keys, current, mapped) {
   const errors = mapped.errors.slice();
   const added = [];
   let duplicates = 0;
-  for (const { rows, index } of mapped.candidates) {
-    const entries = Object.entries(rows);
+  const acceptedById = new Map();
+  const legacyNumericIds = new Set(current[primary].filter(row => typeof row.id === "number").map(row => String(row.id)));
+  for (const { rows, index, typedId } of mapped.candidates) {
+    let entries = Object.entries(rows);
+    const incoming = rows[primary];
+    if (replace && !typedId && legacyNumericIds.has(incoming.id)) {
+      errors.push("Row " + (index + 1) + " · Ambiguous CSV ID. Use a typed FitOne CSV or JSON export.");
+      continue;
+    }
+    if (replace && acceptedById.has(incoming.id) && !sameImportRecords(acceptedById.get(incoming.id), incoming)) {
+      errors.push("Row " + (index + 1) + " · This ID belongs to different records in the file.");
+      continue;
+    }
     const link = rows[primary].workout_id;
     if (file.kind === "entity" && [KEYS.strengthSets, KEYS.cardios].includes(primary) &&
         importValue(link) && !ids[KEYS.workouts].has(link)) {
       errors.push("Row " + (index + 1) + " · Linked workout is missing. Import workouts first.");
       continue;
     }
-    if (entries.some(([key, row]) => ids[key].has(row.id))) {
+    if (file.kind === "activity") {
+      const cardioKey = KEYS.cardios;
+      const existingCardio = current[cardioKey].find(row => row.id === rows[cardioKey].id);
+      const existingWorkout = current[KEYS.workouts].find(row => row.id === incoming.id);
+      if ((existingCardio && existingCardio.workout_id !== incoming.id) || (existingWorkout && existingWorkout.type !== "cardio")) {
+        errors.push("Row " + (index + 1) + " · Activity ID conflicts with another workout.");
+        continue;
+      }
+      // A previous delete may have left one half of an imported activity.
+      entries = entries.filter(([key, row]) => !ids[key].has(row.id));
+    }
+    if (!entries.length || entries.some(([key, row]) => ids[key].has(row.id))) {
       duplicates++;
       continue;
     }
-    added.push(rows[primary]);
+    added.push(incoming);
+    acceptedById.set(incoming.id, incoming);
     for (const [key, row] of entries) {
       if (next[key] === current[key]) next[key] = replace && key === primary ? [] : current[key].slice();
       next[key].push(row);
