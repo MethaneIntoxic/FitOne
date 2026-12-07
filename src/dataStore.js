@@ -196,7 +196,7 @@ function loadEntityRecords() {
       const tx = db.transaction(ENTITY_DB_STORE, "readonly");
       const req = tx.objectStore(ENTITY_DB_STORE).getAll();
       req.onsuccess = function () {
-        resolve(Array.isArray(req.result) ? req.result.filter(row => row.key !== CLEAR_PREFERENCES_COMMIT_KEY) : []);
+        resolve(Array.isArray(req.result) ? req.result.filter(row => !isEntityMetadata(row.key)) : []);
       };
       req.onerror = function () {
         reject(req.error || new Error("IndexedDB read failed"));
@@ -217,6 +217,8 @@ function assertNoPendingEntityData() {
 
 const CLEAR_PREFERENCES_RECOVERY_KEY = "ft_clear_preferences_recovery_v1";
 const CLEAR_PREFERENCES_COMMIT_KEY = "ft_clear_preferences_commit_v1";
+const UNDO_GENERATIONS_KEY = "ft_undo_generations_v1";
+const isEntityMetadata = key => key === CLEAR_PREFERENCES_COMMIT_KEY || key === UNDO_GENERATIONS_KEY;
 const CLEAR_PREFERENCE_KEYS = [KEYS.settings, "ft_onboarding_complete", "ft_last_backup_download_request", WORKOUT_DRAFT_KEY];
 
 function restoreClearPreferences(keys = CLEAR_PREFERENCE_KEYS) {
@@ -284,7 +286,7 @@ async function changeEntireEntityStore(update, before, after, expectedReceipt) {
         if (expectedReceipt !== undefined && latestReceipt !== expectedReceipt) {
           throw new Error("A newer Delete All or Undo has superseded this deletion.");
         }
-        current = request.result.filter(row => row.key !== CLEAR_PREFERENCES_COMMIT_KEY);
+        current = request.result.filter(row => !isEntityMetadata(row.key));
         if (current.some(row => !ENTITY_KEYS.includes(row.key) || !Object.hasOwn(row, "value"))) {
           throw new Error("Unrecognized storage records cannot be safely recovered.");
         }
@@ -367,24 +369,53 @@ function appendRowsById(current, incoming) {
 }
 
 // Read and update the current records in the same transaction, including across tabs.
-function updateEntityRecords(db, keys, update, { changedOnly = false } = {}) {
+function updateEntityRecords(db, keys, update, { changedOnly = false, undoGuard, invalidate = [], replayedUndo } = {}) {
+  const readKeys = undoGuard || invalidate.length || replayedUndo || keys.includes(KEYS.importRecovery)
+    ? [...keys, CLEAR_PREFERENCES_COMMIT_KEY, UNDO_GENERATIONS_KEY] : keys;
   return new Promise((resolve, reject) => {
     const tx = db.transaction(ENTITY_DB_STORE, "readwrite");
     const store = tx.objectStore(ENTITY_DB_STORE);
     const values = {};
     const present = new Set();
-    let remaining = keys.length;
+    let remaining = readKeys.length;
     let failure;
     let result;
-    for (const key of keys) {
+    let stamp;
+    for (const key of readKeys) {
       const request = store.get(key);
       request.onsuccess = () => {
         if (request.result) present.add(key);
         values[key] = request.result?.value || [];
         if (--remaining) return;
         try {
+          const generations = values[UNDO_GENERATIONS_KEY] || {};
+          const clearReceipt = values[CLEAR_PREFERENCES_COMMIT_KEY] || null;
+          const readStamp = () => [clearReceipt, ...(undoGuard.scope || keys).map(key => generations[key]?.generation || null)];
+          if (undoGuard?.stamp && !sameEntityRecords(undoGuard.stamp, readStamp())) throw staleRecordUndo();
+          if (undoGuard?.era && generations[keys[0]]?.journalEra !== undoGuard.era) throw staleRecordUndo();
+          delete values[CLEAR_PREFERENCES_COMMIT_KEY];
+          delete values[UNDO_GENERATIONS_KEY];
           const previous = changedOnly ? { ...values } : null;
           result = update(values, present);
+          if (undoGuard) stamp = readStamp();
+          // Data Studio creates or consumes a pre-Replace snapshot in the same
+          // transaction. The primary dataset is affected even when already empty.
+          const savedRecovery = previous ? values[KEYS.importRecovery]?.[0] : undefined;
+          const priorRecovery = previous?.[KEYS.importRecovery]?.[0];
+          const importScope = savedRecovery?.id !== priorRecovery?.id
+            ? ((savedRecovery || priorRecovery).keys || []).filter((key, index) =>
+                keys.includes(key) && (index === 0 || values[key] !== previous[key]))
+            : [];
+          const affected = [...invalidate, ...importScope];
+          if (affected.length || replayedUndo) {
+            const next = { ...generations };
+            for (const key of affected) next[key] = { generation: uid() };
+            if (replayedUndo) {
+              const [key, journalEra] = replayedUndo;
+              next[key] = { ...next[key], journalEra };
+            }
+            store.put({ key: UNDO_GENERATIONS_KEY, value: next });
+          }
           for (const entityKey of keys) {
             if (previous && previous[entityKey] === values[entityKey]) continue;
             store.put({ key: entityKey, value: values[entityKey], updatedAt: Date.now() });
@@ -395,9 +426,27 @@ function updateEntityRecords(db, keys, update, { changedOnly = false } = {}) {
         }
       };
     }
-    tx.oncomplete = () => resolve({ values, result });
+    tx.oncomplete = () => {
+      if (undoGuard && !undoGuard.stamp) undoGuard.stamp = stamp;
+      resolve({ values, result });
+    };
     tx.onabort = () => reject(failure || tx.error || new Error("Record storage transaction aborted"));
   });
+}
+
+function staleRecordUndo() {
+  const error = new Error("Undo stopped because newer data was deleted or replaced, or its deletion could no longer be verified.");
+  error.name = "StaleRecordUndo";
+  return error;
+}
+
+// Without IndexedDB, only a live journal can verify an offline deletion.
+function checkUndoJournal(guard, era) {
+  if (!guard?.era || guard.era !== era) throw staleRecordUndo();
+}
+
+function getWorkoutJournalEra(fallback) {
+  return JSON.parse(fallback.stored[WORKOUT_CHANGES_KEY] || "[]")[0]?.[2];
 }
 
 function workoutFallbackKeys() {
@@ -446,7 +495,10 @@ function clearReconciledWorkoutFallback(fallback) {
 // operation log last. A crash or cleanup error can safely replay the same work.
 async function reconcileWorkoutFallback(db, fallback) {
   if (Object.values(fallback.stored).every(value => value === null)) return;
-  const { values } = await updateEntityRecords(db, WORKOUT_ENTITY_KEYS, rows => mergeWorkoutFallback(rows, fallback));
+  const era = getWorkoutJournalEra(fallback);
+  const { values } = await updateEntityRecords(db, WORKOUT_ENTITY_KEYS, rows => mergeWorkoutFallback(rows, fallback), {
+    replayedUndo: era ? [KEYS.workouts, era] : undefined,
+  });
   Object.assign(_entityStoreCache, values);
   // The pending-save journal also contains any rows excluded from this replay.
   clearReconciledWorkoutFallback(fallback);
@@ -463,7 +515,7 @@ function readLogChanges(raw) {
   // v17 stored the change entries as a bare array.
   return Array.isArray(value)
     ? { replace: false, changes: new Map(value) }
-    : { replace: value.replace === true, changes: new Map(value.entries) };
+    : { replace: value.replace === true, changes: new Map(value.entries), era: value.era };
 }
 
 function applyLogChanges(rows, { replace, changes }) {
@@ -483,6 +535,9 @@ async function replayLogChanges(db, key) {
   const { values } = await updateEntityRecords(db, [key], current => {
     const rows = appendRowsById(current[key], JSON.parse(legacy || "[]"));
     current[key] = applyLogChanges(rows, changes);
+  }, {
+    invalidate: changes.replace ? [key] : [],
+    replayedUndo: changes.era ? [key, changes.era] : undefined,
   });
   _entityStoreCache[key] = values[key];
   // Keep operations until the database commits and any raw fallback is retired.
@@ -493,20 +548,22 @@ async function replayLogChanges(db, key) {
   localStorage.removeItem(storageKey);
 }
 
-async function changeLogEntries(key, update, { replace = false } = {}) {
+async function changeLogEntries(key, update, { replace = false, undoGuard, restoring = false } = {}) {
   await entityStoreReady;
   const db = await openEntityDb().catch(() => null);
   return withLogWriteLock(key, async () => {
+    const storageKey = LOG_CHANGE_KEYS[key];
+    const journal = readLogChanges(localStorage.getItem(storageKey));
+    if (restoring && !db) checkUndoJournal(undoGuard, journal.era);
     if (db) {
       await replayLogChanges(db, key);
       const { values } = await updateEntityRecords(db, [key], current => {
         current[key] = update(current[key]);
-      });
+      }, { undoGuard, invalidate: replace ? [key] : [] });
       _entityStoreCache[key] = values[key];
       return;
     }
-    const storageKey = LOG_CHANGE_KEYS[key];
-    const journal = readLogChanges(localStorage.getItem(storageKey));
+    if (undoGuard && !navigator.locks) throw staleRecordUndo();
     const current = applyLogChanges(JSON.parse(localStorage.getItem(key) || "[]"), journal);
     const next = update(current);
     const changes = replace ? new Map() : journal.changes;
@@ -518,7 +575,10 @@ async function changeLogEntries(key, update, { replace = false } = {}) {
     for (const row of next) if (replace || previous.get(row.id) !== row) changes.set(row.id, row);
     // Keep Replace and subsequent writes together, even while IndexedDB is unavailable.
     const entries = [...changes];
-    localStorage.setItem(storageKey, JSON.stringify(replace || journal.replace ? { replace: true, entries } : entries));
+    const era = replace ? undefined : (journal.era || (undoGuard ? uid() : undefined));
+    localStorage.setItem(storageKey, JSON.stringify(replace || journal.replace || era
+      ? { replace: replace || journal.replace, entries, era } : entries));
+    if (undoGuard) undoGuard.era = era;
     _entityStoreCache[key] = next;
   });
 }
@@ -550,7 +610,7 @@ function applyManagedRowChanges(rows, changes) {
   if (current.size !== rows.length) throw new Error("Records have conflicting IDs. No changes were applied.");
   for (const [id, from, to] of changes) {
     const actual = current.get(id) ?? null;
-    if (sameEntityRecords(actual, to)) continue;
+    if (sameEntityRecords(actual, to) || sameEntityRecords(from, to)) continue;
     if (!sameEntityRecords(actual, from)) {
       throw new Error("This record changed in another tab. Pending changes are retained.");
     }
@@ -565,6 +625,8 @@ async function reconcileManagedFallback(db, key) {
   const raw = localStorage.getItem(journalKey);
   const legacy = localStorage.getItem(key);
   if (raw === null && legacy === null) return;
+  const changes = JSON.parse(raw || "[]");
+  const era = changes[0]?.[3];
   const { values } = await updateEntityRecords(db, [key], (rows, present) => {
     if (legacy !== null) {
       const local = JSON.parse(legacy);
@@ -574,8 +636,8 @@ async function reconcileManagedFallback(db, key) {
       }
       rows[key] = local;
     }
-    if (raw !== null) rows[key] = applyManagedRowChanges(rows[key], JSON.parse(raw));
-  });
+    if (raw !== null) rows[key] = applyManagedRowChanges(rows[key], changes);
+  }, { replayedUndo: era ? [key, era] : undefined });
   _entityStoreCache[key] = values[key];
   if (localStorage.getItem(journalKey) !== raw || localStorage.getItem(key) !== legacy) {
     throw new Error("Pending browser records changed during recovery. Try again.");
@@ -586,15 +648,19 @@ async function reconcileManagedFallback(db, key) {
   delete _managedFallbackBase[key];
 }
 
-async function changeManagedEntries(key, update, fallbackBase) {
+async function changeManagedEntries(key, update, fallbackBase, { undoGuard, restoring = false } = {}) {
   await entityStoreReady;
   const db = await openEntityDb().catch(() => null);
   return withLogWriteLock(key, async () => {
+    const journalKey = MANAGED_CHANGE_KEYS[key];
+    const prior = JSON.parse(localStorage.getItem(journalKey) || "[]");
+    const era = prior[0]?.[3];
+    if (restoring && !db) checkUndoJournal(undoGuard, era);
     if (db) {
       await reconcileManagedFallback(db, key);
       const { values } = await updateEntityRecords(db, [key], current => {
         current[key] = update(current[key]);
-      });
+      }, { undoGuard });
       _entityStoreCache[key] = values[key];
       delete _managedFallbackBase[key];
       return values[key];
@@ -604,18 +670,20 @@ async function changeManagedEntries(key, update, fallbackBase) {
     }
     const legacy = localStorage.getItem(key);
     if (legacy !== null) throw new Error("An older browser copy is pending recovery. Your records are retained.");
-    const journalKey = MANAGED_CHANGE_KEYS[key];
-    const prior = JSON.parse(localStorage.getItem(journalKey) || "[]");
     const base = _managedFallbackBase[key] ??= cloneStoreValue(fallbackBase ?? _entityStoreCache[key] ?? []);
     const current = applyManagedRowChanges(base, prior);
     const next = update(current);
     const combined = new Map(prior.map(([id, from, to]) => [id, [id, from, to]]));
+    const journalEra = era || (undoGuard ? uid() : undefined);
     for (const [id, from, to] of managedRowChanges(current, next)) {
       const original = combined.has(id) ? combined.get(id)[1] : from;
-      if (sameEntityRecords(original, to)) combined.delete(id);
+      if (sameEntityRecords(original, to) && !journalEra) combined.delete(id);
       else combined.set(id, [id, original, to]);
     }
-    localStorage.setItem(journalKey, JSON.stringify([...combined.values()]));
+    const entries = [...combined.values()];
+    if (entries.length && journalEra) entries[0].push(journalEra);
+    localStorage.setItem(journalKey, JSON.stringify(entries));
+    if (undoGuard) undoGuard.era = journalEra;
     _entityStoreCache[key] = next;
     return next;
   });
@@ -625,7 +693,7 @@ const _managedFallbackBase = Object.create(null);
 
 // Data Studio requires a complete view and one durable transaction. During
 // an IndexedDB outage, ordinary logging still uses its existing fallback.
-async function transactImportRecords(keys, update, { readOnly = false } = {}) {
+async function transactImportRecords(keys, update, { readOnly = false, undoGuard } = {}) {
   await entityStoreReady;
   const db = await openEntityDb().catch(() => {
     throw new Error("Import storage is unavailable. Reopen FitOne when browser storage is available.");
@@ -645,7 +713,7 @@ async function transactImportRecords(keys, update, { readOnly = false } = {}) {
       const rows = await loadEntityRecords();
       return update(Object.fromEntries(keys.map(key => [key, rows.find(row => row.key === key)?.value || []])));
     }
-    const { values, result } = await updateEntityRecords(db, keys, update, { changedOnly: true });
+    const { values, result } = await updateEntityRecords(db, keys, update, { changedOnly: true, undoGuard });
     Object.assign(_entityStoreCache, values);
     return result;
   };
@@ -880,13 +948,14 @@ async function commitWorkoutRecords(records) {
     }
 
     const fallback = readWorkoutFallback();
+    const era = getWorkoutJournalEra(fallback);
     const { values, result } = await updateEntityRecords(db, WORKOUT_ENTITY_KEYS, next => {
       mergeWorkoutFallback(next, fallback);
       const exists = next[KEYS.workouts].some(row => row.id === entry.id);
       if (!pending && !exists && !draftIsCurrent()) return { stale: true };
       if (pending || !exists) append(next);
       return { added: !exists || !!pending, entry };
-    });
+    }, { replayedUndo: era ? [KEYS.workouts, era] : undefined });
     Object.assign(_entityStoreCache, values);
     if (pending) {
       localStorage.removeItem(WORKOUT_PENDING_KEY);
@@ -897,8 +966,9 @@ async function commitWorkoutRecords(records) {
 }
 
 const importedActivityUndo = new WeakMap();
+const workoutRecordUndo = new WeakMap();
 
-function updateImportedActivity(values, id, restore) {
+function updateImportedActivity(values, id, restore, undoGuard) {
   const existing = values[KEYS.workouts].find(row => row.id === id);
   if (restore) {
     if (existing) return existing; // An intentional reimport supersedes the old Undo.
@@ -916,6 +986,7 @@ function updateImportedActivity(values, id, restore) {
     values[key] = values[key].filter(row => row.workout_id !== id);
   }
   values[KEYS.workouts] = values[KEYS.workouts].filter(row => row.id !== id);
+  undoGuard.scope = [KEYS.workouts, ...Object.keys(linked).filter(key => linked[key].length)];
   importedActivityUndo.set(existing, linked);
   return existing;
 }
@@ -925,13 +996,19 @@ async function changeWorkoutRecord(id, restore) {
   const db = await openEntityDb().catch(() => null);
   return withWorkoutWriteLock(async () => {
     const fallback = readWorkoutFallback();
+    const entries = JSON.parse(fallback.stored[WORKOUT_CHANGES_KEY] || "[]");
+    const era = entries[0]?.[2];
+    const undoGuard = restore ? workoutRecordUndo.get(restore) : {};
+    if (restore && !undoGuard) throw staleRecordUndo();
+    if (restore && !db) checkUndoJournal(undoGuard, era);
     if (fallback.pendingId === id) throw new Error("Finish the pending save before changing this workout");
     if (typeof id === "string" && /^import-activity-[0-9a-f]{64}$/.test(id)) {
       // The complete imported pair may only be visible in IndexedDB.
       if (!db) throw new Error("Activity storage is unavailable. No records were changed.");
       await reconcileWorkoutFallback(db, fallback);
       const { values, result } = await updateEntityRecords(db, WORKOUT_ENTITY_KEYS,
-        current => updateImportedActivity(current, id, restore), { changedOnly: true });
+        current => updateImportedActivity(current, id, restore, undoGuard), { changedOnly: true, undoGuard });
+      if (!restore && result) workoutRecordUndo.set(result, undoGuard);
       Object.assign(_entityStoreCache, values);
       return result;
     }
@@ -947,17 +1024,23 @@ async function changeWorkoutRecord(id, restore) {
       // Retire all older fallback operations before accepting a newer mutation.
       // If cleanup fails, the new mutation has not happened and can be retried.
       await reconcileWorkoutFallback(db, fallback);
-      const { values, result } = await updateEntityRecords(db, [KEYS.workouts], update);
+      const { values, result } = await updateEntityRecords(db, [KEYS.workouts], update, { undoGuard });
+      if (!restore && result) workoutRecordUndo.set(result, undoGuard);
       Object.assign(_entityStoreCache, values);
       return result;
     }
     const values = readLocalWorkouts(fallback);
     const item = update(values);
     if (!restore && !item) return;
-    const changes = new Map(JSON.parse(fallback.stored[WORKOUT_CHANGES_KEY] || "[]"));
+    if (!navigator.locks) throw staleRecordUndo();
+    const changes = new Map(entries);
     changes.set(id, restore || null);
+    const next = [...changes];
+    const journalEra = era || uid();
+    next[0].push(journalEra);
     // This single atomic write is the fallback commit point for Delete and Undo.
-    localStorage.setItem(WORKOUT_CHANGES_KEY, JSON.stringify([...changes]));
+    localStorage.setItem(WORKOUT_CHANGES_KEY, JSON.stringify(next));
+    if (!restore) workoutRecordUndo.set(item, { era: journalEra });
     Object.assign(_entityStoreCache, values);
     return item;
   });

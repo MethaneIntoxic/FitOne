@@ -11,6 +11,8 @@ declare function today(): string;
 declare function writeEntityRecord(key: string, rows: unknown[]): Promise<boolean>;
 
 const baselines = [
+  { version: "fitone-v24", commit: "7133dc895feac2eb4654133ff62b341fa7efe0a6", asset: "src/dataStore.js", url: "src/dataStore.js?v=20261207k", tabs: 4 },
+  { version: "fitone-v24", commit: "7133dc895feac2eb4654133ff62b341fa7efe0a6", asset: "src/views/logView.js", url: "src/views/logView.js?v=20261207f", tabs: 4 },
   { version: "fitone-v23", commit: "3b47e167b1619e2ccf101c76b676d3f446fa514a", asset: "src/views/exportView.js", url: "src/views/exportView.js?v=20261207j", tabs: 4 },
   { version: "fitone-v23", commit: "3b47e167b1619e2ccf101c76b676d3f446fa514a", asset: "src/dataStore.js", url: "src/dataStore.js?v=20261207j", tabs: 4 },
   { version: "fitone-v22", commit: "2150c3987fa39662cebaf56107a8cf9a00ae4039", asset: "src/views/exportView.js", url: "src/views/exportView.js?v=20261207i", tabs: 4 },
@@ -137,7 +139,7 @@ for (const baseline of baselines) {
         const registration = await navigator.serviceWorker.ready;
         await registration.update();
       });
-      await waitForCache("fitone-v24");
+      await waitForCache("fitone-v25");
       await context.setOffline(true);
       expect((await page.reload())?.fromServiceWorker()).toBe(true);
       await expect(page.locator("#app")).toHaveAttribute("data-app-ready", "1");
@@ -152,7 +154,7 @@ for (const baseline of baselines) {
       if (baseline.version === "fitone-v19") {
         await expect(page.locator("#weeklyStatsCurrentProtein")).toContainText("33 g");
       }
-      if (["fitone-v20", "fitone-v21", "fitone-v22", "fitone-v23"].includes(baseline.version)) {
+      if (["fitone-v20", "fitone-v21", "fitone-v22", "fitone-v23", "fitone-v24"].includes(baseline.version)) {
         await page.evaluate(() => document.getElementById("openDataStudioBtn")?.click());
         await expect(page.locator("#dataImportType")).toBeVisible();
         await page.setInputFiles("#importFile", {

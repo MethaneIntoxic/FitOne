@@ -296,11 +296,12 @@ function initPhotoEvents() {
     if (!thumb) return;
     e.preventDefault();
     const id = JSON.parse(thumb.dataset.photoId);
-    const updatePhotos = async update => {
-      if (typeof changeManagedEntries === "function") await changeManagedEntries(KEYS.photos, update);
+    const updatePhotos = async (update, options) => {
+      if (typeof changeManagedEntries === "function") await changeManagedEntries(KEYS.photos, update, undefined, options);
       else photosReplaceEntityItems(KEYS.photos, update(loadData(KEYS.photos)));
     };
     showConfirmModal('Delete Photo', 'Remove this progress photo?', async () => {
+      const undoGuard = {};
       let removed;
       let position;
       try {
@@ -309,7 +310,7 @@ function initPhotoEvents() {
           if (position < 0) return rows;
           removed = rows[position];
           return rows.filter(photo => photo.id !== id);
-        });
+        }, { undoGuard });
       } catch (error) {
         showToast(error.message || "Photo could not be deleted.", "error");
         return;
@@ -318,7 +319,7 @@ function initPhotoEvents() {
       refreshPhotos();
       photosEmitDataChange({ source: 'photos', reason: 'deletePhoto' });
 
-      if (typeof showUndoToast === 'function') {
+      if ((undoGuard.stamp || undoGuard.era) && typeof showUndoToast === 'function') {
         showUndoToast('Photo deleted', async () => {
           try {
             await updatePhotos(rows => {
@@ -326,7 +327,7 @@ function initPhotoEvents() {
               const next = rows.slice();
               next.splice(position, 0, removed);
               return next;
-            });
+            }, { undoGuard, restoring: true });
           } catch (error) {
             showToast(error.message || "Photo could not be restored.", "error");
             return;

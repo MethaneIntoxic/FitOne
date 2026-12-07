@@ -1187,33 +1187,35 @@ function openRecipeBuilderModal(recipeId) {
 function deleteRecipe(recipeId) {
   const id = String(recipeId || "").trim();
   if (!id) return;
-  showConfirmModal("Delete Recipe", "Remove this recipe and its reusable food item? You can undo for 5 seconds.", function () {
-    const allRecipes = loadData(KEYS.recipes);
-    const allItems = loadData(KEYS.foodItems);
-    const removedRecipe = allRecipes.find((row) => row.id === id) || null;
-    const removedItems = allItems.filter((row) => String(row.sourceRecipeId || "") === id);
-
-    saveData(KEYS.recipes, allRecipes.filter((row) => row.id !== id));
-    saveData(KEYS.foodItems, allItems.filter((row) => String(row.sourceRecipeId || "") !== id));
+  showConfirmModal("Delete Recipe", "Remove this recipe and its reusable food item? You can undo for 5 seconds.", async () => {
+    const undoGuard = {};
+    let removedRecipe;
+    let removedItems;
+    try {
+      await transactImportRecords([KEYS.recipes, KEYS.foodItems], current => {
+        removedRecipe = current[KEYS.recipes].find(row => row.id === id);
+        removedItems = current[KEYS.foodItems].filter(row => String(row.sourceRecipeId || "") === id);
+        undoGuard.scope = removedItems.length ? [KEYS.recipes, KEYS.foodItems] : [KEYS.recipes];
+        if (removedRecipe) current[KEYS.recipes] = current[KEYS.recipes].filter(row => row.id !== id);
+        if (removedItems.length) current[KEYS.foodItems] = current[KEYS.foodItems].filter(row => String(row.sourceRecipeId || "") !== id);
+      }, { undoGuard });
+    } catch {
+      showToast("Recipe could not be safely deleted. Try again when browser storage is available.", "error");
+      return;
+    }
     refreshRecipeQuickList();
     notifyDataChangedFromLog("deleteRecipe");
-    showUndoToast("Recipe deleted", function () {
-      if (removedRecipe) {
-        const recipes = loadData(KEYS.recipes);
-        if (!recipes.some((row) => row.id === removedRecipe.id)) {
-          recipes.push(removedRecipe);
-          saveData(KEYS.recipes, recipes);
-        }
+    if (!undoGuard.stamp || (!removedRecipe && !removedItems.length)) return;
+    showUndoToast("Recipe deleted", async () => {
+      try {
+        await transactImportRecords(undoGuard.scope, current => {
+          if (removedRecipe) current[KEYS.recipes] = appendRowsById(current[KEYS.recipes], [removedRecipe]);
+          if (removedItems.length) current[KEYS.foodItems] = appendRowsById(current[KEYS.foodItems], removedItems);
+        }, { undoGuard });
+      } catch (error) {
+        showToast(error.name === "StaleRecordUndo" ? error.message : "Recipe could not be restored.", "error");
+        return;
       }
-
-      if (removedItems.length) {
-        const items = loadData(KEYS.foodItems);
-        const merged = items.concat(removedItems.filter(function (row) {
-          return !items.some(function (cur) { return cur.id === row.id; });
-        }));
-        saveData(KEYS.foodItems, merged);
-      }
-
       refreshRecipeQuickList();
       notifyDataChangedFromLog("undoDeleteRecipe");
     });
@@ -1281,16 +1283,16 @@ function refreshRecipeQuickList() {
 }
 
 // ========== LOG FOOD ==========
-async function saveLogChange(key, update) {
+async function saveLogChange(key, update, options) {
   if (typeof changeLogEntries !== "function") {
     showToast("Reload FitOne to save with the updated log.", "info");
     return false;
   }
   try {
-    await changeLogEntries(key, update);
+    await changeLogEntries(key, update, options);
     return true;
-  } catch {
-    showToast("Could not save the change. Try again.", "error");
+  } catch (error) {
+    showToast(error.name === "StaleRecordUndo" ? error.message : "Could not save the change. Try again.", "error");
     return false;
   }
 }
@@ -1358,15 +1360,17 @@ async function logFood() {
 function clearTodayFood() {
   showConfirmModal("Clear Today's Food", "This will remove all food entries for today. You can always log them again.", async () => {
     const date = today();
+    const undoGuard = {};
     let removed;
     const saved = await saveLogChange(KEYS.food, current => {
       removed = current.filter(row => row.date === date);
       return current.filter(row => row.date !== date);
-    });
+    }, { undoGuard });
     if (!saved) return;
     notifyDataChangedFromLog("clearTodayFood");
+    if (!undoGuard.stamp && !undoGuard.era) return;
     showUndoToast("Today's food cleared", async () => {
-      if (removed.length && await saveLogChange(KEYS.food, current => appendRowsById(current, removed))) {
+      if (removed.length && await saveLogChange(KEYS.food, current => appendRowsById(current, removed), { undoGuard, restoring: true })) {
         notifyDataChangedFromLog("undoClearTodayFood");
       }
     });
@@ -1378,16 +1382,18 @@ function deleteFood(id) {
   const item = loadData(KEYS.food).find(row => row.id === id);
   if (!item) return;
   showConfirmModal("Delete Food Entry", 'Remove "' + esc(item.name || "this food entry") + '"? You can still undo it right after.', async () => {
+    const undoGuard = {};
     let removed;
     const saved = await saveLogChange(KEYS.food, current => {
       removed = current.find(row => row.id === id);
       return current.filter(row => row.id !== id);
-    });
+    }, { undoGuard });
     if (!saved || !removed) return;
     if (removed.timestamp && Date.now() - removed.timestamp < 2 * 60 * 1000) trackUXTelemetry("logging.deletedEntryImmediately");
     notifyDataChangedFromLog("deleteFood");
+    if (!undoGuard.stamp && !undoGuard.era) return;
     showUndoToast(esc(removed.name || "Food") + " deleted", async () => {
-      if (await saveLogChange(KEYS.food, current => appendRowsById(current, [removed]))) {
+      if (await saveLogChange(KEYS.food, current => appendRowsById(current, [removed]), { undoGuard, restoring: true })) {
         trackUXTelemetry("logging.undoCount");
         notifyDataChangedFromLog("undoDeleteFood");
       }
@@ -2311,13 +2317,14 @@ function deleteWorkout(id) {
     if (!removed) return;
     if (removed.timestamp && Date.now() - removed.timestamp < 2 * 60 * 1000) trackUXTelemetry("logging.deletedEntryImmediately");
     notifyDataChangedFromLog("deleteWorkout");
+    if (typeof staleRecordUndo !== "function") return;
     showUndoToast((removed.name || "Workout") + " deleted", async () => {
       try {
         await changeWorkoutRecord(id, removed);
         trackUXTelemetry("logging.undoCount");
         notifyDataChangedFromLog("undoDeleteWorkout");
-      } catch {
-        showToast("Workout could not be restored.", "error");
+      } catch (error) {
+        showToast(error.name === "StaleRecordUndo" ? error.message : "Workout could not be restored.", "error");
       }
     });
   };
@@ -2365,16 +2372,18 @@ async function deleteBody(id) {
   if (id == null) return;
   const item = loadData(KEYS.body).find(row => row.id === id);
   if (!item) return;
+  const undoGuard = {};
   let removed;
   const saved = await saveLogChange(KEYS.body, current => {
     removed = current.find(row => row.id === id);
     return current.filter(row => row.id !== id);
-  });
+  }, { undoGuard });
   if (!saved || !removed) return;
   if (removed.timestamp && Date.now() - removed.timestamp < 2 * 60 * 1000) trackUXTelemetry("logging.deletedEntryImmediately");
   notifyDataChangedFromLog("deleteBody");
+  if (!undoGuard.stamp && !undoGuard.era) return;
   showUndoToast("Measurement deleted", async () => {
-    if (await saveLogChange(KEYS.body, current => appendRowsById(current, [removed]))) {
+    if (await saveLogChange(KEYS.body, current => appendRowsById(current, [removed]), { undoGuard, restoring: true })) {
       trackUXTelemetry("logging.undoCount");
       notifyDataChangedFromLog("undoDeleteBody");
     }

@@ -221,13 +221,24 @@ function addWater(amount) {
   }
 }
 
-function undoWater() {
-  const data = loadData(KEYS.water);
-  const todayEntries = data.filter((w) => w.date === today());
-  if (!todayEntries.length) return;
-  const lastIdx = data.lastIndexOf(todayEntries[todayEntries.length - 1]);
-  if (lastIdx >= 0) data.splice(lastIdx, 1);
-  saveData(KEYS.water, data);
+async function undoWater() {
+  const date = today();
+  const target = loadData(KEYS.water).findLast(row => row.date === date);
+  if (!target) return;
+  let removed;
+  try {
+    removed = await transactImportRecords([KEYS.water], current => {
+      const rows = current[KEYS.water];
+      const index = rows.findLastIndex(row => sameEntityRecords(row, target));
+      if (index < 0) return false;
+      current[KEYS.water] = rows.filter((_, position) => position !== index);
+      return true;
+    });
+  } catch {
+    showToast("Water could not be undone. Try again when browser storage is available.", "error");
+    return;
+  }
+  if (!removed) return;
   refreshWater();
   refreshWaterInsights();
   showToast("Water undone");

@@ -728,22 +728,39 @@ async function saveProtocol() {
 }
 
 function deleteProtocol(id) {
-  showConfirmModal("Delete Protocol", "Remove this workout protocol? You will have 5 seconds to undo.", () => {
-    const protocols = loadData(KEYS.protocols);
-    const idx = protocols.findIndex((p) => p.id === id);
-    if (idx < 0) return;
-    const removed = protocols[idx];
-    const data = protocols.filter((p) => p.id !== id);
-    protocolsReplaceEntityItems(KEYS.protocols, data);
+  showConfirmModal("Delete Protocol", "Remove this workout protocol? You will have 5 seconds to undo.", async () => {
+    const undoGuard = {};
+    let removed;
+    let index;
+    const update = (rows) => {
+      index = rows.findIndex(row => row.id === id);
+      if (index < 0) return rows;
+      removed = rows[index];
+      return rows.filter(row => row.id !== id);
+    };
+    try {
+      if (typeof changeManagedEntries === "function") await changeManagedEntries(KEYS.protocols, update, undefined, { undoGuard });
+      else protocolsReplaceEntityItems(KEYS.protocols, update(loadData(KEYS.protocols)));
+    } catch (error) {
+      showToast(error.message || "Protocol could not be deleted.", "error");
+      return;
+    }
+    if (!removed) return;
     refreshProtocols();
     protocolsEmitDataChange({ source: "protocols", reason: "deleteProtocol" });
-    showUndoToast("Protocol deleted", () => {
-      const current = loadData(KEYS.protocols);
-      const next = current.slice();
-      if (!next.some((p) => p.id === removed.id)) {
-        next.splice(Math.max(0, Math.min(idx, next.length)), 0, removed);
+    if (!undoGuard.stamp && !undoGuard.era) return;
+    showUndoToast("Protocol deleted", async () => {
+      try {
+        await changeManagedEntries(KEYS.protocols, current => {
+          if (current.some(row => row.id === id)) return current;
+          const next = current.slice();
+          next.splice(index, 0, removed);
+          return next;
+        }, undefined, { undoGuard, restoring: true });
+      } catch (error) {
+        showToast(error.message || "Protocol could not be restored.", "error");
+        return;
       }
-      protocolsReplaceEntityItems(KEYS.protocols, next);
       refreshProtocols();
       protocolsEmitDataChange({ source: "protocols", reason: "undoDeleteProtocol" });
     });

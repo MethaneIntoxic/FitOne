@@ -733,3 +733,283 @@ test("a newer Replace invalidates an older restore confirmation even when its re
   expect(await rows(mirror, "importRecovery")).toEqual([latestSnapshot]);
   expect(await rows(mirror, "food")).toEqual(replacementRows);
 });
+
+declare function deleteWorkout(id: string): void;
+declare function refreshCommittedWorkouts(): Promise<unknown>;
+declare function deleteFood(id: string): void;
+declare function clearTodayFood(): void;
+declare function deleteBody(id: string): Promise<void>;
+declare function deleteProtocol(id: string): void;
+declare function deleteRecipe(id: string): void;
+declare function today(): string;
+
+async function secondStudio(page: Page) {
+  await page.goto("/");
+  await ready(page);
+  await studio(page);
+}
+
+async function keepUndo(page: Page) {
+  const toast = page.locator(".toast-undo");
+  await toast.evaluate(node => clearTimeout((node as HTMLElement & { _timer: number })._timer));
+  return toast.getByRole("button", { name: "Undo" });
+}
+
+async function replaceDataset(page: Page, dataset: string, record: object) {
+  await page.getByLabel("Dataset").selectOption(dataset);
+  await page.getByLabel("Import mode").selectOption("replace");
+  await upload(page, "#importFile", "replacement.json", JSON.stringify([record]));
+  await expect(page.locator("#importSummary")).toContainText("1 record to write");
+  await page.locator("#commitImportBtn").click();
+  await expect(page.locator("#importSummary")).toContainText("Imported 1");
+}
+
+test("workout Undo in another tab cannot cross a committed Delete All", async ({ page, context }) => {
+  await start(page);
+  const mirror = await context.newPage();
+  await secondStudio(mirror);
+  await page.evaluate(async () => {
+    await writeEntityRecord(KEYS.workouts, [{ id: "original", name: "Original workout", date: today() }]);
+    await refreshCommittedWorkouts();
+    deleteWorkout("original");
+  });
+  await page.locator("#confirmOk").click();
+  const undo = await keepUndo(page);
+  expect(await rows(mirror, "workouts")).toEqual([]);
+  await confirmDeleteAll(mirror);
+  await expect(mirror.locator(".toast-undo")).toContainText("All data deleted");
+  await mirror.evaluate(() => writeEntityRecord(KEYS.workouts, [{ id: "later", name: "Later workout", date: today() }]));
+  await undo.click();
+  await expect(page.getByText(/Undo stopped because newer data/)).toBeVisible();
+  expect((await rows(mirror, "workouts")).map(row => row.id)).toEqual(["later"]);
+});
+
+test("food Undo survives unrelated Replace but a stale day-clear Undo cannot cross food Replace", async ({ page, context }) => {
+  await start(page);
+  const mirror = await context.newPage();
+  await secondStudio(mirror);
+  await page.evaluate(() => writeEntityRecord(KEYS.food, [
+    { id: "original", name: "Original food", date: today() },
+  ]));
+  await page.reload();
+  await ready(page);
+  await page.evaluate(() => deleteFood("original"));
+  await page.locator("#confirmOk").click();
+  const foodUndo = await keepUndo(page);
+  await replaceDataset(mirror, "measurements", { id: "weight", date: "2025-02-18", weight: 81 });
+  await mirror.evaluate(() => writeEntityRecord(KEYS.food, [{ id: "later", name: "Later food", date: today() }]));
+  await foodUndo.click();
+  await expect.poll(async () => (await rows(mirror, "food")).map(row => row.id)).toEqual(["later", "original"]);
+
+  await page.evaluate(() => clearTodayFood());
+  await page.locator("#confirmOk").click();
+  const clearUndo = await keepUndo(page);
+  expect(await rows(mirror, "food")).toEqual([]);
+  await replaceDataset(mirror, "food_logs", { id: "replacement", date: "2025-02-18", food_name: "Replacement" });
+  await clearUndo.click();
+  await expect(page.getByText(/Undo stopped because newer data/)).toBeVisible();
+  expect((await rows(mirror, "food")).map(row => row.id)).toEqual(["replacement"]);
+  expect((await rows(mirror, "body")).map(row => row.id)).toEqual(["weight"]);
+});
+
+test("measurement Undo cannot cross restoration of the pre-Replace backup", async ({ page, context }) => {
+  await start(page);
+  await page.evaluate(() => writeEntityRecord(KEYS.body, [{ id: "original", date: today(), weight: 78 }]));
+  const mirror = await context.newPage();
+  await secondStudio(mirror);
+  await replaceDataset(mirror, "measurements", { id: "replacement", date: "2025-02-18", weight: 80 });
+  await mirror.getByRole("button", { name: "Review Restore" }).click();
+  const confirm = mirror.getByRole("button", { name: "Confirm Restore" });
+  await expect(confirm).toBeVisible();
+  await page.evaluate(async () => {
+    const records = (await loadEntityRecords()).find(row => row.key === KEYS.body)!.value;
+    await writeEntityRecord(KEYS.body, [...records, { id: "temporary", date: today(), weight: 82 }]);
+  });
+  await page.reload();
+  await ready(page);
+  await page.evaluate(() => deleteBody("temporary"));
+  const undo = await keepUndo(page);
+  await confirm.click();
+  await expect(mirror.locator("#importRecoveryMessage")).toContainText("Restored records");
+  await undo.click();
+  await expect(page.getByText(/Undo stopped because newer data/)).toBeVisible();
+  expect((await rows(mirror, "body")).map(row => row.id)).toEqual(["original"]);
+});
+
+test("photo and protocol Undo cannot cross Replace of their datasets", async ({ page, context }) => {
+  await start(page);
+  const mirror = await context.newPage();
+  await secondStudio(mirror);
+  const uri = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+  await page.evaluate(async uri => {
+    await writeEntityRecord(KEYS.photos, [{ id: 0, date: today(), uri, label: "Old photo" }]);
+    await writeEntityRecord(KEYS.protocols, [{ id: "old", name: "Old protocol", exercises: [] }]);
+  }, uri);
+  await page.reload();
+  await ready(page);
+  await page.getByRole("tab", { name: "Log", exact: true }).press("Enter");
+  await page.locator('[data-subtab="log-body"]').press("Enter");
+  await page.getByAltText("Old photo").dispatchEvent("contextmenu");
+  await page.locator("#confirmOk").click();
+  const photoUndo = await keepUndo(page);
+  await replaceDataset(mirror, "photos", { id: "0", date: "2025-02-18", uri, label: "Replacement photo" });
+  await photoUndo.click();
+  await expect(page.getByText(/Undo stopped because newer data/).last()).toBeVisible();
+  expect((await rows(mirror, "photos")).map(row => row.id)).toEqual(["0"]);
+
+  await page.locator(".toast").evaluate(node => node.remove());
+  await page.evaluate(() => deleteProtocol("old"));
+  await page.locator("#confirmOk").click();
+  const protocolUndo = await keepUndo(page);
+  await replaceDataset(mirror, "protocols", { id: "new", name: "Replacement protocol" });
+  await protocolUndo.click();
+  await expect(page.getByText(/Undo stopped because newer data/)).toBeVisible();
+  expect((await rows(mirror, "protocols")).map(row => row.id)).toEqual(["new"]);
+});
+
+test("linked recipe Undo restores both rows or neither after its food items are replaced", async ({ page, context }) => {
+  await start(page);
+  const mirror = await context.newPage();
+  await secondStudio(mirror);
+  await page.evaluate(async () => {
+    await writeEntityRecord(KEYS.recipes, [{ id: "recipe", name: "Original recipe" }]);
+    await writeEntityRecord(KEYS.foodItems, [{ id: "linked", sourceRecipeId: "recipe", name: "Original item" }]);
+  });
+  for (const stale of [false, true]) {
+    await page.evaluate(() => deleteRecipe("recipe"));
+    await page.locator("#confirmOk").click();
+    const undo = await keepUndo(page);
+    expect(await rows(mirror, "recipes")).toEqual([]);
+    if (stale) {
+      await replaceDataset(mirror, "food_items", { id: "replacement", name: "Replacement food" });
+    } else {
+      await mirror.evaluate(() => changeManagedEntries(KEYS.foodItems, current => current.concat({ id: "later", name: "Later food" })));
+    }
+    await undo.click();
+    if (stale) {
+      await expect(page.getByText(/Undo stopped because newer data/)).toBeVisible();
+      expect(await rows(mirror, "recipes")).toEqual([]);
+      expect((await rows(mirror, "foodItems")).map(row => row.id)).toEqual(["replacement"]);
+    } else {
+      await expect.poll(async () => (await rows(mirror, "recipes")).map(row => row.id)).toEqual(["recipe"]);
+      expect((await rows(mirror, "foodItems")).map(row => row.id)).toEqual(["later", "linked"]);
+    }
+  }
+});
+
+test("activity Undo cannot restore linked cardio after its dataset was replaced", async ({ page, context }) => {
+  await start(page);
+  const mirror = await context.newPage();
+  await secondStudio(mirror);
+  await upload(page, "#activityImportFile", "strava.csv",
+    "Activity ID,Activity Date,Activity Name,Elapsed Time,Distance (km)\n1,2025-02-18,Original ride,2700,10");
+  await page.locator("#commitImportBtn").click();
+  await expect(page.locator("#importSummary")).toContainText("Imported 1 activity");
+  const id = (await rows(page, "workouts"))[0].id as string;
+  await page.evaluate(id => deleteWorkout(id), id);
+  await page.locator("#confirmOk").click();
+  const undo = await keepUndo(page);
+  expect(await rows(mirror, "cardios")).toEqual([]);
+  await replaceDataset(mirror, "cardios", { id: "new-ride", date: "2025-02-18", name: "New ride", duration_min: 42 });
+  await undo.click();
+  await expect(page.getByText(/Undo stopped because newer data/)).toBeVisible();
+  expect(await rows(mirror, "workouts")).toEqual([]);
+  expect((await rows(mirror, "cardios")).map(row => row.id)).toEqual(["new-ride"]);
+});
+
+test("offline workout Undo survives journal replay but cannot follow a committed Replace", async ({ page, context }) => {
+  await page.addInitScript(() => {
+    const database = window.indexedDB;
+    Object.defineProperty(window, "indexedDB", {
+      configurable: true,
+      get: () => sessionStorage.getItem("simulate-workout-outage") ? undefined : database,
+    });
+  });
+  await start(page);
+  const mirror = await context.newPage();
+  await secondStudio(mirror);
+  for (const stale of [false, true]) {
+    const id = stale ? "offline-stale" : "offline-valid";
+    await page.evaluate(id => {
+      sessionStorage.setItem("simulate-workout-outage", "1");
+      localStorage.setItem(KEYS.workouts, JSON.stringify([{ id, name: id, date: today() }]));
+      return refreshCommittedWorkouts();
+    }, id);
+    await page.evaluate(id => deleteWorkout(id), id);
+    await page.locator("#confirmOk").click();
+    const undo = await keepUndo(page);
+    await page.evaluate(() => sessionStorage.removeItem("simulate-workout-outage"));
+    await mirror.evaluate(() => changeWorkoutRecord("nonexistent"));
+    expect(await mirror.evaluate(() => localStorage.getItem("ft_workout_changes_v1"))).toBeNull();
+    if (stale) {
+      await replaceDataset(mirror, "workouts", { id: "replacement", date: "2025-02-18", name: "Replacement" });
+    }
+    await undo.click();
+    if (stale) {
+      await expect(page.getByText(/Undo stopped because newer data/)).toBeVisible();
+      expect((await rows(mirror, "workouts")).map(row => row.id)).toEqual(["replacement"]);
+    } else {
+      await expect.poll(async () => (await rows(mirror, "workouts")).map(row => row.id)).toEqual([id]);
+    }
+  }
+});
+
+declare function undoWater(): Promise<void>;
+
+test("water Undo uses current entries instead of writing a stale list after Delete All", async ({ page, context }) => {
+  await start(page);
+  await page.evaluate(() => writeEntityRecord(KEYS.water, [
+    { date: "2025-02-18", amount: 200, timestamp: 1 },
+    { date: today(), amount: 250, timestamp: 2 },
+    { date: today(), amount: 300, timestamp: 3 },
+  ]));
+  await page.reload();
+  await ready(page);
+  await page.evaluate(() => undoWater());
+  expect((await rows(page, "water")).map(row => row.amount)).toEqual([200, 250]);
+
+  const mirror = await context.newPage();
+  await secondStudio(mirror);
+  await confirmDeleteAll(mirror);
+  await expect(mirror.locator(".toast-undo")).toContainText("All data deleted");
+  await page.evaluate(() => undoWater());
+  expect(await rows(mirror, "water")).toEqual([]);
+  await mirror.evaluate(() => writeEntityRecord(KEYS.water, [{ date: today(), amount: 400, timestamp: 4 }]));
+  await page.evaluate(() => undoWater());
+  expect((await rows(mirror, "water")).map(row => row.amount)).toEqual([400]);
+});
+
+test("an aborted Replace rolls back its Undo invalidation with the data", async ({ page, context }) => {
+  await start(page);
+  const mirror = await context.newPage();
+  await secondStudio(mirror);
+  await page.evaluate(async () => {
+    await writeEntityRecord(KEYS.workouts, [{ id: "original", date: today(), name: "Original workout" }]);
+    await refreshCommittedWorkouts();
+    deleteWorkout("original");
+  });
+  await page.locator("#confirmOk").click();
+  const undo = await keepUndo(page);
+  await mirror.getByLabel("Dataset").selectOption("workouts");
+  await mirror.getByLabel("Import mode").selectOption("replace");
+  await upload(mirror, "#importFile", "replacement.json", JSON.stringify([
+    { id: "replacement", date: "2025-02-18", name: "Replacement workout" },
+  ]));
+  await expect(mirror.locator("#importSummary")).toContainText("1 record to write");
+  await mirror.evaluate(() => {
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (record, ...args) {
+      const request = put.call(this, record, ...args);
+      if (record.key === "ft_undo_generations_v1") {
+        request.addEventListener("success", () => this.transaction.abort(), { once: true });
+      }
+      return request;
+    };
+  });
+  await mirror.locator("#commitImportBtn").click();
+  await expect(mirror.locator("#importSummary")).toContainText("Import was not saved");
+  expect(await rows(mirror, "workouts")).toEqual([]);
+  expect(await rows(mirror, "importRecovery")).toEqual([]);
+  await undo.click();
+  await expect.poll(async () => (await rows(mirror, "workouts")).map(row => row.id)).toEqual(["original"]);
+});
