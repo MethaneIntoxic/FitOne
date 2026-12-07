@@ -18,11 +18,11 @@ const MIME_TYPES: Record<string, string> = {
 
 test.use({ viewport: { width: 390, height: 844 }, serviceWorkers: "allow" });
 
-test("v12 shell starts with refreshed achievements before v13 activates, then works offline", async ({ context, page }) => {
+test("v12 shell starts with refreshed achievements before the new worker activates, then works offline", async ({ context, page }) => {
   execFileSync("git", ["cat-file", "-e", BASELINE + "^{commit}"]);
   const root = process.cwd();
   const oldAssets = new Map<string, Buffer>();
-  let stage: "v12" | "mixed" | "v13" = "v12";
+  let stage: "v12" | "mixed" | "current" = "v12";
 
   const server = createServer((request, response) => {
     const { pathname } = new URL(request.url!, "http://localhost");
@@ -93,12 +93,12 @@ test("v12 shell starts with refreshed achievements before v13 activates, then wo
     await expect(page.locator("#achievementGallery")).toContainText("Achievements");
     expect(errors).toEqual([]);
 
-    stage = "v13";
+    stage = "current";
     await page.evaluate(async () => {
       const registration = await navigator.serviceWorker.ready;
       await registration.update();
     });
-    await waitForCache("fitone-v13");
+    await waitForCache("fitone-v14");
     await context.setOffline(true);
     expect((await page.reload())?.fromServiceWorker()).toBe(true);
     await expect(page.locator("#app")).toHaveAttribute("data-app-ready", "1");

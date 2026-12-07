@@ -6419,3 +6419,24 @@ body.timer-locked #timerOverlay {
   width: 1em;
   overflow: hidden;
 }
+
+.today-log-shortcuts,
+.workout-draft-actions,
+.workout-last-set {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.today-log-shortcuts { margin-bottom: 16px; }
+.today-log-shortcuts .btn { flex: 1 1 7rem; }
+.workout-last-set:empty { display: none; }
+.workout-last-set { color: var(--text2); font-size: 0.82rem; }
+.workout-draft-actions { margin-top: 8px; justify-content: space-between; }
+.today-log-shortcuts .btn,
+.workout-draft-actions .btn,
+.workout-last-set .btn,
+.workout-schedule-start,
+#saveWorkoutBtn { min-height: 44px; }
+.workout-save-date, #saveWorkoutBtn { scroll-margin-bottom: 110px; }
+#workoutWeightUnit { display: block; margin-top: 3px; }

@@ -304,6 +304,7 @@ window.addEventListener("fitone:dataChanged", (event) => {
 window.addEventListener("fitone:entityStoreReady", () => {
   refreshToday();
   refreshLog();
+  refreshWorkoutHistory();
   updateNotificationBadge();
 });
 
@@ -421,7 +422,8 @@ function goToLog() {
   focusSoon("foodName", 120);
 }
 
-function goToLogWorkout() {
+function goToLogWorkout(protocol, scheduled) {
+  openWorkoutDraft(protocol, scheduled);
   activateMainTab("log", { scroll: false });
   activatePanelSubTab("panel-log", "log-workout");
   focusSoon("workoutName", 120);
@@ -430,7 +432,7 @@ function goToLogWorkout() {
 function goToLogBody() {
   activateMainTab("log", { scroll: false });
   activatePanelSubTab("panel-log", "log-body");
-  window.scrollTo({ top: 0, behavior: "smooth" });
+  focusSoon("bodyWeight", 120);
 }
 
 function goToWorkoutLibrary() {
@@ -466,6 +468,7 @@ function setAppInteractionReady(isReady) {
 
 window.activateMainTab = activateMainTab;
 window.goToWorkoutLibrary = goToWorkoutLibrary;
+window.goToLogWorkout = goToLogWorkout;
 
 // Set nav callbacks for todayView
 setNavCallbacks(goToLog, goToLogWorkout);
@@ -836,6 +839,8 @@ function init() {
 
   bindDirectAction("headerAvatar", openProfileSettings);
   bindDirectAction("igniteSessionBtn", goToLogWorkout);
+  bindDirectAction("todayLogFoodBtn", goToLog);
+  bindDirectAction("todayLogWeightBtn", goToLogBody);
   bindDirectAction("viewAllRoutines", goToWorkoutLibrary);
 
   // Initialize events for each view

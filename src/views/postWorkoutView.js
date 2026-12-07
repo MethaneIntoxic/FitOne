@@ -222,6 +222,12 @@ function showPostWorkoutSummary(workoutData, prsFromLog) {
 }
 
 // ========== PR DETECTION HELPERS ==========
+function workoutSetsForSummary(exercise) {
+  if (Array.isArray(exercise.sets)) return exercise.sets;
+  const repeat = Number(exercise.sets);
+  return repeat > 0 ? [{ weight: exercise.weight, reps: exercise.reps, repeat }] : [];
+}
+
 function detectWorkoutPRs(workoutData) {
   const prs = [];
   const exercises = workoutData.exercises || [];
@@ -237,7 +243,7 @@ function detectWorkoutPRs(workoutData) {
       if (w.id === workoutData.id) return; // skip current
       (w.exercises || []).forEach(function (prevEx) {
         if ((prevEx.name || "").toLowerCase().trim() === exName) {
-          (prevEx.sets || []).forEach(function (s) {
+          workoutSetsForSummary(prevEx).forEach(function (s) {
             prevSets.push(s);
           });
         }
@@ -248,7 +254,7 @@ function detectWorkoutPRs(workoutData) {
 
     // Check for weight PR
     const prevMaxWeight = Math.max(...prevSets.map(function (s) { return parseFloat(s.weight) || 0; }));
-    const currentSets = ex.sets || [];
+    const currentSets = workoutSetsForSummary(ex);
     const currentMaxWeight = Math.max(...currentSets.map(function (s) { return parseFloat(s.weight) || 0; }));
 
     if (currentMaxWeight > prevMaxWeight && currentMaxWeight > 0) {
@@ -263,7 +269,7 @@ function detectWorkoutPRs(workoutData) {
 
     // Check for volume PR (most volume in a session for this exercise)
     const currentVolume = currentSets.reduce(function (sum, s) {
-      return sum + (parseFloat(s.weight) || 0) * (parseInt(s.reps) || 0);
+      return sum + (parseFloat(s.weight) || 0) * (parseInt(s.reps) || 0) * (s.repeat || 1);
     }, 0);
 
     // Calculate previous max session volume per exercise across workouts
@@ -272,8 +278,8 @@ function detectWorkoutPRs(workoutData) {
       if (w.id === workoutData.id) return;
       (w.exercises || []).forEach(function (prevEx) {
         if ((prevEx.name || "").toLowerCase().trim() === exName) {
-          const vol = (prevEx.sets || []).reduce(function (sum, s) {
-            return sum + (parseFloat(s.weight) || 0) * (parseInt(s.reps) || 0);
+          const vol = workoutSetsForSummary(prevEx).reduce(function (sum, s) {
+            return sum + (parseFloat(s.weight) || 0) * (parseInt(s.reps) || 0) * (s.repeat || 1);
           }, 0);
           if (vol > prevMaxVolume) prevMaxVolume = vol;
         }

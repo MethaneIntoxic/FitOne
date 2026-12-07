@@ -80,13 +80,14 @@ function getPRSummary(daysBack) {
   };
 }
 
-function checkExerciseForPRs(exerciseName, sets, reps, weight, date) {
+function checkExerciseForPRs(exerciseName, sets, reps, weight, date, excludeWorkoutId) {
   if (!exerciseName || !weight || weight <= 0) return [];
   const name = exerciseName.toLowerCase().trim();
   const newPRs = [];
   const workouts = loadData(KEYS.workouts);
   const history = [];
   workouts.forEach(w => {
+    if (excludeWorkoutId && w.id === excludeWorkoutId) return;
     (w.exercises || []).forEach(ex => {
       if ((ex.name || '').toLowerCase().trim() === name) {
         history.push({
@@ -145,9 +146,9 @@ function checkExerciseForPRs(exerciseName, sets, reps, weight, date) {
   return newPRs;
 }
 
-function checkWorkoutForPRs(exercises, date) {
+function checkWorkoutForPRs(exercises, date, excludeWorkoutId) {
   const all = [];
-  (exercises||[]).forEach(ex => { if (ex.name && ex.weight) all.push(...checkExerciseForPRs(ex.name,ex.sets,ex.reps,ex.weight,date)); });
+  (exercises||[]).forEach(ex => { if (ex.name && ex.weight) all.push(...checkExerciseForPRs(ex.name,ex.sets,ex.reps,ex.weight,date,excludeWorkoutId)); });
   return all;
 }
 
@@ -198,8 +199,7 @@ function getLastSessionForExercise(exerciseName) {
   return null;
 }
 
-function getSuggestedProgression(exerciseName) {
-  const last = getLastSessionForExercise(exerciseName);
+function getSuggestedProgression(exerciseName, last = getLastSessionForExercise(exerciseName)) {
   if (!last || !last.weight) return null;
   const level = (settings && settings.experienceLevel) || 'intermediate';
   if (level === 'beginner') return { weight:Math.round((last.weight+2.5)*10)/10, reps:last.reps, sets:last.sets, note:'Linear: +2.5 from last' };

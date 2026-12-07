@@ -502,7 +502,7 @@ function getExerciseRowHtml(index, seed, planned) {
     '<div class="form-group dense-col-2"><input type="number" placeholder="Reps" id="exreps_' + index + '" value="' + (ex.reps || "") + '"></div>' +
     '<div class="form-group dense-col-2"><input type="number" placeholder="Wt" id="exwt_' + index + '" value="' + (ex.weight || "") + '"></div>' +
     '<button class="btn btn-outline btn-sm dense-col-1" data-remove-row aria-label="Remove exercise row">✕</button>' +
-    '<div class="dense-col-12 progression-chip hidden" id="exprg_' + index + '"></div>' +
+    '<div class="dense-col-12 workout-last-set" id="exprg_' + index + '"></div>' +
     '<div class="dense-col-12 exercise-guide-slot" id="exguide_' + index + '"></div>' +
     '<div class="dense-col-12 exercise-grouping-row">' +
       '<label class="exercise-group-link" for="exlinknext_' + index + '">' +
@@ -1474,60 +1474,304 @@ function autoCalcCalories() {
 }
 
 // ========== LOG WORKOUT ==========
-function addExerciseRow(seed) {
+const WORKOUT_FIELDS = [
+  "workoutName", "workoutType", "workoutDate", "workoutDuration", "workoutCalories",
+  "workoutDistanceKm", "workoutPaceMinKm", "workoutNotes", "workoutProtocol", "workoutRouteData",
+];
+const WORKOUT_ROW_FIELDS = [
+  "exname", "exsets", "exreps", "exwt", "exrpe", "extargetreps", "extargetwt", "extargetrpe",
+  "exassist", "exgym", "exsetup", "exsetupnotes", "exlinknext", "exgrouptype",
+];
+let workoutDraft = null;
+let restoringWorkout = false;
+let savingWorkout = false;
+let workoutRowsObserver;
+
+function validWorkoutDate(value) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(value + "T00:00:00");
+  return Number.isFinite(date.getTime()) && localDateStr(date) === value;
+}
+
+function readWorkoutDraft() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(WORKOUT_DRAFT_KEY) || "null");
+    return saved?.version === 1 && saved.id && saved.fields && Array.isArray(saved.rows) ? saved : null;
+  } catch {
+    return null;
+  }
+}
+
+function lockPendingWorkoutFields() {
+  let pending = false;
+  try { pending = !!localStorage.getItem(WORKOUT_PENDING_KEY); } catch { /* storage unavailable */ }
+  for (const section of $("workoutFormCard").children) {
+    if (section.id !== "saveWorkoutBtn" && !section.classList.contains("workout-draft-actions")) {
+      section.inert = pending;
+    }
+  }
+  return pending;
+}
+
+function updateWorkoutDraftUi() {
+  const draft = workoutDraft || readWorkoutDraft();
+  $("startWorkoutLabel").textContent = draft ? "Resume workout" : "Start workout";
+  $("discardWorkoutBtn").classList.toggle("hidden", !draft);
+  $("workoutWeightUnit").textContent = "Weights in " + (draft?.weightUnit || settings.weightUnit || "kg");
+}
+
+function captureWorkoutDraft() {
+  if (restoringWorkout || savingWorkout) return;
+  const saved = readWorkoutDraft();
+  const previous = workoutDraft || saved;
+  if (previous && (
+    (saved?.id !== previous.id && previous.revision > 0) ||
+    (saved && saved.id === previous.id && saved.revision > previous.revision)
+  )) {
+    $("workoutDraftStatus").textContent = "Workout changed in another tab. Reopen the draft to continue.";
+    return;
+  }
+  workoutDraft = {
+    ...previous,
+    version: 1,
+    id: previous?.id || uid(),
+    weightUnit: previous?.weightUnit || settings.weightUnit || "kg",
+    revision: (previous?.revision || 0) + 1,
+    fields: Object.fromEntries(WORKOUT_FIELDS.map(id => [id, $(id).value])),
+    rows: Array.from($("exerciseRows").children, row => {
+      const index = getExerciseRowIndex(row);
+      return Object.fromEntries(WORKOUT_ROW_FIELDS.map(field => {
+        const input = $(field + "_" + index);
+        return [field, input.type === "checkbox" ? input.checked : input.value];
+      }));
+    }),
+  };
+  try {
+    localStorage.setItem(WORKOUT_DRAFT_KEY, JSON.stringify(workoutDraft));
+    $("workoutDraftStatus").textContent = "Draft saved on this device";
+  } catch {
+    // A failed write must not advance the last durable revision.
+    workoutDraft.revision = saved?.revision || 0;
+    $("workoutDraftStatus").textContent = "Draft could not be saved. Keep this tab open.";
+  }
+  updateWorkoutDraftUi();
+}
+
+function restoreWorkoutDraft(draft) {
+  restoringWorkout = true;
+  workoutDraft = draft;
+  if (_gpsWatchId != null) stopGpsTracking();
+  $("exerciseRows").replaceChildren();
+  exerciseRowCount = 0;
+  populateProtocolSelect();
+  for (const id of WORKOUT_FIELDS) {
+    $(id).value = draft?.fields[id] ?? ({ workoutDate: today(), workoutType: "strength", workoutRouteData: "[]" }[id] || "");
+  }
+  try {
+    _gpsRoutePoints = JSON.parse($("workoutRouteData").value || "[]");
+  } catch {
+    _gpsRoutePoints = [];
+  }
+  updateGpsTrackingStatus(_gpsRoutePoints.length ? "GPS stopped" : "GPS idle");
+  for (const fields of draft?.rows || []) {
+    addExerciseRow({ name: fields.exname, gymName: fields.exgym });
+    for (const field of WORKOUT_ROW_FIELDS) {
+      const input = $(field + "_" + exerciseRowCount);
+      if (input.type === "checkbox") input.checked = !!fields[field];
+      else input.value = fields[field] ?? "";
+    }
+    updateExerciseGuideForRow(exerciseRowCount);
+  }
+  workoutRowsObserver?.takeRecords();
+  restoringWorkout = false;
+  refreshExerciseGroupVisuals();
+  refreshWorkoutHistory();
+  $("workoutDraftStatus").textContent = lockPendingWorkoutFields()
+    ? "Retry Save to finish the pending workout."
+    : draft ? "Draft saved on this device" : "";
+  updateWorkoutDraftUi();
+}
+
+function openWorkoutDraft(protocol, scheduled) {
+  const saved = readWorkoutDraft();
+  if (saved && (!workoutDraft || saved.id !== workoutDraft.id || saved.revision > workoutDraft.revision)) {
+    restoreWorkoutDraft(saved);
+  }
+  if (protocol && workoutDraft) {
+    if (workoutDraft.fields.workoutProtocol === protocol.id &&
+        (workoutDraft.scheduled?.id || null) === (scheduled?.id || null)) return;
+    showToast("Resume or discard your current draft before starting another routine.", "info");
+    return;
+  }
+  if (!workoutDraft) {
+    restoreWorkoutDraft(null);
+    if (protocol) {
+      $("workoutName").value = protocol.name;
+      $("workoutProtocol").value = protocol.id;
+      for (const exercise of protocol.exercises || []) {
+        const planned = (protocol.plannedSets || []).find(row => row.exerciseName === exercise.name);
+        addExerciseRow(exercise, planned);
+      }
+    }
+    if (scheduled) workoutDraft = { scheduled };
+    captureWorkoutDraft();
+  }
+}
+
+function refreshWorkoutHistory() {
+  const normalize = value => String(value || "").trim().toLowerCase().replace(/\s+/g, " ");
+  const rows = Array.from($("exerciseRows").children);
+  if (!rows.length) return;
+  const date = $("workoutDate").value;
+  const workouts = loadData(KEYS.workouts)
+    .filter(entry => entry.id !== workoutDraft?.id && validWorkoutDate(String(entry.date)) && (!date || entry.date <= date))
+    .sort((a, b) => b.date.localeCompare(a.date) || (b.timestamp || 0) - (a.timestamp || 0));
+  const ordinals = new Map();
+  for (const row of rows) {
+    const index = getExerciseRowIndex(row);
+    const name = normalize($("exname_" + index).value);
+    const gym = normalize($("exgym_" + index).value);
+    const assisted = $("exassist_" + index).checked;
+    const setupId = $("exsetup_" + index).value;
+    const identity = JSON.stringify([name, gym, assisted, setupId]);
+    const ordinal = ordinals.get(identity) || 0;
+    const slot = $("exprg_" + index);
+    slot.replaceChildren();
+    if (!name) continue;
+    ordinals.set(identity, ordinal + 1);
+
+    const matches = entry => (entry.exercises || []).filter(ex =>
+      normalize(ex.name) === name && normalize(ex.gymName) === gym &&
+      !!ex.isAssistedBodyweight === assisted && String(ex.machineSetupId || "") === setupId
+    );
+    const session = workouts.find(entry => matches(entry).length);
+    const exercise = session && matches(session)[ordinal];
+    if (!exercise) {
+      slot.textContent = "No comparable set history";
+      continue;
+    }
+    const sets = Array.isArray(exercise.sets) ? exercise.sets : [exercise];
+    const setsWithValues = sets.filter(set => Number.isFinite(set.weight) && Number(set.reps) > 0);
+    if (!setsWithValues.length) {
+      slot.textContent = "No recorded reps and weight for this set";
+      continue;
+    }
+    const unit = exercise.weightUnit || session.weightUnit;
+    const knownUnit = unit === "kg" || unit === "lbs";
+    const hint = document.createElement("span");
+    const values = setsWithValues.map(set => set.weight + (knownUnit ? " " + unit : "") + " × " + set.reps);
+    hint.textContent = "Last (" + fmtDate(session.date) + "): " + values.join(" / ") +
+      (!Array.isArray(exercise.sets) && exercise.sets > 1 ? " · " + exercise.sets + " sets" : "") +
+      (knownUnit ? "" : " · unit unrecorded");
+    const targetReps = $("extargetreps_" + index).value;
+    const targetWeight = $("extargetwt_" + index).value;
+    if (targetReps) {
+      hint.textContent += " · Target: " + (targetWeight ? targetWeight + " " + (workoutDraft?.weightUnit || settings.weightUnit) + " × " : "") + targetReps;
+    }
+    slot.append(hint);
+    const distinct = Array.from(new Set(values));
+    distinct.forEach((value, choice) => {
+      const set = setsWithValues[values.indexOf(value)];
+      const use = document.createElement("button");
+      use.type = "button";
+      use.className = "btn btn-outline btn-sm";
+      use.dataset.action = "useLastWorkoutSet";
+      use.dataset.rowIndex = String(index);
+      use.dataset.weight = set.weight;
+      use.dataset.reps = set.reps;
+      use.dataset.unit = knownUnit ? unit : "";
+      use.textContent = distinct.length === 1 ? "Use last" : "Use last: " + value;
+      slot.append(use);
+      if (choice !== 0 || distinct.length !== 1 || !knownUnit || assisted) return;
+      const targetUnit = workoutDraft?.weightUnit || settings.weightUnit || "kg";
+      const suggested = getSuggestedProgression(name, { ...set, weight: convertWorkoutWeight(set.weight, unit, targetUnit) });
+      if (suggested) {
+        const guidance = document.createElement("span");
+        guidance.className = "text-xs";
+        guidance.textContent = "Suggested progression: " + suggested.weight + " " + targetUnit + " × " + suggested.reps;
+        slot.append(guidance);
+      }
+    });
+  }
+}
+
+function convertWorkoutWeight(weight, sourceUnit, targetUnit) {
+  const converted = sourceUnit === targetUnit ? weight :
+    sourceUnit === "kg" ? weight / 0.45359237 : weight * 0.45359237;
+  return Math.round(converted * 100) / 100;
+}
+
+function useLastWorkoutSet(button) {
+  const index = button.dataset.rowIndex;
+  const apply = (sourceUnit) => {
+    const targetUnit = workoutDraft?.weightUnit || settings.weightUnit || "kg";
+    $("extargetwt_" + index).value = convertWorkoutWeight(Number(button.dataset.weight), sourceUnit, targetUnit);
+    $("extargetreps_" + index).value = button.dataset.reps;
+    captureWorkoutDraft();
+    refreshWorkoutHistory();
+    $("exprg_" + index).querySelector("button")?.focus();
+    showToast("Targets filled. Enter your actual set when you’re ready.", "info");
+  };
+  if (button.dataset.unit) apply(button.dataset.unit);
+  else {
+    showConfirmModal("Confirm previous weight unit", "Was the original weight recorded in kilograms?", () => apply("kg"));
+    const confirm = $("confirmOk");
+    confirm.textContent = "Use kg";
+    const pounds = document.createElement("button");
+    pounds.type = "button";
+    pounds.className = "btn btn-outline";
+    pounds.textContent = "Use lbs";
+    confirm.before(pounds);
+    pounds.addEventListener("click", () => {
+      $("confirmCancel").click();
+      apply("lbs");
+    });
+  }
+}
+
+function discardWorkoutDraft() {
+  if (!workoutDraft || savingWorkout) return;
+  showConfirmModal("Discard workout draft", "Remove this unfinished session from this browser?", () => {
+    try {
+      if (localStorage.getItem(WORKOUT_PENDING_KEY)) {
+        showToast("Finish saving the pending workout before discarding it.", "warning");
+        return;
+      }
+      const saved = readWorkoutDraft();
+      if (saved && (saved.id !== workoutDraft.id || saved.revision > workoutDraft.revision)) {
+        restoreWorkoutDraft(saved);
+        showToast("Draft changed in another tab. Review it before discarding.", "info");
+        return;
+      }
+      localStorage.removeItem(WORKOUT_DRAFT_KEY);
+      restoreWorkoutDraft(null);
+      $("workoutName").focus();
+    } catch {
+      showToast("The draft could not be discarded.", "error");
+    }
+  });
+}
+
+function addExerciseRow(seed, planned) {
   exerciseRowCount++;
   const row = document.createElement("div");
   row.className = "stat-row stat-row-dense mb-8";
   row.id = "exrow_" + exerciseRowCount;
-  row.innerHTML = getExerciseRowHtml(exerciseRowCount, seed);
+  row.innerHTML = getExerciseRowHtml(exerciseRowCount, seed, planned);
   $("exerciseRows").appendChild(row);
   enableExerciseRowDragAndDrop(row);
   bindExerciseInputShortcuts(row);
   bindExerciseRowAdvancedToggle(row, exerciseRowCount);
   bindExerciseGroupingControls(row, exerciseRowCount);
   bindExerciseRowSetupHandlers(exerciseRowCount);
+  if (seed?.gymName) $("exgym_" + exerciseRowCount).value = seed.gymName;
   // Wire exercise autocomplete
   if (typeof createExerciseAutocomplete === 'function') {
     createExerciseAutocomplete('exname_' + exerciseRowCount, exerciseRowCount);
   }
-  // Wire progressive overload suggestion on name blur
-  const nameInput = $('exname_' + exerciseRowCount);
-  const idx = exerciseRowCount;
-  if (nameInput) {
-    nameInput.addEventListener('change', () => {
-      const name = nameInput.value.trim();
-      updateExerciseGuideForRow(idx);
-      const chip = $('exprg_' + idx);
-      if (chip) {
-        chip.classList.add('hidden');
-        chip.textContent = '';
-      }
-      if (!name) return;
-      const last = typeof getLastSessionForExercise === 'function' ? getLastSessionForExercise(name) : null;
-      const suggestion = typeof getSuggestedProgression === 'function' ? getSuggestedProgression(name) : null;
-      if (suggestion) {
-        const setsEl = $('exsets_' + idx), repsEl = $('exreps_' + idx), wtEl = $('exwt_' + idx);
-        if (setsEl && !setsEl.value) setsEl.value = suggestion.sets || '';
-        if (repsEl && !repsEl.value) repsEl.value = suggestion.reps || '';
-        if (wtEl && !wtEl.value) wtEl.value = suggestion.weight || '';
-        if (chip) {
-          const lastText = last
-            ? ((last.weight || 0) + 'kg × ' + (last.reps || 0) + ' × ' + (last.sets || 0) + ' sets')
-            : 'No history';
-          const suggestedText = (suggestion.weight || 0) + 'kg × ' + (suggestion.reps || 0) + ' × ' + (suggestion.sets || 0) + ' sets';
-          chip.textContent = 'Last: ' + lastText + ' -> Suggested: ' + suggestedText + (suggestion.note ? ' (' + suggestion.note + ')' : '');
-          chip.classList.remove('hidden');
-        }
-      } else if (chip) {
-        chip.textContent = 'No prior sessions for this movement yet. Log once to unlock progressive suggestions.';
-        chip.classList.remove('hidden');
-      }
-      refreshExerciseGroupVisuals();
-    });
-    nameInput.addEventListener('input', () => updateExerciseGuideForRow(idx));
-  }
-  updateExerciseGuideForRow(idx);
+  updateExerciseGuideForRow(exerciseRowCount);
   refreshExerciseGroupVisuals();
+  refreshWorkoutHistory();
 }
 
 function openExerciseBrowserForRow(rowIndex) {
@@ -1598,6 +1842,8 @@ function startGpsTracking() {
         acc: Number(coords.accuracy) || 0,
         ts: Date.now(),
       });
+      $("workoutRouteData").value = JSON.stringify(_gpsRoutePoints);
+      captureWorkoutDraft();
       const dist = routeDistanceKm(_gpsRoutePoints);
       updateGpsTrackingStatus("Tracking • " + _gpsRoutePoints.length + " points • " + dist.toFixed(2) + " km");
     },
@@ -1639,7 +1885,8 @@ function stopGpsTracking() {
   showToast("GPS tracking stopped", "info");
 }
 
-function logWorkout() {
+async function logWorkout() {
+  if (savingWorkout) return;
   clearFormErrors();
   const name = $("workoutName").value.trim();
   if (!name) { showFormError("workoutName", "workoutNameError"); return; }
@@ -1653,7 +1900,18 @@ function logWorkout() {
     stopGpsTracking();
   }
 
-  const date = $("workoutDate").value || today();
+  const date = $("workoutDate").value;
+  if (!validWorkoutDate(date)) {
+    showFormError("workoutDate", "workoutDateError");
+    return;
+  }
+  captureWorkoutDraft();
+  const draft = workoutDraft;
+  const current = readWorkoutDraft();
+  if ((current && (draft.id !== current.id || draft.revision !== current.revision)) || (!current && draft.revision > 0)) {
+    showToast("Reopen the current draft before saving.", "warning");
+    return;
+  }
   let routePoints = [];
   try {
     routePoints = JSON.parse($("workoutRouteData") ? $("workoutRouteData").value || "[]" : "[]");
@@ -1718,11 +1976,12 @@ function logWorkout() {
       ? calculateExerciseEstimated1RM(exObj)
       : (typeof calculate1RM === "function" ? calculate1RM(exObj.weight, exObj.reps) : 0);
     exercises.push(exObj);
-    if (exObj.machineSetupNotes) upsertMachineSetup(eName, exObj.gymName, exObj.machineSetupNotes);
+
   });
 
-  const entry = {
-    id: uid(), date, name,
+  let entry = {
+    id: draft.id, date, name, weightUnit: draft.weightUnit,
+    ...(draft.scheduled ? { dayPlanId: draft.scheduled.id, scheduledDate: draft.scheduled.date } : {}),
     type: $("workoutType").value,
     duration: dur, caloriesBurned: burned,
     distanceKm: Number(distanceKm.toFixed(3)),
@@ -1733,17 +1992,10 @@ function logWorkout() {
     timestamp: Date.now(),
   };
 
-  const prs = typeof checkWorkoutForPRs === 'function'
-    ? checkWorkoutForPRs(exercises, date)
-    : [];
-
-  const data = loadData(KEYS.workouts);
-  data.push(entry);
-  saveData(KEYS.workouts, data);
-  const flatSets = loadData(KEYS.strengthSets);
+  const flatSets = [];
   exercises.forEach((ex, idx) => {
     flatSets.push({
-      id: uid(),
+      id: entry.id + ":set:" + (idx + 1),
       timestamp: entry.timestamp,
       date,
       workout_id: entry.id,
@@ -1751,6 +2003,7 @@ function logWorkout() {
       set_index: idx + 1,
       reps: ex.reps || 0,
       weight_kg: ex.weight || 0,
+      weightUnit: entry.weightUnit,
       target_reps: ex.targetReps || null,
       target_weight: ex.targetWeight || null,
       target_rpe: ex.targetRPE || null,
@@ -1763,12 +2016,10 @@ function logWorkout() {
       link_with_next: ex.linkWithNext ? "true" : "false",
     });
   });
-  saveData(KEYS.strengthSets, flatSets);
-
+  let cardio = null;
   if (entry.type === "cardio" || entry.distanceKm > 0 || entry.avgPaceMinPerKm > 0) {
-    const cardios = loadData(KEYS.cardios);
-    cardios.push({
-      id: uid(),
+    cardio = {
+      id: entry.id + ":cardio",
       timestamp: entry.timestamp,
       date: entry.date,
       workout_id: entry.id,
@@ -1779,19 +2030,47 @@ function logWorkout() {
       avg_pace_min_per_km: entry.avgPaceMinPerKm || 0,
       source: entry.routePoints && entry.routePoints.length ? "gps" : "manual",
       route_points: entry.routePoints || [],
-    });
-    saveData(KEYS.cardios, cardios);
+    };
   }
 
-  ["workoutName", "workoutDuration", "workoutCalories", "workoutDistanceKm", "workoutPaceMinKm", "workoutNotes"].forEach((id) => {
-    if ($(id)) $(id).value = "";
-  });
-  if ($("workoutRouteData")) $("workoutRouteData").value = "[]";
-  _gpsRoutePoints = [];
-  updateGpsTrackingStatus("GPS idle");
-  $("workoutDate").value = today();
-  $("exerciseRows").innerHTML = "";
-  exerciseRowCount = 0;
+  const saveButton = $("saveWorkoutBtn");
+  const formCard = $("workoutFormCard");
+  savingWorkout = true;
+  formCard.inert = true;
+  saveButton.disabled = true;
+  let result;
+  try {
+    result = await commitWorkoutRecords({ entry, sets: flatSets, cardio });
+  } catch {
+    lockPendingWorkoutFields();
+    $("workoutDraftStatus").textContent = "Workout could not be saved. Retry to keep the same session.";
+    showToast("Workout could not be saved. Your draft is still open.", "error");
+    return;
+  } finally {
+    savingWorkout = false;
+    formCard.inert = false;
+    saveButton.disabled = false;
+  }
+  const storedDraft = readWorkoutDraft();
+  if (storedDraft?.id === entry.id) {
+    try { localStorage.removeItem(WORKOUT_DRAFT_KEY); } catch { /* already committed */ }
+  }
+  restoreWorkoutDraft(readWorkoutDraft());
+  if (!result.added) {
+    refreshToday();
+    refreshLog();
+    showToast("Workout already saved", "info");
+    return;
+  }
+
+  entry = result.entry;
+  const savedExercises = entry.exercises;
+  for (const ex of savedExercises) {
+    if (ex.machineSetupNotes) upsertMachineSetup(ex.name, ex.gymName, ex.machineSetupNotes);
+  }
+  const prs = typeof checkWorkoutForPRs === "function"
+    ? checkWorkoutForPRs(savedExercises, entry.date, entry.id)
+    : [];
   const card = $("workoutFormCard");
   if (card) { card.classList.add("log-success"); setTimeout(() => card.classList.remove("log-success"), 600); }
   notifyDataChangedFromLog("logWorkout");
@@ -1807,7 +2086,7 @@ function logWorkout() {
     if (typeof showPostWorkoutSummary === 'function') {
       // Convert exercises to include sets array for the summary view
       const summaryEntry = { ...entry };
-      summaryEntry.exercises = exercises.map(function (ex) {
+      summaryEntry.exercises = savedExercises.map(function (ex) {
         const setCount = Math.max(1, ex.sets || 1);
         const setRows = [];
         for (let si = 0; si < setCount; si++) {
@@ -1844,7 +2123,7 @@ function logWorkout() {
     // W8.6 — Show post-workout summary even without PR tracker
     if (typeof showPostWorkoutSummary === 'function') {
       const summaryEntry = { ...entry };
-      summaryEntry.exercises = exercises.map(function (ex) {
+      summaryEntry.exercises = savedExercises.map(function (ex) {
         const setCount = Math.max(1, ex.sets || 1);
         const setRows = [];
         for (let si = 0; si < setCount; si++) {
@@ -1867,7 +2146,7 @@ function logWorkout() {
   }
   if (entry.protocolId) {
     const base = loadData(KEYS.protocols).find((p) => p.id === entry.protocolId);
-    if (base && JSON.stringify((base.exercises || []).map((e) => e.name + "|" + e.sets + "|" + e.reps + "|" + e.weight)) !== JSON.stringify(exercises.map((e) => e.name + "|" + e.sets + "|" + e.reps + "|" + e.weight))) {
+    if (base && JSON.stringify((base.exercises || []).map((e) => e.name + "|" + e.sets + "|" + e.reps + "|" + e.weight)) !== JSON.stringify(savedExercises.map((e) => e.name + "|" + e.sets + "|" + e.reps + "|" + e.weight))) {
       $("modalContainer").innerHTML =
         '<div class="modal-overlay" id="routineChangeOverlay"><div class="modal"><div class="modal-title">Routine change detected <button class="modal-close" id="routineChangeCloseBtn" aria-label="Close modal">×</button></div><p class="text-sm mb-12">How should FitOne handle these workout changes?</p>' +
         '<button class="btn btn-primary btn-block mb-8" id="routineUpdateBaseBtn">Update base routine</button>' +
@@ -1886,13 +2165,13 @@ function logWorkout() {
         }
       }
       $("routineUpdateBaseBtn").addEventListener("click", () => {
-        updateRoutineWithWorkoutChanges(base.id, exercises);
+        updateRoutineWithWorkoutChanges(base.id, savedExercises);
         closeModal();
         refreshProtocols();
         showToast("Base routine updated");
       });
       $("routineVariantBtn").addEventListener("click", () => {
-        createRoutineVariantFromWorkout(base.id, entry.name, exercises);
+        createRoutineVariantFromWorkout(base.id, entry.name, savedExercises);
         closeModal();
         refreshProtocols();
         showToast("Routine variant created");
@@ -1900,14 +2179,14 @@ function logWorkout() {
       $("routineUseOnceBtn").addEventListener("click", () => closeModal());
     }
   }
-  if (!settings.disableCooldownSuggestions && exercises.length) {
+  if (!settings.disableCooldownSuggestions && savedExercises.length) {
     const groups = {
       legs: ["squat", "lunge", "leg press", "deadlift"],
       push: ["bench", "press", "dip"],
       pull: ["row", "pull-up", "lat pull"],
     };
     const recs = new Set();
-    exercises.forEach((ex) => {
+    savedExercises.forEach((ex) => {
       const n = ex.name.toLowerCase();
       if (groups.legs.some((k) => n.includes(k))) {
         recs.add("Hip flexor stretch");
@@ -2369,10 +2648,14 @@ function renderBodyHistoryList(allBody) {
 
 // ========== POPULATE PROTOCOL SELECT ==========
 function populateProtocolSelect() {
-  const protocols = loadData(KEYS.protocols);
+  const own = loadData(KEYS.protocols);
+  const protocols = own.concat((window.STARTER_ROUTINES || []).filter(p => !own.some(item => item.id === p.id)));
   const sel = $("workoutProtocol");
   if (!sel) return;
-  sel.innerHTML = '<option value="">None</option>' + protocols.map((p) => '<option value="' + p.id + '">' + esc(p.name) + "</option>").join("");
+  const selected = sel.value || workoutDraft?.fields.workoutProtocol || "";
+  sel.innerHTML = '<option value="">None</option>' + protocols.map((p) => '<option value="' + escAttr(p.id) + '">' + esc(p.name) + "</option>").join("");
+  if (selected && !protocols.some(p => p.id === selected)) sel.add(new Option("Unavailable routine", selected));
+  sel.value = selected;
 }
 
 // ========== REFRESH LOG ==========
@@ -2408,7 +2691,36 @@ function initLogEvents() {
     el.setAttribute("aria-live", "polite");
   });
   const exRows = $("exerciseRows");
-  if (exRows) exRows.setAttribute("aria-label", "Workout exercise rows");
+  exRows.setAttribute("aria-label", "Workout exercise rows");
+  const workoutCard = $("workoutFormCard");
+  const changedWorkout = () => {
+    captureWorkoutDraft();
+    refreshWorkoutHistory();
+  };
+  workoutCard.addEventListener("input", event => {
+    if (event.target.matches("input, textarea, select")) captureWorkoutDraft();
+  });
+  workoutCard.addEventListener("change", event => {
+    if (event.target.matches("input, textarea, select")) {
+      captureWorkoutDraft();
+      if (/^(exname_|exassist_|exgym_|exsetup_|workoutDate)/.test(event.target.id)) refreshWorkoutHistory();
+    }
+  });
+  workoutRowsObserver = new MutationObserver(() => {
+    if (workoutDraft || exRows.childElementCount) changedWorkout();
+  });
+  workoutRowsObserver.observe(exRows, { childList: true });
+  restoreWorkoutDraft(readWorkoutDraft());
+  window.addEventListener("storage", event => {
+    if (event.key !== WORKOUT_DRAFT_KEY || savingWorkout) return;
+    restoreWorkoutDraft(readWorkoutDraft());
+    if (!event.newValue) {
+      refreshCommittedWorkouts().then(() => {
+        refreshToday();
+        refreshLog();
+      }).catch(() => {});
+    }
+  });
 
   panel.addEventListener("click", (e) => {
     // data-action buttons
@@ -2422,6 +2734,8 @@ function initLogEvents() {
       else if (action === "cancelEditFood") cancelEditFood();
       else if (action === "clearTodayFood") clearTodayFood();
       else if (action === "logWorkout") logWorkout();
+      else if (action === "discardWorkout") discardWorkoutDraft();
+      else if (action === "useLastWorkoutSet") useLastWorkoutSet(actionEl);
       else if (action === "browseExercises") openExerciseBrowserForRow(exerciseRowCount || 0);
       else if (action === "addExerciseRow") addExerciseRow();
       else if (action === "logBody") logBody();

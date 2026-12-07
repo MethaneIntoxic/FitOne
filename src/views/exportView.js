@@ -913,6 +913,8 @@ function clearAllData() {
   const backup = {
     settings: { ...settings },
     onboardingComplete: localStorage.getItem("ft_onboarding_complete") || "",
+    workoutDraft: localStorage.getItem(WORKOUT_DRAFT_KEY),
+    pendingWorkout: localStorage.getItem(WORKOUT_PENDING_KEY),
     entities: {},
   };
 
@@ -929,6 +931,7 @@ function clearAllData() {
         .finally(() => {
           Object.values(KEYS).forEach((k) => localStorage.removeItem(k));
           localStorage.removeItem("ft_onboarding_complete");
+          restoreWorkoutDraft(null);
           updateSettings(defaultSettings());
           safeSetItem(KEYS.settings, JSON.stringify(settings));
           if (_loadSettingsUICallback) _loadSettingsUICallback();
@@ -949,6 +952,9 @@ function clearAllData() {
             updateSettings({ ...backup.settings });
             safeSetItem(KEYS.settings, JSON.stringify(settings));
 
+            if (backup.workoutDraft) safeSetItem(WORKOUT_DRAFT_KEY, backup.workoutDraft);
+            if (backup.pendingWorkout) safeSetItem(WORKOUT_PENDING_KEY, backup.pendingWorkout);
+            restoreWorkoutDraft(readWorkoutDraft());
             if (backup.onboardingComplete) {
               safeSetItem("ft_onboarding_complete", backup.onboardingComplete);
             }

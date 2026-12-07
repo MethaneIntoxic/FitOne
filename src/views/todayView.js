@@ -856,39 +856,30 @@ function refreshGreeting() {
 function refreshNextWorkout() {
   const content = $("nextWorkoutContent");
   if (!content) return;
-
-  const protocols = loadData(KEYS.protocols);
-  if (!protocols.length) {
-    content.innerHTML = '<p class="routine-empty">No saved routines yet. You can log a workout without one.</p>';
+  const protocols = loadData(KEYS.protocols).concat(window.STARTER_ROUTINES || []);
+  const workouts = loadData(KEYS.workouts);
+  const scheduled = loadData(KEYS.dayPlans).filter(Boolean).map(plan => ({
+    id: plan.id,
+    date: normalizePlanDate(plan.date || plan.dayDate || plan.scheduledDate || plan.day),
+    protocol: protocols.find(protocol => protocol.id === (plan.protocolId || plan.routineId)),
+  })).filter(plan => plan.protocol && validWorkoutDate(plan.date) && plan.date >= today())
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .find(plan => !workouts.some(workout =>
+      workout.protocolId === plan.protocol.id &&
+      (workout.dayPlanId ? workout.dayPlanId === (plan.id || "dayplan|" + plan.date) && workout.scheduledDate === plan.date : workout.date === plan.date)
+    ));
+  $("viewAllRoutines").textContent = scheduled ? "Workout library" : "Choose a routine";
+  if (!scheduled) {
+    content.innerHTML = '<p class="routine-empty">No workout scheduled.</p>';
     return;
   }
-
-  // Pick the first protocol as "next"
-  const proto = protocols[0];
-  const exercises = proto.exercises || [];
-  const exerciseCount = exercises.length;
-  const typeTag = (proto.type || "STRENGTH").toUpperCase();
-  const level = settings.experienceLevel || "intermediate";
-  const durationMinutes = Math.max(20, Number(proto.duration) || exerciseCount * 7 || 35);
-  const levelLabel = level.charAt(0).toUpperCase() + level.slice(1);
-  const intensityTag = typeTag === "HIIT" ? "HIGH INTENSITY" : typeTag;
-
   content.innerHTML =
-    '<div class="next-workout-body next-workout-grid">' +
-    '<div class="next-workout-main">' +
-    '<span class="tag tag-purple">' + intensityTag + '</span>' +
-    '<div class="next-workout-name">' + esc(proto.name || "Workout") + '</div>' +
-    '<div class="next-workout-meta">' +
-    '<span class="material-symbols-outlined" aria-hidden="true">schedule</span>' + durationMinutes + 'm ' +
-    '<span class="next-workout-dot">•</span>' +
-    '<span class="material-symbols-outlined" aria-hidden="true">fitness_center</span>' + levelLabel +
-    '</div>' +
-    '<div class="next-workout-sub">' + exerciseCount + ' planned exercises</div>' +
-    '</div>' +
-    '<button class="next-workout-play" data-action="startProtocol" data-protocol-id="' + escAttr(proto.id) + '" aria-label="Start next workout">' +
-      '<svg class="app-icon" aria-hidden="true" focusable="false"><use href="assets/ui-icons.svg#play_arrow"></use></svg>' +
-    '</button>' +
-    '</div>';
+    '<div class="next-workout-body next-workout-grid"><div>' +
+    '<div class="next-workout-name">' + esc(scheduled.protocol.name) + '</div>' +
+    '<div class="next-workout-meta">' + esc(fmtDate(scheduled.date)) + '</div></div>' +
+    '<button type="button" class="btn btn-outline btn-sm workout-schedule-start" data-action="startProtocol" data-protocol-id="' +
+    escAttr(scheduled.protocol.id) + '" data-plan-id="' + escAttr(scheduled.id || "dayplan|" + scheduled.date) +
+    '" data-scheduled-date="' + escAttr(scheduled.date) + '">Start</button></div>';
 }
 
 // ========== W3.6 BOTTOM STATS ==========
@@ -1034,7 +1025,9 @@ function initTodayEvents() {
         if (typeof window.goToWorkoutLibrary === "function") window.goToWorkoutLibrary();
         else activateMainTab("protocols");
       }
-      else if (action === "startProtocol" && _goToLogWorkout) _goToLogWorkout();
+      else if (action === "startProtocol") {
+        useProtocol(target.dataset.protocolId, { id: target.dataset.planId, date: target.dataset.scheduledDate });
+      }
       else if (action === "openActivityFeed" && typeof showActivityFeedModal === "function") showActivityFeedModal();
       return;
     }
