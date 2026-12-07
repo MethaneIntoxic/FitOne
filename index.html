@@ -11,7 +11,7 @@
 <title>FitOne</title>
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="styles/brand-assets.css">
-<link rel="stylesheet" href="styles/main.css?v=20261207g">
+<link rel="stylesheet" href="styles/main.css?v=20261207h">
 <link rel="manifest" href="pwa/manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
@@ -805,6 +805,7 @@
   <div class="tab-panel" id="panel-data">
     <div class="card">
       <div class="card-title">Data Studio</div>
+      <button class="btn btn-outline btn-block mb-12" id="importReturnToSetupBtn" hidden>Return to setup</button>
       <p class="text-sm mb-12 u-text2">Export or import FitOne data in stable CSV/JSON schemas, entirely local and offline.</p>
       <button class="btn btn-primary btn-block" id="exportGlobalJsonBtn">Export Global JSON</button>
       <button class="btn btn-outline btn-block mt-8" id="exportGlobalCsvBtn">Export All CSV Files</button>
@@ -812,16 +813,14 @@
     <div class="card">
       <div class="card-title">Import (CSV / JSON)</div>
       <div class="form-group">
-        <label>Entity Type</label>
-        <select id="logPhotoType" title="Select photo type">
-          <option value="front">Front View</option>
-          <option value="side">Side View</option>
-          <option value="back">Back View</option>
+        <label for="dataImportType">Dataset</label>
+        <select id="dataImportType">
+          <option value="workouts">Workouts</option>
         </select>
       </div>
       <div class="form-group">
-        <label>Merge Mode</label>
-        <select id="dataImportMode" title="data Import Mode">
+        <label for="dataImportMode">Import mode</label>
+        <select id="dataImportMode">
           <option value="merge">Merge (append new IDs)</option>
           <option value="replace">Replace existing entity data</option>
         </select>
@@ -830,14 +829,23 @@
       <button class="btn btn-outline btn-block" id="importDataBtn">Choose File to Import</button>
       <input type="file" id="activityImportFile" accept=".csv" class="u-hidden" title="activity Import File">
       <button class="btn btn-outline btn-block mt-8" id="importActivityCsvBtn">Import Strava/Garmin CSV</button>
+      <div id="importSummary" class="text-sm mt-8 u-text2" aria-live="polite"></div>
       <div id="importMappingArea" class="mt-12"></div>
-      <div id="importSummary" class="text-xs mt-8 u-text2"></div>
+    </div>
+    <div class="card">
+      <div class="card-title">Import recovery</div>
+      <p class="text-sm">The latest pre-Replace snapshot is stored in this browser. Clearing browser data removes it.</p>
+      <p class="text-sm mt-8" id="importRecoveryStatus"></p>
+      <button class="btn btn-outline btn-block mt-8" id="reviewImportRecoveryBtn" hidden>Review Restore</button>
+      <p class="text-sm mt-8" id="importRecoveryMessage" aria-live="polite"></p>
+      <button class="btn btn-outline btn-block mt-8" id="confirmImportRecoveryBtn" hidden>Confirm Restore</button>
     </div>
     <div class="card">
       <div class="card-title">Program Importer (CSV)</div>
       <p class="text-sm mb-12 u-text2">Expected columns: ProgramName, Week, Day, Exercise, Set, Reps, RPE, Weight.</p>
       <input type="file" id="programImportFile" accept=".csv" class="u-hidden" title="program Import File">
       <button class="btn btn-outline btn-block" id="programImportBtn">Import Program CSV</button>
+      <div id="programImportResult" class="text-sm mt-8 u-text2" aria-live="polite"></div>
       <div id="programImportPreview" class="mt-8"></div>
     </div>
     <div class="card">
@@ -1135,7 +1143,7 @@
 <div id="modalContainer"></div>
 <div id="pulseCenterRoot"></div>
 
-<script src="src/dataStore.js?v=20261207g"></script>
+<script src="src/dataStore.js?v=20261207h"></script>
 <script src="src/syncService.js?v=20261207e"></script>
 <script src="src/wearableIntegration.js?v=20261207"></script>
 <script src="src/foodDatabase.js?v=20261207"></script>
@@ -1158,13 +1166,13 @@
 <script src="src/views/activityFeedView.js?v=20261207f"></script>
 <script src="src/views/workoutDetailView.js?v=20261207f"></script>
 <script src="src/views/pulseCenterView.js?v=20261207"></script>
-<script src="src/views/settingsView.js?v=20261207e"></script>
+<script src="src/views/settingsView.js?v=20261207h"></script>
 <script src="src/planGenerator.js?v=20261207"></script>
 <script src="src/views/protocolsView.js?v=20261207a"></script>
 <script src="src/views/analyticsView.js?v=20261207g"></script>
-<script src="src/views/exportView.js?v=20261207e"></script>
+<script src="src/views/exportView.js?v=20261207h"></script>
 <script src="src/views/postWorkoutView.js?v=20261207b"></script>
 <script src="src/views/photosView.js?v=20261207"></script>
-<script type="module" src="src/main.js?v=20261207d"></script>
+<script type="module" src="src/main.js?v=20261207h"></script>
 </body>
 </html>

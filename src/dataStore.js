@@ -97,6 +97,7 @@ const KEYS = {
   syncOps: "ft_sync_ops",
   webhookQueue: "ft_webhook_queue",
   backupSnapshots: "ft_backup_snapshots",
+  importRecovery: "ft_import_recovery",
   xpProfile: "ft_xp_profile",
   challengeHistory: "ft_challenge_history",
   challenges: "ft_challenges",
@@ -246,7 +247,7 @@ function appendRowsById(current, incoming) {
 }
 
 // Read and update the current records in the same transaction, including across tabs.
-function updateEntityRecords(db, keys, update) {
+function updateEntityRecords(db, keys, update, { changedOnly = false } = {}) {
   return new Promise((resolve, reject) => {
     const tx = db.transaction(ENTITY_DB_STORE, "readwrite");
     const store = tx.objectStore(ENTITY_DB_STORE);
@@ -260,8 +261,10 @@ function updateEntityRecords(db, keys, update) {
         values[key] = request.result?.value || [];
         if (--remaining) return;
         try {
+          const previous = changedOnly ? { ...values } : null;
           result = update(values);
           for (const entityKey of keys) {
+            if (previous && previous[entityKey] === values[entityKey]) continue;
             store.put({ key: entityKey, value: values[entityKey], updatedAt: Date.now() });
           }
         } catch (error) {
@@ -396,6 +399,38 @@ async function changeLogEntries(key, update, { replace = false } = {}) {
     localStorage.setItem(storageKey, JSON.stringify(replace || journal.replace ? { replace: true, entries } : entries));
     _entityStoreCache[key] = next;
   });
+}
+
+// Data Studio requires a complete view and one durable transaction. During
+// an IndexedDB outage, ordinary logging still uses its existing fallback.
+async function transactImportRecords(keys, update, { readOnly = false } = {}) {
+  await entityStoreReady;
+  const db = await openEntityDb().catch(() => {
+    throw new Error("Import storage is unavailable. Reopen FitOne when browser storage is available.");
+  });
+  const run = async () => {
+    for (const key of keys) {
+      if (LOG_CHANGE_KEYS[key]) await replayLogChanges(db, key);
+    }
+    if (keys.some(key => WORKOUT_ENTITY_KEYS.includes(key))) {
+      await reconcileWorkoutFallback(db, readWorkoutFallback());
+    }
+    // Other entity writers may have left their only copy in browser storage.
+    // Require a reload instead of previewing or replacing an incomplete dataset.
+    if (keys.some(key => localStorage.getItem(key) !== null)) {
+      throw new Error("Some records are pending recovery. Reload FitOne before importing.");
+    }
+    if (readOnly) {
+      const rows = await loadEntityRecords();
+      return update(Object.fromEntries(keys.map(key => [key, rows.find(row => row.key === key)?.value || []])));
+    }
+    const { values, result } = await updateEntityRecords(db, keys, update, { changedOnly: true });
+    Object.assign(_entityStoreCache, values);
+    return result;
+  };
+  const workout = () => keys.some(key => WORKOUT_ENTITY_KEYS.includes(key)) ? withWorkoutWriteLock(run) : run();
+  const body = () => keys.includes(KEYS.body) ? withLogWriteLock(KEYS.body, workout) : workout();
+  return keys.includes(KEYS.food) ? withLogWriteLock(KEYS.food, body) : body();
 }
 
 function appendLogEntries(key, entries) {

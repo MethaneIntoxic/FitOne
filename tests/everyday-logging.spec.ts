@@ -8,7 +8,7 @@ declare function loadData(key: string): Array<Record<string, unknown>>;
 declare function loadEntityRecords(): Promise<Array<{ key: string; value: Array<Record<string, unknown>> }>>;
 declare function writeEntityRecord(key: string, value: unknown[]): Promise<boolean>;
 declare function applySyncPayload(payload: unknown, mode: string): Promise<unknown>;
-declare function commitImport(entity: string, rows: unknown[]): Promise<void>;
+declare function changeLogEntries(key: string, update: (rows: unknown[]) => unknown[], options: { replace: boolean }): Promise<void>;
 declare function today(): string;
 declare let grantXP: (amount: number, reason: string) => unknown;
 declare let emitWebhookEvent: (type: string) => unknown;
@@ -357,8 +357,9 @@ test("peer edits and Replace supersede earlier fallback writes through abort and
   await ready(page);
   await logFood("Fallback food to replace");
   await page.evaluate(async date => {
-    (document.getElementById("dataImportMode") as HTMLSelectElement).value = "replace";
-    await commitImport("food_logs", [{ id: "replace", food_name: "Replacement", date, calories: 215 }]);
+    // Exercise the underlying log journal. Data Studio now requires a complete
+    // IndexedDB view for Replace before it can promise a recoverable snapshot.
+    await changeLogEntries(KEYS.food, () => [{ id: "replace", name: "Replacement", date, calories: 215 }], { replace: true });
   }, yesterday);
   await logFood("Appended after Replace");
   await page.reload();

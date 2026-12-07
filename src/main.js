@@ -826,12 +826,25 @@ function showWelcomeScreen() {
   if (importBtn && !importBtn.dataset.bound) {
     importBtn.dataset.bound = "1";
     importBtn.addEventListener("click", () => {
-      const importTrigger = $("importDataBtn");
-      if (importTrigger) {
-        importTrigger.click();
-      } else {
+      if (!$("dataImportType")) {
         showToast("Import tools are loading. Try again in a moment.", "warning");
+        return;
       }
+      welcome.classList.add("hidden");
+      app.classList.remove("app-hidden");
+      setWelcomeUiState(false);
+      const returnToSetup = $("importReturnToSetupBtn");
+      if (returnToSetup) {
+        returnToSetup.hidden = false;
+        returnToSetup.onclick = () => {
+          returnToSetup.hidden = true;
+          showWelcomeScreen();
+          startBtn?.focus();
+        };
+      }
+      activateMainTab("data", { scroll: false });
+      window.scrollTo({ top: 0, behavior: "instant" });
+      $("dataImportType").focus({ preventScroll: true });
     });
   }
 }
@@ -893,10 +906,9 @@ function init() {
   if (typeof checkAchievements === 'function') setTimeout(checkAchievements, 1000);
 
   if (typeof runScheduledBackupIfDue === "function") {
-    const backupResult = runScheduledBackupIfDue();
-    if (backupResult && backupResult.ok) {
-      showToast("Scheduled backup completed", "info");
-    }
+    Promise.resolve(runScheduledBackupIfDue()).then(result => {
+      if (result?.ok) showToast("Scheduled browser snapshot saved", "info");
+    });
   }
 
   if (typeof getDeadlineChallengeSnapshot === "function") {

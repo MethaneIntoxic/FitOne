@@ -816,6 +816,18 @@ function requestPushPermissionIfNeeded() {
   });
 }
 
+function refreshBackupStatus() {
+  const local = $("backupLocalStatus");
+  const download = $("backupDownloadStatus");
+  if (!local || !download) return;
+  const snapshots = loadData(KEYS.backupSnapshots);
+  const snapshotAt = snapshots[snapshots.length - 1]?.exported_at;
+  const requestedAt = localStorage.getItem("ft_last_backup_download_request");
+  const format = value => value && Number.isFinite(Date.parse(value)) ? new Date(value).toLocaleString() : "None";
+  local.textContent = "Saved in this browser: " + format(snapshotAt);
+  download.textContent = "Last backup download request: " + format(requestedAt);
+}
+
 function renderAdvancedSettings() {
   const privacy = $("settingsDataPrivacyCard");
   if (privacy) {
@@ -838,9 +850,6 @@ function renderAdvancedSettings() {
     const localSize = estimateLocalStorageSize();
     const queuedOps = listPendingSyncOperations().length;
     const webhookQueueSize = typeof loadWebhookQueue === "function" ? loadWebhookQueue().length : 0;
-    const lastBackupText = settings.autoBackupLastRunAt
-      ? new Date(Number(settings.autoBackupLastRunAt) || 0).toLocaleString()
-      : "Never";
     diagnostics.innerHTML =
       '<div class="card-title">Offline & Storage Diagnostics</div>' +
       '<div class="text-sm">Network status: <strong>' + online + "</strong></div>" +
@@ -850,12 +859,15 @@ function renderAdvancedSettings() {
       '<div class="text-xs mt-8">Webhook queue: ' + webhookQueueSize + ' pending events.</div>' +
       '<div class="toggle-row mt-12"><span>Enable auto backup</span><label class="toggle"><input type="checkbox" id="settingAutoBackupEnabled"' + (settings.autoBackupEnabled ? " checked" : "") + '><span class="toggle-slider"></span></label></div>' +
       '<div class="form-group mt-8"><label>Backup cadence (days)</label><input type="number" id="settingAutoBackupFrequencyDays" min="1" max="30" value="' + Math.max(1, Number(settings.autoBackupFrequencyDays) || 7) + '"></div>' +
-      '<div class="text-xs mt-8">Last backup: ' + esc(lastBackupText) + '</div>' +
+      '<div class="text-sm mt-8" id="backupLocalStatus"></div>' +
+      '<div class="text-sm mt-8" id="backupDownloadStatus"></div>' +
+      '<p class="text-xs mt-8">Clearing browser data removes local snapshots. Check Downloads to see whether the browser kept the file.</p>' +
       '<div class="stat-row mt-8"><button class="btn btn-outline btn-sm" id="runBackupNowBtn">Backup Now</button><button class="btn btn-outline btn-sm" id="checkPwaUpdateBtn">Check App Update</button></div>' +
       '<div class="toggle-row mt-12"><span>PWA install prompts</span><label class="toggle"><input type="checkbox" id="settingPwaInstallPromptEnabled"' + (settings.pwaInstallPromptEnabled !== false ? " checked" : "") + '><span class="toggle-slider"></span></label></div>' +
       '<div class="toggle-row mt-8"><span>Auto-apply app updates</span><label class="toggle"><input type="checkbox" id="settingPwaUpdateAutoApply"' + (settings.pwaUpdateAutoApply ? " checked" : "") + '><span class="toggle-slider"></span></label></div>' +
       '<button class="btn btn-outline btn-sm mt-8" id="triggerPwaInstallBtn">Install App</button>' +
       '<div class="text-xs mt-8" id="pwaRuntimeStatus">Install status: pending detection.</div>';
+    refreshBackupStatus();
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.getRegistration().then((reg) => {
         const el = $("swStatusText");
@@ -1134,9 +1146,9 @@ function bindDynamicSettingsEvents(panel) {
       const src = migration.value;
       const docs = {
         MyFitnessPal: "Export your diary/history CSV in MyFitnessPal, then use Data Studio -> food_logs import.",
-        Hevy: "Export workout CSV from Hevy, then use Data Studio -> workouts or strength_sets import.",
+        Hevy: "Hevy set-by-set exports are unsupported. Data Studio accepts FitOne workout CSV or JSON.",
         Strong: "Export CSV from Strong settings, then use Program Importer for routines and planned sets.",
-        Strava: "Export activity CSV from Strava account tools, then use Data Studio -> cardios import.",
+        Strava: "Export an activity CSV from Strava, then use Import Strava/Garmin CSV in Data Studio.",
         Other: "Export CSV/JSON from your app, map columns in Data Studio importer, and preview before commit.",
       };
       help.textContent = docs[src] || "Choose a source to see migration steps.";
@@ -1171,21 +1183,24 @@ function bindDynamicSettingsEvents(panel) {
   });
 
   const backupNowBtn = $("runBackupNowBtn");
-  if (backupNowBtn) {
-    backupNowBtn.addEventListener("click", () => {
-      if (typeof createBackupSnapshot === "function") {
-        const result = createBackupSnapshot({ download: true, reason: "manual" });
-        if (result && result.ok) {
-          const next = { ...settings, autoBackupLastRunAt: Date.now() };
-          updateSettings(next);
-          safeSetItem(KEYS.settings, JSON.stringify(next));
-          renderAdvancedSettings();
-          showToast("Backup snapshot created", "success");
-        } else {
-          showToast("Backup failed", "error");
-        }
-      } else {
+  if (backupNowBtn && !backupNowBtn.dataset.bound) {
+    backupNowBtn.dataset.bound = "1";
+    backupNowBtn.addEventListener("click", async () => {
+      if (typeof createBackupSnapshot !== "function") {
         showToast("Backup tools are loading", "info");
+        return;
+      }
+      backupNowBtn.disabled = true;
+      try {
+        const result = await createBackupSnapshot({ download: true, reason: "manual" });
+        renderAdvancedSettings();
+        if (result.local && result.requested) showToast("Backup snapshot created. Download requested.", "success");
+        else if (result.requested) showToast("Download requested. Browser snapshot could not be saved.", "warning");
+        else if (result.local) showToast("Backup snapshot created. Download could not be requested.", "warning");
+        else if (result.ok) showToast("Backup requested", "info");
+        else showToast("Backup failed", "error");
+      } finally {
+        backupNowBtn.disabled = false;
       }
     });
   }
@@ -1381,6 +1396,8 @@ function bindDynamicSettingsEvents(panel) {
 }
 
 function initSettingsEvents() {
+  window.addEventListener("fitone:entityStoreReady", refreshBackupStatus);
+  window.addEventListener("fitone:backup-status", refreshBackupStatus);
   $("settingTheme").addEventListener("change", toggleTheme);
   ["settingCalorieGoal", "settingProteinGoal", "settingCarbsGoal", "settingFatGoal", "settingWorkoutGoal", "settingWaterGoal", "settingDisplayName", "settingBio", "settingMeasureUnit", "settingStreakActiveRule", "settingStreakFreezePerWeek"].forEach((id) => {
     $(id).addEventListener("change", saveSettingsFromUI);

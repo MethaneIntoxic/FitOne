@@ -1,17 +1,21 @@
 // ========== DATA STUDIO / EXPORT VIEW ==========
 
 let _loadSettingsUICallback = null;
-let _pendingImportRows = [];
-let _pendingImportHeaders = [];
-let _pendingImportType = "";
-let _pendingProgramRows = [];
-let _pendingProgramHeaders = [];
+let _importFileData = null;
+let _programFileData = null;
+let _importPreview = null;
+let _programPreview = null;
+let _recoveryPreview = null;
+let _importBusy = false;
+const _fileReadVersion = { data: 0, program: 0 };
+
+const LAST_BACKUP_DOWNLOAD_KEY = "ft_last_backup_download_request";
 
 const DATA_SCHEMAS = {
-  workouts: ["id", "timestamp", "date", "name", "type", "duration_min", "calories_burned", "protocol_id", "notes"],
+  workouts: ["id", "timestamp", "date", "name", "type", "duration_min", "calories_burned", "protocol_id", "notes", "weight_unit"],
   strength_sets: ["id", "timestamp", "date", "workout_id", "exercise_name", "set_index", "reps", "weight_kg", "target_reps", "target_weight", "target_rpe", "is_assisted_bodyweight"],
   cardios: ["id", "timestamp", "date", "workout_id", "name", "duration_min", "distance_km", "calories_burned"],
-  measurements: ["id", "timestamp", "date", "weight", "body_fat", "waist", "chest", "arms", "legs", "notes"],
+  measurements: ["id", "timestamp", "date", "weight", "weight_unit", "body_fat", "waist", "chest", "arms", "legs", "notes"],
   photos: ["id", "timestamp", "date", "label", "uri", "notes"],
   food_items: ["id", "timestamp", "name", "serving", "calories", "protein", "carbs", "fat", "fiber", "sugar", "sodium"],
   food_logs: ["id", "timestamp", "date", "meal", "food_name", "serving", "calories", "protein", "carbs", "fat", "fiber", "sugar", "sodium"],
@@ -49,39 +53,42 @@ function toCsv(rows, headers) {
 }
 
 function parseCsv(text) {
-  const lines = text.split(/\r?\n/).filter((l) => l.trim());
-  if (!lines.length) return { headers: [], rows: [] };
-  const split = (line) => {
-    const out = [];
-    let cur = "";
-    let inQuotes = false;
-    for (let i = 0; i < line.length; i++) {
-      const ch = line[i];
-      if (ch === '"' && line[i + 1] === '"') {
-        cur += '"';
+  const records = [];
+  let cells = [];
+  let value = "";
+  let quoted = false;
+  for (let i = 0; i <= text.length; i++) {
+    const char = text[i];
+    if (char === '"') {
+      if (quoted && text[i + 1] === '"') {
+        value += '"';
         i++;
-      } else if (ch === '"') {
-        inQuotes = !inQuotes;
-      } else if (ch === "," && !inQuotes) {
-        out.push(cur);
-        cur = "";
       } else {
-        cur += ch;
+        quoted = !quoted;
       }
+    } else if (!quoted && (char === undefined || char === "\n" || char === "\r" || char === ",")) {
+      cells.push(value);
+      value = "";
+      if (char !== ",") {
+        if (cells.some(cell => cell.trim())) records.push(cells);
+        cells = [];
+        if (char === "\r" && text[i + 1] === "\n") i++;
+      }
+    } else if (char !== undefined) {
+      value += char;
     }
-    out.push(cur);
-    return out;
+  }
+  if (quoted) throw new Error("CSV has an unclosed quoted field.");
+  const headers = (records.shift() || []).map(cell => cell.trim());
+  if (headers.some(header => !header) || new Set(headers).size !== headers.length) {
+    throw new Error("CSV column names must be present and unique.");
+  }
+  return {
+    headers,
+    rows: records.map(record => record.length === headers.length
+      ? Object.fromEntries(headers.map((header, index) => [header, record[index]]))
+      : null),
   };
-  const headers = split(lines[0]).map((h) => h.trim());
-  const rows = lines.slice(1).map((line) => {
-    const cells = split(line);
-    const row = {};
-    headers.forEach((h, i) => {
-      row[h] = (cells[i] || "").trim();
-    });
-    return row;
-  });
-  return { headers, rows };
 }
 
 function normalizeExportPayload() {
@@ -93,14 +100,15 @@ function normalizeExportPayload() {
   workouts.forEach((w) => {
     (w.exercises || []).forEach((ex, idx) => {
       strengthSetsFromWorkouts.push({
-        id: ex.id || uid(),
-        timestamp: w.timestamp || Date.now(),
+        id: ex.id ?? ("export-set-" + JSON.stringify([w.id, idx])),
+        timestamp: w.timestamp ?? Date.now(),
         date: w.date,
         workout_id: w.id,
         exercise_name: ex.name,
         set_index: idx + 1,
         reps: ex.reps || 0,
-        weight_kg: ex.weight || 0,
+        weight_kg: ["lb", "lbs"].includes(String(ex.weightUnit || w.weightUnit).toLowerCase())
+          ? (Number(ex.weight) || 0) * 0.45359237 : ex.weight || 0,
         target_reps: ex.targetReps || "",
         target_weight: ex.targetWeight || "",
         target_rpe: ex.targetRPE || "",
@@ -111,7 +119,7 @@ function normalizeExportPayload() {
   return {
     workouts: workouts.map((w) => ({
       id: w.id,
-      timestamp: w.timestamp || Date.now(),
+      timestamp: w.timestamp ?? Date.now(),
       date: w.date,
       name: w.name,
       type: w.type,
@@ -119,6 +127,8 @@ function normalizeExportPayload() {
       calories_burned: w.caloriesBurned || 0,
       protocol_id: w.protocolId || "",
       notes: w.notes || "",
+      weight_unit: w.weightUnit || "",
+      exercises: w.exercises || [],
     })),
     strength_sets: loadData(KEYS.strengthSets).concat(strengthSetsFromWorkouts),
     cardios: loadData(KEYS.cardios),
@@ -126,7 +136,8 @@ function normalizeExportPayload() {
       id: m.id,
       timestamp: m.timestamp || Date.now(),
       date: m.date,
-      weight: m.weight || "",
+      weight: m.weight ?? "",
+      weight_unit: m.weightUnit || "",
       body_fat: m.bodyFat || "",
       waist: m.waist || "",
       chest: m.chest || "",
@@ -158,6 +169,8 @@ function normalizeExportPayload() {
       description: p.description || "",
       version: p.version || 1,
       base_routine_id: p.baseRoutineId || "",
+      exercises: p.exercises || [],
+      plannedSets: p.plannedSets || [],
     })),
     day_plans: loadData(KEYS.dayPlans),
   };
@@ -244,55 +257,57 @@ function buildBackupSnapshot(reason) {
   };
 }
 
-function saveBackupSnapshotLocally(snapshot) {
-  const history = loadData(KEYS.backupSnapshots);
-  const next = (Array.isArray(history) ? history : []).concat({
-    id: uid(),
-    exported_at: snapshot.exported_at,
-    reason: snapshot.reason,
-    size: JSON.stringify(snapshot).length,
-    snapshot: snapshot,
+async function saveBackupSnapshotLocally(snapshot) {
+  await entityStoreReady;
+  const db = await openEntityDb();
+  const { values } = await updateEntityRecords(db, [KEYS.backupSnapshots], rows => {
+    rows[KEYS.backupSnapshots] = rows[KEYS.backupSnapshots].concat({
+      id: uid(),
+      exported_at: snapshot.exported_at,
+      reason: snapshot.reason,
+      size: JSON.stringify(snapshot).length,
+      snapshot,
+    }).slice(-20);
   });
-  saveData(KEYS.backupSnapshots, next.slice(-20));
+  _entityStoreCache[KEYS.backupSnapshots] = values[KEYS.backupSnapshots];
 }
 
-function createBackupSnapshot(options) {
+async function createBackupSnapshot(options) {
   const opts = options || {};
-  const snapshot = buildBackupSnapshot(opts.reason || "manual");
-  saveBackupSnapshotLocally(snapshot);
-  const filename = "fitone-backup-" + today() + ".json";
-  let downloadResult = { ok: true, filename: filename, size: JSON.stringify(snapshot).length };
-
-  if (opts.download !== false) {
-    downloadResult = download(filename, JSON.stringify(snapshot, null, 2), "application/json");
+  if (opts.download === false) await entityStoreReady;
+  // A manual request needs both hydrated records and the button gesture.
+  if (typeof _entityHydrated !== "undefined" && !_entityHydrated) {
+    return { ok: false, local: false, requested: false };
   }
-
-  const next = {
-    ...settings,
-    autoBackupLastRunAt: Date.now(),
-  };
-  updateSettings(next);
-  safeSetItem(KEYS.settings, JSON.stringify(next));
-
-  return {
-    ok: !!downloadResult.ok,
-    exportedAt: snapshot.exported_at,
-    size: JSON.stringify(snapshot).length,
-    filename: downloadResult.filename,
-  };
+  const snapshot = buildBackupSnapshot(opts.reason || "manual");
+  const filename = "fitone-backup-" + today() + ".json";
+  const serialized = JSON.stringify(snapshot);
+  let requested = false;
+  // Request the download during the button gesture, including on mobile Safari.
+  if (opts.download !== false) {
+    requested = download(filename, JSON.stringify(snapshot, null, 2), "application/json").ok;
+    if (requested) safeSetItem(LAST_BACKUP_DOWNLOAD_KEY, snapshot.exported_at);
+  }
+  let local = false;
+  try {
+    await saveBackupSnapshotLocally(snapshot);
+    local = true;
+    const next = { ...settings, autoBackupLastRunAt: Date.now() };
+    updateSettings(next);
+    safeSetItem(KEYS.settings, JSON.stringify(next));
+  } catch {
+    // Report local and download outcomes independently.
+  }
+  window.dispatchEvent(new Event("fitone:backup-status"));
+  return { ok: opts.download === false ? local : requested, local, requested, exportedAt: snapshot.exported_at, filename, size: serialized.length };
 }
 
-function runScheduledBackupIfDue() {
+async function runScheduledBackupIfDue() {
   if (!settings.autoBackupEnabled) return { ok: false, skipped: "disabled" };
   const cadenceDays = Math.max(1, Number(settings.autoBackupFrequencyDays) || 7);
   const lastRun = Number(settings.autoBackupLastRunAt) || 0;
-  const now = Date.now();
   const dueAt = lastRun + cadenceDays * 24 * 60 * 60 * 1000;
-
-  if (lastRun && now < dueAt) {
-    return { ok: false, skipped: "not-due", dueAt: dueAt };
-  }
-
+  if (lastRun && Date.now() < dueAt) return { ok: false, skipped: "not-due", dueAt };
   return createBackupSnapshot({ reason: "auto", download: false });
 }
 
@@ -323,15 +338,6 @@ function parseDurationToMinutes(rawValue) {
   return 0;
 }
 
-function normalizeActivityDate(rawValue) {
-  const raw = String(rawValue || "").trim();
-  if (!raw) return today();
-  if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw;
-  const parsed = Date.parse(raw);
-  if (!Number.isFinite(parsed)) return today();
-  return localDateStr(new Date(parsed));
-}
-
 function activityRowValue(row, candidates) {
   const keys = Object.keys(row || {});
   const lowerMap = {};
@@ -348,92 +354,11 @@ function activityRowValue(row, candidates) {
 function detectActivityImportSource(headers, filename) {
   const lowered = (headers || []).map((h) => String(h || "").toLowerCase());
   const fileName = String(filename || "").toLowerCase();
-  if (fileName.includes("strava") || lowered.includes("activity type") || lowered.includes("moving time")) return "strava";
-  if (fileName.includes("garmin") || lowered.includes("avg pace") || lowered.includes("activity type")) return "garmin";
+  if (fileName.includes("strava")) return "strava";
+  if (fileName.includes("garmin")) return "garmin";
+  if (lowered.includes("activity date") && lowered.includes("activity name")) return "strava";
+  if (lowered.includes("avg pace") || lowered.includes("activity type")) return "garmin";
   return "generic";
-}
-
-function importActivityRows(rows, source) {
-  const cardios = loadData(KEYS.cardios);
-  const workouts = loadData(KEYS.workouts);
-  let imported = 0;
-
-  (rows || []).forEach((row) => {
-    const date = normalizeActivityDate(activityRowValue(row, ["Activity Date", "Date", "Start Time", "start_time"]));
-    const name = String(activityRowValue(row, ["Activity Name", "Title", "Workout Name", "Name"]) || "Cardio Session").trim();
-    const durationMin = parseDurationToMinutes(activityRowValue(row, ["Moving Time", "Elapsed Time", "Duration", "Time"]));
-
-    const distanceRaw = Number(activityRowValue(row, ["Distance", "Distance (km)", "distance_km", "distance"]));
-    const distanceKm = Number.isFinite(distanceRaw)
-      ? (distanceRaw > 200 ? distanceRaw / 1000 : distanceRaw)
-      : 0;
-    const calories = Math.max(0, Number(activityRowValue(row, ["Calories", "Energy", "calories"])) || 0);
-
-    if (!name || (!durationMin && !distanceKm && !calories)) return;
-
-    const pace = distanceKm > 0 ? durationMin / distanceKm : 0;
-    const workoutId = uid();
-    const ts = Date.now();
-
-    workouts.push({
-      id: workoutId,
-      timestamp: ts,
-      date: date,
-      name: name,
-      type: "cardio",
-      duration: Math.round(durationMin),
-      caloriesBurned: Math.round(calories),
-      notes: "Imported from " + source,
-      exercises: [],
-      protocolId: null,
-    });
-
-    cardios.push({
-      id: uid(),
-      timestamp: ts,
-      date: date,
-      workout_id: workoutId,
-      name: name,
-      duration_min: Number(durationMin.toFixed(2)),
-      distance_km: Number(distanceKm.toFixed(3)),
-      calories_burned: Math.round(calories),
-      source: source,
-      avg_pace_min_per_km: pace > 0 ? Number(pace.toFixed(2)) : 0,
-      route_points: [],
-    });
-
-    imported += 1;
-  });
-
-  if (imported > 0) {
-    saveData(KEYS.workouts, workouts);
-    saveData(KEYS.cardios, cardios);
-    if (typeof window.notifyDataChanged === "function") {
-      window.notifyDataChanged({ source: "data", reason: "import-activity", count: imported });
-    }
-  }
-
-  return imported;
-}
-
-function onActivityImportChosen(event) {
-  const file = event.target.files && event.target.files[0];
-  if (!file) return;
-  const reader = new FileReader();
-  reader.onload = function (e) {
-    try {
-      const text = String((e && e.target && e.target.result) || "");
-      const parsed = parseCsv(text);
-      const source = detectActivityImportSource(parsed.headers || [], file.name || "");
-      const count = importActivityRows(parsed.rows || [], source);
-      if (count > 0) showToast("Imported " + count + " cardio rows from " + source, "success");
-      else showToast("No usable activity rows found", "warning");
-    } catch (err) {
-      showToast("Activity import failed: " + err.message, "error");
-    }
-  };
-  reader.readAsText(file);
-  event.target.value = "";
 }
 
 function exportAllCsvFiles() {
@@ -470,36 +395,8 @@ function ensureImportTypeOptions() {
   const sel = $("dataImportType");
   if (!sel) return;
   sel.innerHTML = Object.keys(DATA_SCHEMAS)
-    .map((key) => '<option value="' + key + '">' + key + "</option>")
+    .map(key => '<option value="' + key + '">' + IMPORT_DATASET_LABELS[ENTITY_STORAGE[key]] + "</option>")
     .join("");
-}
-
-function renderImportMappingUI(headers, schemaFields) {
-  const area = $("importMappingArea");
-  if (!area) return;
-  area.innerHTML =
-    '<div class="card-title" style="margin-bottom:6px">Column mapping</div>' +
-    schemaFields
-      .map((field) => {
-        const options = ['<option value="">(skip)</option>'].concat(headers.map((h) => '<option value="' + escAttr(h) + '">' + esc(h) + "</option>"));
-        return '<div class="form-group"><label>' + field + '</label><select data-map-target="' + field + '">' + options.join("") + "</select></div>";
-      })
-      .join("") +
-    '<button class="btn btn-primary btn-block" id="commitImportBtn">Commit Import</button>';
-  schemaFields.forEach((field) => {
-    const select = area.querySelector('[data-map-target="' + field + '"]');
-    if (!select) return;
-
-    const exact = headers.find((h) => h.toLowerCase() === field.toLowerCase());
-    if (exact) {
-      select.value = exact;
-      return;
-    }
-
-    const aliases = (((IMPORT_FIELD_ALIASES[_pendingImportType] || {})[field]) || []).concat(field);
-    const aliasMatch = getHeaderAliasMatch(headers, aliases);
-    if (aliasMatch) select.value = aliasMatch;
-  });
 }
 
 function normalizeImportHeaderKey(value) {
@@ -531,366 +428,563 @@ function getHeaderAliasMatch(headers, candidates) {
   });
 }
 
-function readImportValueWithAliases(raw, candidates) {
-  if (!raw || typeof raw !== "object") return "";
-  const keys = Object.keys(raw);
-  const lookup = {};
-  keys.forEach((key) => {
-    lookup[normalizeImportHeaderKey(key)] = key;
-  });
+function importValue(value) {
+  return value !== "" && value != null;
+}
 
-  for (let i = 0; i < (candidates || []).length; i++) {
-    const actual = lookup[normalizeImportHeaderKey(candidates[i])];
-    if (!actual) continue;
-    const value = raw[actual];
-    if (value == null) continue;
-    if (typeof value === "string" && !value.trim()) continue;
-    return value;
+function importIdValid(id) {
+  return (typeof id === "string" && !!id.trim()) || (typeof id === "number" && Number.isFinite(id));
+}
+
+function importDate(value) {
+  if (!importValue(value)) return "";
+  const raw = String(value).trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+    const check = new Date(raw + "T12:00:00");
+    return Number.isFinite(+check) && localDateStr(check) === raw ? raw : "";
   }
-  return "";
+  const date = new Date(/^\d+$/.test(raw) ? Number(raw) : raw);
+  return Number.isFinite(+date) ? localDateStr(date) : "";
 }
 
-function inferMappedFieldValue(entity, field, raw) {
-  const aliases = (((IMPORT_FIELD_ALIASES[entity] || {})[field]) || []).concat(field);
-  return readImportValueWithAliases(raw, aliases);
+function importTimestamp(value, date, capturedAt) {
+  if (!importValue(value)) return date ? +new Date(date + "T12:00:00") : capturedAt;
+  const raw = String(value).trim();
+  const timestamp = /^\d+(\.\d+)?$/.test(raw) ? Number(raw) : Date.parse(raw);
+  if (!Number.isFinite(+new Date(timestamp))) throw new Error("Invalid timestamp");
+  return timestamp;
 }
 
-function coerceImportTimestamp(value) {
-  if (typeof value === "number" && Number.isFinite(value)) return value;
-  const raw = String(value || "").trim();
-  if (!raw) return Date.now();
-
-  if (/^\d+(\.\d+)?$/.test(raw)) {
-    const numeric = Number(raw);
-    if (Number.isFinite(numeric)) return numeric;
+function canonicalImportJson(value) {
+  if (Array.isArray(value)) return "[" + value.map(canonicalImportJson).join(",") + "]";
+  if (value && typeof value === "object") {
+    return "{" + Object.keys(value).sort().map(key => JSON.stringify(key) + ":" + canonicalImportJson(value[key])).join(",") + "}";
   }
-
-  const parsed = Date.parse(raw);
-  if (Number.isFinite(parsed)) return parsed;
-  return Date.now();
+  return JSON.stringify(value);
 }
 
-function transformMappedRows(entity) {
-  const schema = DATA_SCHEMAS[entity] || [];
-  const map = {};
-  const area = $("importMappingArea");
-  schema.forEach((field) => {
-    const sel = area ? area.querySelector('[data-map-target="' + field + '"]') : null;
-    map[field] = sel ? sel.value : field;
-  });
-  return _pendingImportRows.map((raw) => {
-    const out = {};
-    schema.forEach((field) => {
-      const src = map[field];
-      let value = src ? raw[src] : "";
-      if (value == null || (typeof value === "string" && !value.trim())) {
-        value = inferMappedFieldValue(entity, field, raw);
+async function makeImportId(kind, record) {
+  const bytes = new TextEncoder().encode(canonicalImportJson(record));
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+  return "import-" + kind + "-" + Array.from(digest, byte => byte.toString(16).padStart(2, "0")).join("");
+}
+
+function assertSupportedImportFormat(headers) {
+  const fields = new Set(headers.map(normalizeImportHeaderKey));
+  if (["starttime", "exercisetitle", "setindex"].every(field => fields.has(field))) {
+    throw new Error("Hevy set-by-set exports are unsupported. Choose a FitOne CSV or JSON file.");
+  }
+}
+
+function renderColumnMapping(area, headers, fields, attribute, kind) {
+  const options = '<option value="">Skip</option>' +
+    headers.map(header => '<option value="' + escAttr(header) + '">' + esc(header) + '</option>').join("");
+  area.innerHTML = '<div class="card-title">Column mapping</div>' + fields.map(field =>
+    '<label class="form-group import-column"><span>' + esc(field) + '</span><select ' +
+    attribute + '="' + escAttr(field) + '">' + options + '</select></label>').join("");
+  for (const field of fields) {
+    const aliases = (IMPORT_FIELD_ALIASES[kind] || {})[field] || [];
+    const exact = headers.find(header => header.toLowerCase() === field.toLowerCase());
+    const match = exact || getHeaderAliasMatch(headers, [field]) || getHeaderAliasMatch(headers, aliases);
+    if (match) {
+      const select = area.querySelector('[' + attribute + '="' + field + '"]');
+      select.value = match;
+      select.dataset.autoMapped = "1";
+    }
+  }
+}
+
+function readColumnMapping(area, attribute) {
+  return Object.fromEntries(Array.from(area.querySelectorAll("[" + attribute + "]"), select =>
+    [select.getAttribute(attribute), { column: select.value, automatic: select.dataset.autoMapped === "1" }]));
+}
+
+const IMPORT_NUMERIC_FIELDS = {
+  workouts: ["duration_min", "calories_burned"],
+  strength_sets: ["set_index", "reps", "weight_kg", "target_reps", "target_weight", "target_rpe", "effective_load"],
+  cardios: ["duration_min", "distance_km", "calories_burned"],
+  measurements: ["weight", "body_fat", "waist", "chest", "arms", "legs"],
+  food_items: ["calories", "protein", "carbs", "fat", "fiber", "sugar", "sodium"],
+  food_logs: ["calories", "protein", "carbs", "fat", "fiber", "sugar", "sodium"],
+  protocols: ["version"],
+};
+
+function numberForImport(value, field) {
+  const number = (typeof value === "number" || (typeof value === "string" && value.trim())) ? Number(value) : NaN;
+  if (!Number.isFinite(number) || number < 0) throw new Error("Invalid " + field);
+  return number;
+}
+
+const IMPORT_REQUIRED_NAMES = {
+  workouts: "name", strength_sets: "exercise_name", photos: "uri", food_items: "name",
+  food_logs: "food_name", protocols: "name",
+};
+
+async function mapEntityImportRow(raw, entity, mapping, json, capturedAt) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new Error("Expected an object or a complete CSV row");
+  const row = json ? { ...raw } : {};
+  for (const [field, { column, automatic }] of Object.entries(mapping)) {
+    delete row[field];
+    if (!column) continue;
+    let source = column;
+    if (json && automatic && !importValue(raw[source])) {
+      const aliases = (IMPORT_FIELD_ALIASES[entity] || {})[field] || [];
+      source = getHeaderAliasMatch(Object.keys(raw).filter(key => importValue(raw[key])), [field, ...aliases]);
+    }
+    if (source && Object.hasOwn(raw, source)) {
+      row[field] = typeof raw[source] === "string" && !json ? raw[source].trim() : raw[source];
+    }
+  }
+  const required = IMPORT_REQUIRED_NAMES[entity];
+  if (required && (typeof row[required] !== "string" || !row[required].trim())) throw new Error("Missing " + required);
+  for (const field of IMPORT_NUMERIC_FIELDS[entity] || []) {
+    if (importValue(row[field])) row[field] = numberForImport(row[field], field);
+    else delete row[field];
+  }
+  if (entity === "measurements" && !["weight", "body_fat", "bodyFat", "waist", "chest", "arms", "legs"].some(field => importValue(row[field]))) {
+    throw new Error("Missing a body measurement");
+  }
+  if (entity === "workouts") {
+    row.type = row.type || "strength";
+    row.duration = row.duration_min ?? row.duration ?? 0;
+    row.caloriesBurned = row.calories_burned ?? row.caloriesBurned ?? 0;
+    row.protocolId = importValue(row.protocol_id) ? row.protocol_id : (row.protocolId ?? null);
+    if (row.exercises != null && (!Array.isArray(row.exercises) || row.exercises.some(ex => !ex || typeof ex.name !== "string"))) {
+      throw new Error("Invalid workout exercises");
+    }
+    row.exercises = row.exercises || [];
+  }
+  if (entity === "measurements" && row.body_fat != null) row.bodyFat = row.body_fat;
+  if (entity === "protocols") {
+    row.baseRoutineId = importValue(row.base_routine_id) ? row.base_routine_id : (row.baseRoutineId ?? null);
+    for (const field of ["exercises", "plannedSets"]) {
+      if (row[field] != null && (!Array.isArray(row[field]) || row[field].some(item => !item || typeof item !== "object"))) {
+        throw new Error("Invalid " + field);
       }
-      out[field] = value;
-    });
-    if (!out.id) out.id = uid();
-    if (!out.timestamp) out.timestamp = coerceImportTimestamp(inferMappedFieldValue(entity, "timestamp", raw));
-    return out;
-  });
+    }
+  }
+  if (["workouts", "measurements"].includes(entity) && row.weight_unit) row.weightUnit = row.weight_unit;
+  if (entity === "food_logs") {
+    row.name = row.food_name;
+    row.meal = row.meal || "snack";
+    for (const field of IMPORT_NUMERIC_FIELDS.food_logs) row[field] ??= 0;
+  }
+  const date = importDate(row.date);
+  if (importValue(row.date) && !date) throw new Error("Invalid date");
+  const timestamp = importTimestamp(row.timestamp, date, capturedAt);
+  if (DATA_SCHEMAS[entity].includes("date")) {
+    if (!date && !importValue(row.timestamp)) throw new Error("Missing date or timestamp");
+    row.date = date || localDateStr(new Date(timestamp));
+  }
+  if (!importValue(row.id)) {
+    const { id, timestamp: suppliedTime, ...identity } = row;
+    row.id = await makeImportId(entity, { ...identity, time: suppliedTime ? timestamp : null });
+  }
+  if (!importIdValid(row.id)) throw new Error("Invalid ID");
+  row.timestamp = timestamp;
+  return { [ENTITY_STORAGE[entity]]: row };
 }
 
-function normalizeEntityRow(entity, row) {
-  const out = { ...row };
-
-  if (entity === "workouts") {
-    out.name = String(out.name || inferMappedFieldValue(entity, "name", row) || "").trim();
-    out.date = normalizeActivityDate(out.date || inferMappedFieldValue(entity, "date", row));
-    if (!out.type) out.type = String(inferMappedFieldValue(entity, "type", row) || "strength").trim() || "strength";
-    if (out.duration_min === "" || out.duration_min == null) {
-      out.duration_min = inferMappedFieldValue(entity, "duration_min", row);
-    }
-    if (out.calories_burned === "" || out.calories_burned == null) {
-      out.calories_burned = inferMappedFieldValue(entity, "calories_burned", row);
-    }
-  }
-
-  if (entity === "food_logs") {
-    const canonicalFoodName = String(out.food_name || out.name || inferMappedFieldValue(entity, "food_name", row) || "").trim();
-    out.food_name = canonicalFoodName;
-    out.name = canonicalFoodName;
-    out.meal = String(out.meal || inferMappedFieldValue(entity, "meal", row) || "").trim();
-    out.date = normalizeActivityDate(out.date || inferMappedFieldValue(entity, "date", row) || out.timestamp);
-  }
-
-  const numFields = {
-    workouts: ["duration_min", "calories_burned"],
-    strength_sets: ["set_index", "reps", "weight_kg", "target_reps", "target_weight", "target_rpe", "effective_load"],
-    cardios: ["duration_min", "distance_km", "calories_burned"],
-    measurements: ["weight", "body_fat", "waist", "chest", "arms", "legs"],
-    food_items: ["calories", "protein", "carbs", "fat", "fiber", "sugar", "sodium"],
-    food_logs: ["calories", "protein", "carbs", "fat", "fiber", "sugar", "sodium"],
-    protocols: ["version"],
+async function mapActivityImportRow(raw, source) {
+  if (!raw) throw new Error("Incomplete CSV row");
+  const value = (...fields) => String(activityRowValue(raw, fields)).trim();
+  const originalDate = value("Activity Date", "Date", "Start Time", "start_time");
+  const date = importDate(originalDate);
+  if (!date) throw new Error("Missing or invalid activity date");
+  const duration = value("Moving Time", "Elapsed Time", "Duration", "Time");
+  let durationMin = parseDurationToMinutes(duration);
+  if (source === "strava" && /^\d+(\.\d+)?$/.test(duration)) durationMin /= 60;
+  const km = value("Distance (km)", "distance_km");
+  const meters = value("Distance (m)", "distance_m");
+  const miles = value("Distance (mi)", "distance_mi");
+  const distanceKm = [km, meters, miles].some(importValue)
+    ? importValue(km) ? numberForImport(km, "distance") : importValue(meters) ? numberForImport(meters, "distance") / 1000 : numberForImport(miles, "distance") * 1.609344
+    : numberForImport(value("Distance") || 0, "distance");
+  const calories = numberForImport(value("Calories", "Energy") || 0, "calories");
+  if (!durationMin && !distanceKm && !calories) throw new Error("Missing activity duration, distance or calories");
+  const name = String(value("Activity Name", "Title", "Workout Name", "Name") || "Cardio Session").trim();
+  const timestamp = /^\d{4}-\d{2}-\d{2}$/.test(originalDate) ? importTimestamp("", date) : importTimestamp(originalDate, date);
+  const identity = value("Activity ID", "activity_id", "ID") || { name, timestamp, durationMin, distanceKm, calories };
+  const workoutId = await makeImportId("activity", { source, identity });
+  return {
+    [KEYS.workouts]: {
+      id: workoutId, timestamp, date, name, type: "cardio", duration: Math.round(durationMin),
+      caloriesBurned: Math.round(calories), notes: "Imported from " + source, exercises: [], protocolId: null,
+    },
+    [KEYS.cardios]: {
+      id: workoutId + "-cardio", timestamp, date, workout_id: workoutId, name, source,
+      duration_min: Number(durationMin.toFixed(2)), distance_km: Number(distanceKm.toFixed(3)),
+      calories_burned: Math.round(calories), avg_pace_min_per_km: distanceKm ? Number((durationMin / distanceKm).toFixed(2)) : 0,
+      route_points: [],
+    },
   };
-  (numFields[entity] || []).forEach((field) => {
-    if (out[field] === "" || out[field] == null) return;
-    const parsed = Number(out[field]);
-    out[field] = Number.isFinite(parsed) ? parsed : 0;
-  });
-
-  if (out.timestamp === "" || out.timestamp == null) {
-    out.timestamp = coerceImportTimestamp(inferMappedFieldValue(entity, "timestamp", row));
-  } else {
-    out.timestamp = coerceImportTimestamp(out.timestamp);
-  }
-
-  if (["workouts", "strength_sets", "measurements", "food_logs", "day_plans"].includes(entity)) {
-    out.date = normalizeActivityDate(out.date || out.timestamp);
-  }
-
-  if (entity === "workouts") {
-    if (!out.name) out.name = "Workout " + out.date;
-    out.duration = Number(out.duration_min) || Number(out.duration) || 0;
-    out.caloriesBurned = Number(out.calories_burned) || Number(out.caloriesBurned) || 0;
-    out.protocolId = out.protocolId || out.protocol_id || null;
-    if (!Array.isArray(out.exercises)) out.exercises = [];
-  }
-
-  if (entity === "food_logs") {
-    if (!out.food_name) out.food_name = "Imported Food";
-    out.name = out.food_name;
-    if (!out.meal) out.meal = "snack";
-  }
-
-  if (!out.id) out.id = uid();
-  return out;
 }
 
-function validateEntityRows(entity, rows) {
+async function mapProgramImport(file, mapping) {
+  const groups = new Map();
   const errors = [];
-  const valid = [];
-  rows.forEach((row, idx) => {
-    const normalized = normalizeEntityRow(entity, row);
-    if (!normalized.id) {
-      errors.push("Row " + (idx + 1) + ": missing id");
-      return;
-    }
-    if (!normalized.timestamp) {
-      errors.push("Row " + (idx + 1) + ": missing timestamp");
-      return;
-    }
-    if (["workouts", "strength_sets", "measurements", "food_logs", "day_plans"].includes(entity) && !normalized.date) {
-      errors.push("Row " + (idx + 1) + ": missing date");
-      return;
-    }
-    if (entity === "strength_sets" && !normalized.exercise_name) {
-      errors.push("Row " + (idx + 1) + ": missing exercise_name");
-      return;
-    }
-    if (entity === "workouts" && !normalized.name) {
-      errors.push("Row " + (idx + 1) + ": missing workout name");
-      return;
-    }
-    valid.push(normalized);
-  });
-  return { valid, errors };
-}
-
-async function commitImport(entity, mappedRows) {
-  const key = ENTITY_STORAGE[entity];
-  if (!key) return;
-  const validation = validateEntityRows(entity, mappedRows || []);
-  if (!validation.valid.length) {
-    showToast("No valid records to import", "error");
-    if ($("importSummary")) {
-      $("importSummary").textContent = "Import failed. " + (validation.errors[0] || "No valid rows.");
-    }
-    return;
-  }
-  const mode = $("dataImportMode") ? $("dataImportMode").value : "merge";
-  const replace = mode === "replace";
-  const normalized = entity === "food_logs" ? validation.valid.map((f) => ({
-    id: f.id,
-    timestamp: coerceImportTimestamp(f.timestamp),
-    date: normalizeActivityDate(f.date || f.timestamp),
-    meal: String(f.meal || "snack").trim() || "snack",
-    name: String(f.food_name || f.name || "Imported Food").trim() || "Imported Food",
-    serving: f.serving,
-    calories: Number(f.calories) || 0,
-    protein: Number(f.protein) || 0,
-    carbs: Number(f.carbs) || 0,
-    fat: Number(f.fat) || 0,
-    fiber: Number(f.fiber) || 0,
-    sugar: Number(f.sugar) || 0,
-    sodium: Number(f.sodium) || 0,
-  })) : validation.valid;
-  const update = current => {
-    if (replace) return normalized;
-    const identity = row => row.id || (row.date + "|" + (row.name || ""));
-    const seen = new Set(current.map(identity));
-    return current.concat(normalized.filter(row => !seen.has(identity(row))));
-  };
-  if ((key === KEYS.food || key === KEYS.body) && typeof changeLogEntries === "function") {
+  file.rows.forEach((raw, index) => {
     try {
-      await changeLogEntries(key, update, { replace });
-    } catch {
-      const message = "Could not save the import. Try again.";
-      if ($("importSummary")) $("importSummary").textContent = message;
-      showToast(message, "error");
-      return;
-    }
-  } else {
-    saveData(key, update(loadData(key)));
-  }
-  const summary =
-    "Imported " + validation.valid.length + " valid records into " + entity +
-    " (" + mode + ")" +
-    (validation.errors.length ? "; skipped " + validation.errors.length + " invalid rows." : ".");
-  if ($("importSummary")) $("importSummary").textContent = summary;
-  if (typeof window.notifyDataChanged === "function") {
-    window.notifyDataChanged({ source: "data", reason: "commitImport", entity, mode });
-  } else {
-    refreshToday();
-    refreshLog();
-  }
-  showToast(summary);
-}
-
-function onImportFileChosen(event) {
-  const file = event.target.files[0];
-  if (!file) return;
-  const entity = $("dataImportType") ? $("dataImportType").value : "workouts";
-  _pendingImportType = entity;
-  const reader = new FileReader();
-  reader.onload = (e) => {
-    const text = String(e.target.result || "");
-    try {
-      if (file.name.toLowerCase().endsWith(".json")) {
-        const parsed = JSON.parse(text);
-        const rows = Array.isArray(parsed) ? parsed : parsed.entities && parsed.entities[entity] ? parsed.entities[entity] : [];
-        if (!Array.isArray(rows)) throw new Error("JSON must be array or global export format");
-        _pendingImportRows = rows;
-        _pendingImportHeaders = Object.keys(rows[0] || {});
-      } else {
-        const csv = parseCsv(text);
-        _pendingImportRows = csv.rows;
-        _pendingImportHeaders = csv.headers;
-      }
-      renderImportMappingUI(_pendingImportHeaders, DATA_SCHEMAS[entity]);
-      if ($("importSummary")) $("importSummary").textContent = "Loaded " + _pendingImportRows.length + " rows. Review mapping, then commit.";
-    } catch (err) {
-      showToast("Import parse failed: " + err.message, "error");
-    }
-  };
-  reader.readAsText(file);
-  event.target.value = "";
-}
-
-function parseProgramRows(rows, mapping) {
-  const grouped = {};
-  rows.forEach((row) => {
-    const exercise = row[mapping.Exercise] || "";
-    if (!exercise.trim()) return;
-    const name = row[mapping.ProgramName] || "Imported Program";
-    const week = row[mapping.Week] || "1";
-    const day = row[mapping.Day] || "1";
-    const key = name + "|W" + week + "|D" + day;
-    if (!grouped[key]) {
-      grouped[key] = {
-        id: uid(),
-        name: name + " - W" + week + "D" + day,
-        description: "Imported from spreadsheet",
-        exercises: [],
-        plannedSets: [],
-        version: 1,
-        baseRoutineId: null,
-        createdAt: Date.now(),
+      if (!raw) throw new Error("Incomplete CSV row");
+      const read = field => (raw[mapping[field]?.column] || "").trim();
+      const exerciseName = read("Exercise");
+      if (!exerciseName) throw new Error("Missing Exercise");
+      const name = read("ProgramName") || "Imported Program";
+      const week = read("Week") || "1";
+      const day = read("Day") || "1";
+      const groupKey = JSON.stringify([name, week, day]);
+      const sets = groups.get(groupKey)?.sets || [];
+      const number = field => importValue(read(field)) ? numberForImport(read(field), field) : null;
+      const set = {
+        exerciseId: exerciseName.toLowerCase(), exerciseName, setIndex: number("Set") ?? sets.length + 1,
+        targetReps: number("Reps"), targetWeight: number("Weight"), targetRPE: number("RPE"),
       };
+      sets.push(set);
+      groups.set(groupKey, { name: name + " - W" + week + "D" + day, sets });
+    } catch (error) {
+      errors.push("Row " + (index + 1) + " · " + error.message);
     }
-    const setIndex = Number(row[mapping.Set]) || grouped[key].plannedSets.length + 1;
-    grouped[key].plannedSets.push({
-      id: uid(),
-      exerciseId: exercise.trim().toLowerCase(),
-      exerciseName: exercise.trim(),
-      setIndex,
-      targetReps: row[mapping.Reps] ? Number(row[mapping.Reps]) : null,
-      targetWeight: row[mapping.Weight] ? Number(row[mapping.Weight]) : null,
-      targetRPE: row[mapping.RPE] ? Number(row[mapping.RPE]) : null,
-    });
-    grouped[key].exercises.push({
-      name: exercise.trim(),
-      sets: setIndex,
-      reps: row[mapping.Reps] ? Number(row[mapping.Reps]) : 0,
-      weight: row[mapping.Weight] ? Number(row[mapping.Weight]) : 0,
-    });
   });
-  return Object.values(grouped);
-}
-
-function renderProgramMappingUI(headers) {
-  const box = $("programImportPreview");
-  if (!box) return;
-  box.innerHTML =
-    '<div class="card-title" style="margin-bottom:6px">Program column mapping</div>' +
-    PROGRAM_SCHEMA_FIELDS.map((field) => {
-      const options = ['<option value="">(skip)</option>']
-        .concat(headers.map((h) => '<option value="' + escAttr(h) + '">' + esc(h) + "</option>"));
-      return '<div class="form-group"><label>' + field + '</label><select data-program-map="' + field + '">' + options.join("") + "</select></div>";
-    }).join("") +
-    '<button class="btn btn-outline btn-block" id="previewProgramImportBtn">Preview Program Import</button>';
-
-  PROGRAM_SCHEMA_FIELDS.forEach((field) => {
-    const exact = headers.find((h) => h.toLowerCase() === field.toLowerCase());
-    const select = box.querySelector('[data-program-map="' + field + '"]');
-    if (select && exact) select.value = exact;
-  });
-}
-
-function getProgramMappingFromUI() {
-  const map = {};
-  PROGRAM_SCHEMA_FIELDS.forEach((field) => {
-    const select = document.querySelector('[data-program-map="' + field + '"]');
-    map[field] = select ? select.value : "";
-  });
-  return map;
-}
-
-function renderProgramPreview(routines) {
-  const box = $("programImportPreview");
-  if (!box) return;
-  if (!routines.length) {
-    box.innerHTML = '<div class="text-xs">No valid rows found in CSV.</div>';
-    return;
+  const candidates = [];
+  for (const { name, sets } of groups.values()) {
+    const id = await makeImportId("program", { name, sets });
+    candidates.push({ rows: { [KEYS.protocols]: {
+      id, name, description: "Imported from spreadsheet", version: 1, baseRoutineId: null, createdAt: file.capturedAt,
+      plannedSets: sets.map((set, index) => ({ ...set, id: id + "-" + (index + 1) })),
+      exercises: sets.map(set => ({
+        name: set.exerciseName, sets: set.setIndex, reps: set.targetReps ?? 0, weight: set.targetWeight ?? 0,
+      })),
+    } } });
   }
-  box.innerHTML =
-    '<div class="text-xs mb-8">Preview: ' + routines.length + " routines will be created.</div>" +
-    routines
-      .slice(0, 4)
-      .map((r) => '<div class="text-xs">• ' + esc(r.name) + " (" + r.plannedSets.length + " planned sets)</div>")
-      .join("") +
-    '<button class="btn btn-primary btn-block mt-8" id="commitProgramImportBtn">Import Program</button>';
+  return { candidates, errors };
 }
 
-function handleProgramFile(event) {
-  const file = event.target.files[0];
-  if (!file) return;
-  const reader = new FileReader();
-  reader.onload = (e) => {
-    const csv = parseCsv(String(e.target.result || ""));
-    _pendingProgramHeaders = csv.headers || [];
-    _pendingImportRows = csv.rows || [];
-    renderProgramMappingUI(_pendingProgramHeaders);
+async function mapImportCandidates(file, mapping) {
+  if (file.kind === "program") return mapProgramImport(file, mapping);
+  const candidates = [];
+  const errors = [];
+  for (const [index, row] of file.rows.entries()) {
+    try {
+      const rows = file.kind === "activity"
+        ? await mapActivityImportRow(row, file.source)
+        : await mapEntityImportRow(row, file.entity, mapping, file.json, file.capturedAt);
+      candidates.push({ rows, index });
+    } catch (error) {
+      errors.push("Row " + (index + 1) + " · " + error.message);
+    }
+  }
+  return { candidates, errors };
+}
+
+function importRecordKeys(file, replace) {
+  if (file.kind === "activity") return [KEYS.workouts, KEYS.cardios];
+  if (file.kind === "program") return [KEYS.protocols];
+  const key = ENTITY_STORAGE[file.entity];
+  if (key === KEYS.workouts && replace) return [key, KEYS.strengthSets, KEYS.cardios];
+  if (key === KEYS.protocols && replace) return [key, KEYS.workouts, KEYS.dayPlans, KEYS.trainingPlan];
+  if (key === KEYS.strengthSets || key === KEYS.cardios) return [key, KEYS.workouts];
+  return [key];
+}
+
+function sameImportRecords(left, right) {
+  if (Object.is(left, right)) return true;
+  if (!left || !right || typeof left !== "object" || typeof right !== "object") return false;
+  if (Object.getPrototypeOf(left) !== Object.getPrototypeOf(right)) return false;
+  if (left instanceof Date) return Object.is(+left, +right);
+  if (!Array.isArray(left) && Object.getPrototypeOf(left) !== Object.prototype) return false;
+  if (Array.isArray(left) && left.length !== right.length) return false;
+  const keys = Object.keys(left);
+  return keys.length === Object.keys(right).length &&
+    keys.every(key => Object.hasOwn(right, key) && sameImportRecords(left[key], right[key]));
+}
+
+function freezeImportPlan(value) {
+  if (value && typeof value === "object" && !Object.isFrozen(value)) {
+    for (const child of Object.values(value)) freezeImportPlan(child);
+    Object.freeze(value);
+  }
+  return value;
+}
+
+function planImportChanges(file, replace, keys, current, mapped) {
+  const primary = keys[0];
+  const next = { ...current };
+  const ids = Object.fromEntries(keys.map(key => [key, new Set((replace && key === primary ? [] : current[key]).map(row => row.id))]));
+  const errors = mapped.errors.slice();
+  const added = [];
+  let duplicates = 0;
+  for (const { rows, index } of mapped.candidates) {
+    const entries = Object.entries(rows);
+    const link = rows[primary].workout_id;
+    if (file.kind === "entity" && [KEYS.strengthSets, KEYS.cardios].includes(primary) &&
+        importValue(link) && !ids[KEYS.workouts].has(link)) {
+      errors.push("Row " + (index + 1) + " · Linked workout is missing. Import workouts first.");
+      continue;
+    }
+    if (entries.some(([key, row]) => ids[key].has(row.id))) {
+      duplicates++;
+      continue;
+    }
+    added.push(rows[primary]);
+    for (const [key, row] of entries) {
+      if (next[key] === current[key]) next[key] = replace && key === primary ? [] : current[key].slice();
+      next[key].push(row);
+      ids[key].add(row.id);
+    }
+  }
+  const removed = {};
+  let overwritten = 0;
+  let blocked = replace && errors.length ? "Fix invalid rows before replacing records, or choose Merge." : "";
+  if (replace && added.length) {
+    overwritten = current[primary].filter(row => ids[primary].has(row.id)).length;
+    removed[primary] = current[primary].length - overwritten;
+    const removedIds = new Set(current[primary].filter(row => !ids[primary].has(row.id)).map(row => row.id));
+    if (primary === KEYS.workouts) {
+      for (const key of [KEYS.strengthSets, KEYS.cardios]) {
+        const retained = current[key].filter(row => !removedIds.has(row.workout_id));
+        removed[key] = current[key].length - retained.length;
+        if (removed[key]) next[key] = retained;
+      }
+    }
+    if (primary === KEYS.protocols && keys.slice(1).some(key => current[key].some(row => removedIds.has(row.protocolId ?? row.protocol_id)))) {
+      blocked = "Replace would remove routines used by workouts or plans. Choose Merge or remove those links first.";
+    }
+  }
+  return freezeImportPlan({
+    keys: keys.slice(), before: current, after: next,
+    mode: replace ? "replace" : "merge", kind: file.kind, entity: file.entity,
+    source: file.source, count: added.length, duplicates, invalid: errors.length,
+    errors: errors.slice(0, 8), removed, overwritten, blocked,
+    names: added.slice(0, 4).map(row => row.name || row.exercise_name || row.date || String(row.id)),
+    routineIds: file.kind === "program" ? added.map(row => row.id) : [],
+  });
+}
+
+const IMPORT_DATASET_LABELS = {
+  [KEYS.workouts]: "workouts", [KEYS.strengthSets]: "strength sets", [KEYS.cardios]: "cardio details",
+  [KEYS.body]: "body measurements", [KEYS.photos]: "photos", [KEYS.foodItems]: "food items",
+  [KEYS.food]: "food logs", [KEYS.protocols]: "routines", [KEYS.dayPlans]: "day plans",
+};
+
+const _previewVersion = { data: 0, program: 0 };
+
+function setImportPreview(channel, preview) {
+  if (channel === "program") _programPreview = preview;
+  else _importPreview = preview;
+}
+
+function importResultBox(channel) {
+  return $(channel === "program" ? "programImportResult" : "importSummary");
+}
+
+function renderImportResult(channel, preview) {
+  const box = importResultBox(channel);
+  if (!box) return;
+  const singular = preview.count === 1;
+  const unit = preview.kind === "program" ? (singular ? "routine" : "routines")
+    : preview.kind === "activity" ? (singular ? "activity" : "activities") : (singular ? "record" : "records");
+  box.replaceChildren();
+  const line = text => {
+    const node = document.createElement("p");
+    node.textContent = text;
+    box.append(node);
   };
-  reader.readAsText(file);
-  event.target.value = "";
+  line((preview.mode === "replace" ? "Replace preview" : "Merge preview") +
+    " · " + preview.count + " " + unit + " to write · " + preview.duplicates + " duplicate · " + preview.invalid + " invalid");
+  if (preview.kind === "program") line("Counts show routines to write and invalid CSV rows.");
+  if (preview.kind === "activity") line("Distance without a unit is read as kilometres. Use Distance (mi) or Distance (m) for other units.");
+  if (preview.mode === "replace" && preview.count) {
+    line("Remove: " + Object.entries(preview.removed)
+      .map(([key, count]) => count + " " + IMPORT_DATASET_LABELS[key]).join(", ") + ".");
+    line("Overwrite " + preview.overwritten + " existing records. Add " + (preview.count - preview.overwritten) + " new records.");
+    line("FitOne will keep the latest pre-Replace snapshot in this browser. Clearing browser data removes it.");
+  }
+  if (preview.blocked) line(preview.blocked);
+  if (preview.names.length) line("Preview includes " + preview.names.join(", ") + ".");
+  for (const reason of preview.errors) line(reason);
+  if (!preview.count || preview.blocked) return;
+  const button = document.createElement("button");
+  button.id = channel === "program" ? "commitProgramImportBtn" : "commitImportBtn";
+  button.className = "btn btn-primary btn-block mt-8";
+  button.textContent = preview.mode === "replace" ? "Confirm Replace" : "Confirm Import";
+  box.append(button);
 }
 
-function commitProgramImport() {
-  if (!_pendingProgramRows.length) {
-    showToast("No program preview available", "error");
-    return;
+async function previewSelectedImport(channel) {
+  const file = channel === "program" ? _programFileData : _importFileData;
+  const box = importResultBox(channel);
+  if (!file || !box || typeof transactImportRecords !== "function") return;
+  const version = ++_previewVersion[channel];
+  setImportPreview(channel, null);
+  box.textContent = "Preparing preview…";
+  const replace = file.kind === "entity" && $("dataImportMode").value === "replace";
+  const keys = importRecordKeys(file, replace);
+  try {
+    const mapping = channel === "program" ? readColumnMapping($("programImportPreview"), "data-program-map")
+      : readColumnMapping($("importMappingArea"), "data-map-target");
+    const mapped = await mapImportCandidates(file, mapping);
+    const preview = await transactImportRecords(keys, current => planImportChanges(file, replace, keys, current, mapped), { readOnly: true });
+    if (version !== _previewVersion[channel]) return;
+    setImportPreview(channel, preview);
+    renderImportResult(channel, preview);
+  } catch (error) {
+    if (version === _previewVersion[channel]) box.textContent = error.message;
   }
-  const protocols = loadData(KEYS.protocols);
-  const merged = protocols.concat(_pendingProgramRows);
-  saveData(KEYS.protocols, merged);
-  window._highlightRoutineIds = _pendingProgramRows.map((r) => r.id);
-  showToast("Program imported: " + _pendingProgramRows.length + " routines");
-  document.querySelector('[data-tab="protocols"]').click();
-  refreshProtocols();
+}
+
+async function handleStudioFile(event, kind) {
+  const file = event.target.files?.[0];
+  event.target.value = "";
+  if (!file) return;
+  const channel = kind === "program" ? "program" : "data";
+  const box = importResultBox(channel);
+  if (!box) return;
+  const area = $(channel === "program" ? "programImportPreview" : "importMappingArea");
+  const entity = $("dataImportType")?.value;
+  const version = ++_fileReadVersion[channel];
+  ++_previewVersion[channel];
+  setImportPreview(channel, null);
+  if (channel === "program") _programFileData = null;
+  else _importFileData = null;
+  area.replaceChildren();
+  box.textContent = "Reading file…";
+  try {
+    const content = await file.text();
+    if (version !== _fileReadVersion[channel]) return;
+    const json = kind === "entity" && /\.json$/i.test(file.name);
+    let parsed;
+    if (json) {
+      const payload = JSON.parse(content.replace(/^\uFEFF/, ""));
+      const rows = Array.isArray(payload) ? payload : payload?.entities?.[entity];
+      if (!Array.isArray(rows)) throw new Error("Choose the dataset contained in this JSON file.");
+      parsed = { rows, headers: [...new Set(rows.flatMap(row => row && typeof row === "object" && !Array.isArray(row) ? Object.keys(row) : []))] };
+    } else {
+      parsed = parseCsv(content);
+    }
+    assertSupportedImportFormat(parsed.headers);
+    if (!parsed.rows.length) throw new Error("The selected dataset has no rows.");
+    const pending = { ...parsed, json, kind, entity, capturedAt: Date.now(), source: detectActivityImportSource(parsed.headers, file.name) };
+    if (channel === "program") {
+      _programFileData = pending;
+      renderColumnMapping(area, parsed.headers, PROGRAM_SCHEMA_FIELDS, "data-program-map", kind);
+    } else {
+      _importFileData = pending;
+      if (kind === "entity") renderColumnMapping(area, parsed.headers, DATA_SCHEMAS[entity], "data-map-target", entity);
+    }
+    await previewSelectedImport(channel);
+  } catch (error) {
+    if (version === _fileReadVersion[channel]) box.textContent = error.message;
+  }
+}
+
+function renderImportRecovery(snapshot = loadData(KEYS.importRecovery)[0]) {
+  const text = $("importRecoveryStatus");
+  if (!text) return;
+  text.textContent = snapshot
+    ? "Latest pre-Replace snapshot: " + IMPORT_DATASET_LABELS[snapshot.keys[0]] + ", " + new Date(snapshot.at).toLocaleString() + "."
+    : "No pre-Replace snapshot saved in this browser.";
+  $("reviewImportRecoveryBtn").hidden = !snapshot;
+  $("confirmImportRecoveryBtn").hidden = !_recoveryPreview;
+}
+
+function assignChangedImportRows(current, next) {
+  for (const [key, rows] of Object.entries(next)) {
+    if (!sameImportRecords(current[key], rows)) current[key] = rows;
+  }
+}
+
+async function commitSelectedImport(channel) {
+  const preview = channel === "program" ? _programPreview : _importPreview;
+  if (_importBusy || !preview?.count || preview.blocked) return;
+  _importBusy = true;
+  const box = importResultBox(channel);
+  const button = box.querySelector("button");
+  if (button) button.disabled = true;
+  const replace = preview.mode === "replace";
+  const version = _previewVersion[channel];
+  try {
+    const keys = replace ? [...preview.keys, KEYS.importRecovery] : preview.keys;
+    await transactImportRecords(keys, current => {
+      if (version !== _previewVersion[channel]) throw new Error("The mapping or import mode changed. Review the new preview.");
+      const compared = Object.fromEntries(preview.keys.map(key => [key, current[key]]));
+      if (!sameImportRecords(compared, preview.before)) throw new Error("Records changed. Review the refreshed preview before importing.");
+      assignChangedImportRows(current, preview.after);
+      if (replace) current[KEYS.importRecovery] = [{
+        id: uid(), at: Date.now(), keys: preview.keys, before: compared, after: preview.after,
+      }];
+    });
+    setImportPreview(channel, null);
+    const unit = preview.kind === "program" ? "routine" : preview.kind === "activity" ? "activity" : "record";
+    const label = preview.count === 1 ? unit : unit === "activity" ? "activities" : unit + "s";
+    box.textContent = "Imported " + preview.count + " " + label + ".";
+    _recoveryPreview = null;
+    renderImportRecovery();
+    if (preview.kind === "program") {
+      window._highlightRoutineIds = preview.routineIds;
+      if (typeof window.goToWorkoutLibrary === "function") window.goToWorkoutLibrary();
+    }
+    emitDataChange(preview.kind === "activity"
+      ? { source: "data", reason: "import-activity", count: preview.count }
+      : { source: "data", reason: "commitImport", entity: preview.entity, mode: preview.mode });
+    showToast(box.textContent, "success");
+  } catch (error) {
+    if (version === _previewVersion[channel]) {
+      // A failed commit always requires a fresh preview, even when storage later recovers.
+      await previewSelectedImport(channel);
+      const line = document.createElement("p");
+      line.textContent = "Import was not saved. " + error.message;
+      box.prepend(line);
+    }
+  } finally {
+    _importBusy = false;
+  }
+}
+
+async function reviewImportRecovery() {
+  const box = $("importRecoveryMessage");
+  _recoveryPreview = null;
+  try {
+    const [snapshot] = await transactImportRecords([KEYS.importRecovery], current => current[KEYS.importRecovery], { readOnly: true });
+    if (!snapshot) throw new Error("No recovery snapshot is available.");
+    _recoveryPreview = snapshot.id;
+    renderImportRecovery(snapshot);
+    const restoredKeys = snapshot.keys.filter(key => !sameImportRecords(snapshot.before[key], snapshot.after[key]));
+    box.textContent = "Restore the previous " + restoredKeys.map(key =>
+      snapshot.before[key].length + " " + IMPORT_DATASET_LABELS[key]).join(", ") +
+      ". This reverses the last Replace if its datasets and linked records are unchanged.";
+  } catch (error) {
+    renderImportRecovery();
+    box.textContent = error.message;
+  }
+}
+
+async function restoreImportRecovery() {
+  if (_importBusy || !_recoveryPreview) return;
+  _importBusy = true;
+  const requestedId = _recoveryPreview;
+  const box = $("importRecoveryMessage");
+  try {
+    const [snapshot] = await transactImportRecords([KEYS.importRecovery], current => current[KEYS.importRecovery], { readOnly: true });
+    if (snapshot?.id !== requestedId) throw new Error("The recovery snapshot changed. Review the latest snapshot.");
+    await transactImportRecords([...snapshot.keys, KEYS.importRecovery], current => {
+      if (current[KEYS.importRecovery][0]?.id !== requestedId) throw new Error("The recovery snapshot changed. Review the latest snapshot.");
+      for (const key of snapshot.keys) {
+        if (!sameImportRecords(current[key], snapshot.after[key])) {
+          throw new Error("Records have changed since Replace. Restore was stopped to preserve the newer records.");
+        }
+      }
+      assignChangedImportRows(current, snapshot.before);
+      current[KEYS.importRecovery] = [];
+    });
+    box.textContent = "Restored records from before Replace.";
+    emitDataChange({ source: "data", reason: "restoreImport" });
+  } catch (error) {
+    box.textContent = error.message;
+  } finally {
+    _recoveryPreview = null;
+    renderImportRecovery();
+    _importBusy = false;
+  }
 }
 
 function printTemplate(kind) {
@@ -923,6 +1017,7 @@ function clearAllData() {
     settings: { ...settings },
     onboardingComplete: localStorage.getItem("ft_onboarding_complete") || "",
     workoutDraft: localStorage.getItem(WORKOUT_DRAFT_KEY),
+    backupDownload: localStorage.getItem(LAST_BACKUP_DOWNLOAD_KEY),
     pendingWorkout: localStorage.getItem(WORKOUT_PENDING_KEY),
     workoutDeletions: localStorage.getItem(WORKOUT_DELETIONS_KEY),
     workoutChanges: typeof WORKOUT_CHANGES_KEY === "undefined" ? null : localStorage.getItem(WORKOUT_CHANGES_KEY),
@@ -942,6 +1037,9 @@ function clearAllData() {
         .finally(() => {
           Object.values(KEYS).forEach((k) => localStorage.removeItem(k));
           localStorage.removeItem("ft_onboarding_complete");
+          localStorage.removeItem(LAST_BACKUP_DOWNLOAD_KEY);
+          _recoveryPreview = null;
+          renderImportRecovery();
           restoreWorkoutDraft(null);
           updateSettings(defaultSettings());
           safeSetItem(KEYS.settings, JSON.stringify(settings));
@@ -963,6 +1061,8 @@ function clearAllData() {
             updateSettings({ ...backup.settings });
             safeSetItem(KEYS.settings, JSON.stringify(settings));
 
+            if (backup.backupDownload) safeSetItem(LAST_BACKUP_DOWNLOAD_KEY, backup.backupDownload);
+            renderImportRecovery();
             if (backup.workoutDraft) safeSetItem(WORKOUT_DRAFT_KEY, backup.workoutDraft);
             if (backup.pendingWorkout) safeSetItem(WORKOUT_PENDING_KEY, backup.pendingWorkout);
             if (backup.workoutDeletions) safeSetItem(WORKOUT_DELETIONS_KEY, backup.workoutDeletions);
@@ -996,36 +1096,42 @@ function initExportEvents() {
 
   panel.addEventListener("click", (e) => {
     const id = e.target && e.target.id;
-    if (!id) return;
     if (id === "exportGlobalJsonBtn") exportGlobalJSON();
     else if (id === "exportGlobalCsvBtn") exportAllCsvFiles();
-    else if (id === "importDataBtn" && importFile) importFile.click();
-    else if (id === "importActivityCsvBtn" && activityFile) activityFile.click();
+    else if (id === "importDataBtn") importFile?.click();
+    else if (id === "importActivityCsvBtn") activityFile?.click();
     else if (id === "deleteAllDataBtn") clearAllData();
-    else if (id === "commitImportBtn" && !e.target.disabled) {
-      const button = e.target;
-      button.disabled = true;
-      commitImport(_pendingImportType, transformMappedRows(_pendingImportType))
-        .finally(() => { button.disabled = false; });
-    }
-    else if (id === "programImportBtn" && programFile) programFile.click();
-    else if (id === "previewProgramImportBtn") {
-      const mapping = getProgramMappingFromUI();
-      if (!mapping.Exercise) {
-        showToast("Map at least the Exercise column", "error");
-        return;
-      }
-      _pendingProgramRows = parseProgramRows(_pendingImportRows, mapping);
-      renderProgramPreview(_pendingProgramRows);
-    }
-    else if (id === "commitProgramImportBtn") commitProgramImport();
+    else if (id === "commitImportBtn") void commitSelectedImport("data");
+    else if (id === "programImportBtn") programFile?.click();
+    else if (id === "commitProgramImportBtn") void commitSelectedImport("program");
+    else if (id === "reviewImportRecoveryBtn") void reviewImportRecovery();
+    else if (id === "confirmImportRecoveryBtn") void restoreImportRecovery();
     else if (id === "printWorkoutTemplateBtn") printTemplate("workout");
     else if (id === "printNutritionTemplateBtn") printTemplate("nutrition");
   });
 
-  if (importFile) importFile.addEventListener("change", onImportFileChosen);
-  if (programFile) programFile.addEventListener("change", handleProgramFile);
-  if (activityFile) activityFile.addEventListener("change", onActivityImportChosen);
+  panel.addEventListener("change", (e) => {
+    const target = e.target;
+    if (target.id === "dataImportType") {
+      ++_fileReadVersion.data;
+      ++_previewVersion.data;
+      _importFileData = null;
+      _importPreview = null;
+      $("importMappingArea").replaceChildren();
+      $("importSummary").textContent = "Choose a file for this dataset.";
+    } else if (target.id === "dataImportMode" || target.hasAttribute("data-map-target")) {
+      delete target.dataset.autoMapped;
+      void previewSelectedImport("data");
+    } else if (target.hasAttribute("data-program-map")) {
+      delete target.dataset.autoMapped;
+      void previewSelectedImport("program");
+    }
+  });
+  importFile?.addEventListener("change", e => void handleStudioFile(e, "entity"));
+  programFile?.addEventListener("change", e => void handleStudioFile(e, "program"));
+  activityFile?.addEventListener("change", e => void handleStudioFile(e, "activity"));
+  window.addEventListener("fitone:entityStoreReady", () => renderImportRecovery());
+  renderImportRecovery();
 }
 
 window.createBackupSnapshot = createBackupSnapshot;
