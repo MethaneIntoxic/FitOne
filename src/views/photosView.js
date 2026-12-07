@@ -338,7 +338,7 @@ function initPhotoEvents() {
           photosEmitDataChange({ source: 'photos', reason: 'undoDeletePhoto' });
         });
       } else {
-        showToast('Photo deleted');
+        showToast(undoGuard.offline ? 'Photo deletion is pending. Undo is unavailable while browser storage is offline.' : 'Photo deleted');
       }
     });
   });

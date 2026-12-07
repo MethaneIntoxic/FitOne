@@ -748,6 +748,7 @@ function deleteProtocol(id) {
     if (!removed) return;
     refreshProtocols();
     protocolsEmitDataChange({ source: "protocols", reason: "deleteProtocol" });
+    if (undoGuard.offline) showToast("Protocol deletion is pending. Undo is unavailable while browser storage is offline.", "info");
     if (!undoGuard.stamp && !undoGuard.era) return;
     showUndoToast("Protocol deleted", async () => {
       try {

@@ -1547,7 +1547,7 @@ function workoutDraftSupported() {
 
 function lockPendingWorkoutFields() {
   let pending = false;
-  try { pending = !!localStorage.getItem(WORKOUT_PENDING_KEY); } catch { /* storage unavailable */ }
+  try { pending = !!(typeof entityFallback === "undefined" ? localStorage : entityFallback).getItem(WORKOUT_PENDING_KEY); } catch { /* storage unavailable */ }
   for (const section of $("workoutFormCard").children) {
     if (section.id !== "saveWorkoutBtn" && !section.classList.contains("workout-draft-actions")) {
       section.inert = pending;
@@ -1797,7 +1797,7 @@ function discardWorkoutDraft() {
   if (!workoutDraft || savingWorkout) return;
   showConfirmModal("Discard workout draft", "Remove this unfinished session from this browser?", () => {
     try {
-      if (localStorage.getItem(WORKOUT_PENDING_KEY)) {
+      if ((typeof entityFallback === "undefined" ? localStorage : entityFallback).getItem(WORKOUT_PENDING_KEY)) {
         showToast("Finish saving the pending workout before discarding it.", "warning");
         return;
       }

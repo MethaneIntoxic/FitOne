@@ -96,7 +96,7 @@ test("keeps a date error and retries a partial local-storage save using the same
     Object.defineProperty(window, "indexedDB", { value: undefined });
     const setItem = Storage.prototype.setItem;
     Storage.prototype.setItem = function (key, value) {
-      if (key === "ft_cardios" && this.getItem("review-fail-write") === "1") {
+      if (key === "ft_storage_v2:ft_cardios" && this.getItem("review-fail-write") === "1") {
         throw new DOMException("Test quota exceeded", "QuotaExceededError");
       }
       setItem.call(this, key, value);
@@ -135,7 +135,7 @@ test("keeps a date error and retries a partial local-storage save using the same
   expect(await page.evaluate(() => loadData(KEYS.strengthSets))).toEqual([
     expect.objectContaining({ workout_id: draftId }),
   ]);
-  expect(await page.evaluate(() => localStorage.getItem("ft_workout_pending_v1"))).toBeNull();
+  expect(await page.evaluate(() => localStorage.getItem("ft_storage_v2:ft_workout_pending_v1"))).toBeNull();
 });
 
 test("Today shortcuts open their forms and discarding clears the unfinished draft", async ({ page }) => {
@@ -234,7 +234,7 @@ test("recovers a confirmed fallback save when IndexedDB returns, even after a fa
   await page.locator("#workoutType").selectOption("cardio");
   await page.locator("#workoutDuration").fill("10");
   await page.locator("#saveWorkoutBtn").press("Enter");
-  await expect.poll(() => page.evaluate(() => localStorage.getItem("ft_workouts"))).toContain("Outage ride");
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("ft_storage_v2:ft_workouts"))).toContain("Outage ride");
   await page.evaluate(() => {
     localStorage.removeItem("review-outage");
     localStorage.setItem("review-abort", "1");
@@ -242,7 +242,7 @@ test("recovers a confirmed fallback save when IndexedDB returns, even after a fa
   await page.reload();
   await page.evaluate(() => entityStoreReady);
   await expectDurableWorkouts(page, ["Original session"]);
-  expect(await page.evaluate(() => localStorage.getItem("ft_workouts"))).toContain("Outage ride");
+  expect(await page.evaluate(() => localStorage.getItem("ft_storage_v2:ft_workouts"))).toContain("Outage ride");
   await page.evaluate(() => localStorage.removeItem("review-abort"));
   for (let i = 0; i < 2; i++) {
     await page.reload();
@@ -250,7 +250,7 @@ test("recovers a confirmed fallback save when IndexedDB returns, even after a fa
     await expectDurableWorkouts(page, ["Original session", "Outage ride"]);
     const rows = await page.evaluate(() => loadData(KEYS.cardios));
     expect(rows).toHaveLength(1);
-    expect(await page.evaluate(() => localStorage.getItem("ft_workouts"))).toBeNull();
+    expect(await page.evaluate(() => localStorage.getItem("ft_storage_v2:ft_workouts"))).toBeNull();
   }
 });
 
@@ -393,7 +393,7 @@ test("a failed fallback delete preserves the only copy through reload and Indexe
   await page.evaluate(() => entityStoreReady);
   await startNamedWorkout(page, "Only fallback copy");
   await page.locator("#saveWorkoutBtn").press("Enter");
-  await expect.poll(() => page.evaluate(() => localStorage.getItem("ft_workouts"))).toContain("Only fallback copy");
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("ft_storage_v2:ft_workouts"))).toContain("Only fallback copy");
   await page.getByRole("tab", { name: "Today", exact: true }).press("Enter");
   const id = await page.evaluate(() => loadData(KEYS.workouts)[0].id);
   await todayWorkoutDelete(page, id).press("Enter");
@@ -401,7 +401,7 @@ test("a failed fallback delete preserves the only copy through reload and Indexe
   await page.evaluate(() => {
     const write = Storage.prototype.setItem;
     Storage.prototype.setItem = function (key, value) {
-      if (key === "ft_workouts" || key === "ft_workout_changes_v1") throw new DOMException("Injected quota failure", "QuotaExceededError");
+      if (key === "ft_storage_v2:ft_workouts" || key === "ft_storage_v2:ft_workout_changes_v1") throw new DOMException("Injected quota failure", "QuotaExceededError");
       write.call(this, key, value);
     };
   });
@@ -409,15 +409,15 @@ test("a failed fallback delete preserves the only copy through reload and Indexe
   await expect(page.getByText("Workout could not be deleted.", { exact: true })).toBeVisible();
   await expect(page.locator(".toast-undo")).toHaveCount(0);
   expect(await page.evaluate(() => [
-    localStorage.getItem("ft_workout_deletions_v1"),
-    localStorage.getItem("ft_workout_changes_v1"),
+    localStorage.getItem("ft_storage_v2:ft_workout_deletions_v1"),
+    localStorage.getItem("ft_storage_v2:ft_workout_changes_v1"),
   ])).toEqual([null, null]);
   await page.reload();
   await page.evaluate(() => entityStoreReady);
   await expect(todayWorkoutDelete(page, id)).toBeVisible();
   // Also recover from the orphan deletion marker the previous build could leave.
   await page.evaluate(id => {
-    localStorage.setItem("ft_workout_deletions_v1", JSON.stringify([id]));
+    localStorage.setItem("ft_storage_v2:ft_workout_deletions_v1", JSON.stringify([id]));
     localStorage.removeItem("test-workout-outage");
   }, id);
   for (let i = 0; i < 2; i++) {
@@ -444,7 +444,7 @@ test("fallback Delete and Undo survive write failures and interrupted reconcilia
     const write = Storage.prototype.setItem;
     const remove = Storage.prototype.removeItem;
     Storage.prototype.setItem = function (key, value) {
-      if (key === "ft_workout_changes_v1" && this.getItem("test-fail-change")) {
+      if (key === "ft_storage_v2:ft_workout_changes_v1" && this.getItem("test-fail-change")) {
         throw new DOMException("Injected quota failure", "QuotaExceededError");
       }
       write.call(this, key, value);
@@ -461,7 +461,7 @@ test("fallback Delete and Undo survive write failures and interrupted reconcilia
   for (const name of ["Delete then restore", "Unrelated fallback session"]) {
     await startNamedWorkout(page, name);
     await page.locator("#saveWorkoutBtn").press("Enter");
-    await expect.poll(() => page.evaluate(() => localStorage.getItem("ft_workouts"))).toContain(name);
+    await expect.poll(() => page.evaluate(() => localStorage.getItem("ft_storage_v2:ft_workouts"))).toContain(name);
     await expect.poll(() => page.evaluate(() => localStorage.getItem("ft_workout_draft_v1"))).toBeNull();
   }
   await page.reload();
@@ -497,22 +497,22 @@ test("fallback Delete and Undo survive write failures and interrupted reconcilia
   await page.reload();
   await page.evaluate(() => entityStoreReady);
   await expectDurableWorkouts(page, []);
-  expect(await page.evaluate(() => localStorage.getItem("ft_workout_changes_v1"))).toContain(id);
-  expect(await page.evaluate(() => localStorage.getItem("ft_workouts"))).toContain(id);
+  expect(await page.evaluate(() => localStorage.getItem("ft_storage_v2:ft_workout_changes_v1"))).toContain(id);
+  expect(await page.evaluate(() => localStorage.getItem("ft_storage_v2:ft_workouts"))).toContain(id);
   // Next restart commits the replay, then is interrupted before retiring the journal.
   await page.evaluate(() => {
     localStorage.removeItem("test-abort-replay");
-    localStorage.setItem("test-stop-cleanup", "ft_workout_changes_v1");
+    localStorage.setItem("test-stop-cleanup", "ft_storage_v2:ft_workout_changes_v1");
   });
   await page.reload();
   await page.evaluate(() => entityStoreReady);
   await expectDurableWorkouts(page, ["Unrelated fallback session"]);
-  await expect.poll(() => page.evaluate(() => localStorage.getItem("ft_workout_changes_v1"))).toContain(id);
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("ft_storage_v2:ft_workout_changes_v1"))).toContain(id);
   await page.evaluate(() => localStorage.removeItem("test-stop-cleanup"));
   await page.reload();
   await page.evaluate(() => entityStoreReady);
   await expectDurableWorkouts(page, ["Unrelated fallback session"]);
-  expect(await page.evaluate(() => localStorage.getItem("ft_workout_changes_v1"))).toBeNull();
+  expect(await page.evaluate(() => localStorage.getItem("ft_storage_v2:ft_workout_changes_v1"))).toBeNull();
 
   await page.evaluate(() => localStorage.setItem("test-workout-outage", "1"));
   await page.reload();
@@ -533,7 +533,7 @@ test("fallback Delete and Undo survive write failures and interrupted reconcilia
   await expect(page.locator("#panel-today [data-delete-workout]")).toHaveCount(1);
   await page.evaluate(() => {
     localStorage.removeItem("test-workout-outage");
-    localStorage.setItem("test-stop-cleanup", "ft_workout_changes_v1");
+    localStorage.setItem("test-stop-cleanup", "ft_storage_v2:ft_workout_changes_v1");
   });
   for (let i = 0; i < 2; i++) {
     await page.reload();

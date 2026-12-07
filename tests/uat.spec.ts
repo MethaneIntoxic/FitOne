@@ -650,7 +650,7 @@ async function logStandardWorkout(
         } else if (Array.isArray(runtimeWindow._allWorkouts)) {
           workouts = runtimeWindow._allWorkouts;
         } else {
-          const raw = localStorage.getItem("ft_workouts");
+          const raw = localStorage.getItem("ft_storage_v2:ft_workouts");
           workouts = raw ? JSON.parse(raw) : [];
         }
 

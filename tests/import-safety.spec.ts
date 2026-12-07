@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { expect, test, type Page } from "@playwright/test";
 
 declare const KEYS: Record<string, string>;
@@ -326,7 +327,7 @@ test("generic outage journals replay additions and deletions with abort and pres
   });
   await page.reload();
   await ready(page);
-  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("ft_protocols_changes_v1")!).map((entry: any[]) => entry[0]))).toEqual(["outage", "delete-later"]);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("ft_storage_v2:ft_protocols_changes_v1")!).map((entry: any[]) => entry[0]))).toEqual(["outage", "delete-later"]);
   await mirror.evaluate(async () => {
     const stored = (await loadEntityRecords()).find(row => row.key === KEYS.protocols)!.value;
     await writeEntityRecord(KEYS.protocols, [{ id: "concurrent", name: "Concurrent" }, ...stored]);
@@ -338,19 +339,19 @@ test("generic outage journals replay additions and deletions with abort and pres
   await page.reload();
   await ready(page);
   expect((await rows(page, "protocols")).map(row => row.id)).toEqual(["concurrent", "delete-later"]);
-  expect(await page.evaluate(() => localStorage.getItem("ft_protocols_changes_v1"))).not.toBeNull();
+  expect(await page.evaluate(() => localStorage.getItem("ft_storage_v2:ft_protocols_changes_v1"))).not.toBeNull();
   await page.evaluate(() => sessionStorage.removeItem("abort-managed"));
   await page.reload();
   await ready(page);
   expect((await rows(page, "protocols")).map(row => row.id)).toEqual(["concurrent", "outage"]);
-  expect(await page.evaluate(() => localStorage.getItem("ft_protocols_changes_v1"))).toBeNull();
-  await page.evaluate(() => localStorage.setItem(KEYS.protocols, JSON.stringify([{ id: "only-copy", name: "Legacy" }])));
+  expect(await page.evaluate(() => localStorage.getItem("ft_storage_v2:ft_protocols_changes_v1"))).toBeNull();
+  await page.evaluate(() => localStorage.setItem("ft_storage_v2:" + KEYS.protocols, JSON.stringify([{ id: "only-copy", name: "Legacy" }])));
   await page.reload();
   await ready(page);
   await studio(page);
   await upload(page, "#programImportFile", "program.csv", "ProgramName,Exercise,Reps\nRoutine,Squat,10");
   await expect(page.locator("#programImportResult")).toContainText("Both copies are retained");
-  expect(await page.evaluate(() => localStorage.getItem(KEYS.protocols))).toContain("only-copy");
+  expect(await page.evaluate(() => localStorage.getItem("ft_storage_v2:" + KEYS.protocols))).toContain("only-copy");
   expect((await rows(page, "protocols")).map(row => row.id)).toEqual(["concurrent", "outage"]);
 });
 
@@ -455,7 +456,7 @@ test("a conflicting offline deletion preserves the newer durable row and its pen
   await expect(page.locator("#importSummary")).toContainText("Pending changes are retained");
   await expect(page.locator("#commitImportBtn")).toHaveCount(0);
   expect(await rows(page, "foodItems")).toEqual([{ id: "shared", name: "Newer recipe" }]);
-  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("ft_food_items_changes_v1")!))).toEqual([
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("ft_storage_v2:ft_food_items_changes_v1")!).map((entry: unknown[]) => entry.slice(0, 3)))).toEqual([
     ["shared", { id: "shared", name: "Previous recipe" }, null],
   ]);
 });
@@ -526,9 +527,9 @@ test("Delete All blocks retained legacy conflicts, offline journals and unreadab
   const durable = [{ id: "stored", name: "Stored routine" }];
   await page.evaluate(data => writeEntityRecord(KEYS.protocols, data), durable);
   for (const [key, raw] of [
-    ["ft_protocols", JSON.stringify([{ id: "legacy", name: "Only legacy copy" }])],
-    ["ft_protocols_changes_v1", JSON.stringify([["stored", { id: "stored", name: "Old" }, { id: "stored", name: "Offline edit" }]])],
-    ["ft_photos", "{ unreadable"],
+    ["ft_storage_v2:ft_protocols", JSON.stringify([{ id: "legacy", name: "Only legacy copy" }])],
+    ["ft_storage_v2:ft_protocols_changes_v1", JSON.stringify([["stored", { id: "stored", name: "Old" }, { id: "stored", name: "Offline edit" }]])],
+    ["ft_storage_v2:ft_photos", "{ unreadable"],
   ]) {
     await page.evaluate(([key, raw]) => localStorage.setItem(key, raw), [key, raw]);
     await confirmDeleteAll(page);
@@ -932,7 +933,7 @@ test("offline workout Undo survives journal replay but cannot follow a committed
     const id = stale ? "offline-stale" : "offline-valid";
     await page.evaluate(id => {
       sessionStorage.setItem("simulate-workout-outage", "1");
-      localStorage.setItem(KEYS.workouts, JSON.stringify([{ id, name: id, date: today() }]));
+      localStorage.setItem("ft_storage_v2:" + KEYS.workouts, JSON.stringify([{ id, name: id, date: today() }]));
       return refreshCommittedWorkouts();
     }, id);
     await page.evaluate(id => deleteWorkout(id), id);
@@ -940,7 +941,7 @@ test("offline workout Undo survives journal replay but cannot follow a committed
     const undo = await keepUndo(page);
     await page.evaluate(() => sessionStorage.removeItem("simulate-workout-outage"));
     await mirror.evaluate(() => changeWorkoutRecord("nonexistent"));
-    expect(await mirror.evaluate(() => localStorage.getItem("ft_workout_changes_v1"))).toBeNull();
+    expect(await mirror.evaluate(() => localStorage.getItem("ft_storage_v2:ft_workout_changes_v1"))).toBeNull();
     if (stale) {
       await replaceDataset(mirror, "workouts", { id: "replacement", date: "2025-02-18", name: "Replacement" });
     }
@@ -1013,3 +1014,119 @@ test("an aborted Replace rolls back its Undo invalidation with the data", async 
   await undo.click();
   await expect.poll(async () => (await rows(mirror, "workouts")).map(row => row.id)).toEqual(["original"]);
 });
+
+test("v24 writers and Undo are fenced off from the new destructive operations", async ({ page, context, baseURL }) => {
+  const old = await context.newPage();
+  await old.route("**/*", async route => {
+    const url = new URL(route.request().url());
+    if (url.origin !== new URL(baseURL!).origin) return route.continue();
+    const asset = url.pathname.slice(1) || "index.html";
+    if (asset !== "index.html" && !asset.endsWith(".js")) return route.continue();
+    const body = execFileSync("git", ["show", "7133dc8:" + asset]);
+    await route.fulfill({ body, contentType: asset.endsWith(".js") ? "text/javascript" : "text/html" });
+  });
+  await start(old);
+  await old.evaluate(async () => {
+    await writeEntityRecord(KEYS.food, [{ id: "old", date: today(), name: "Original food" }]);
+  });
+  await old.reload();
+  await ready(old);
+  await studio(old);
+  // Keep an actual legacy record-level Undo open across the attempted upgrade.
+  await old.evaluate(() => deleteFood("old"));
+  await old.locator("#confirmOk").click();
+  const oldUndo = await keepUndo(old);
+  await start(page);
+  await page.getByLabel("Dataset").selectOption("food_logs");
+  await page.getByLabel("Import mode").selectOption("replace");
+  const replacement = JSON.stringify([{ id: "new", date: "2025-02-18", food_name: "Replacement food" }]);
+  await upload(page, "#importFile", "food.json", replacement);
+  await expect(page.locator("#importSummary")).toContainText(/Close other FitOne tabs/);
+  await expect(page.locator("#commitImportBtn")).toHaveCount(0);
+  await confirmDeleteAll(page);
+  await expect(page.getByText(/Delete All stopped.*Close other FitOne tabs/)).toBeVisible();
+  await oldUndo.press("Enter");
+  await expect.poll(async () => (await rows(old, "food")).map(row => row.id)).toEqual(["old"]);
+  await old.getByLabel("Dataset").selectOption("food_logs");
+  await old.getByLabel("Import mode").selectOption("replace");
+  await upload(old, "#importFile", "legacy.json", JSON.stringify([
+    { id: "legacy-commit", date: "2025-02-18", food_name: "Legacy replacement" },
+  ]));
+  await expect(old.locator("#importSummary")).toContainText("1 record to write");
+  await old.locator("#commitImportBtn").press("Enter");
+  await expect(old.locator("#importSummary")).toContainText("Imported 1");
+  await old.evaluate(() => {
+    localStorage.setItem(KEYS.photos, JSON.stringify([{ id: "prior-fallback", date: today(), label: "Pending photo" }]));
+  });
+  await old.close();
+  await page.reload();
+  await ready(page);
+  await studio(page);
+  await expect.poll(async () => (await rows(page, "food")).map(row => row.id)).toEqual(["legacy-commit"]);
+  expect((await rows(page, "photos")).map(row => row.id)).toEqual(["prior-fallback"]);
+  await page.evaluate(() => deleteFood("legacy-commit"));
+  await page.locator("#confirmOk").click();
+  const newUndo = await keepUndo(page);
+
+  // A cached v24 shell that opens again cannot use its exact v1 writer.
+  const stale = await context.newPage();
+  await stale.route("**/src/dataStore.js?*", route => route.fulfill({
+    body: execFileSync("git", ["show", "7133dc8:src/dataStore.js"]),
+    contentType: "text/javascript",
+  }));
+  await stale.goto("/");
+  await stale.evaluate(() => entityStoreReady);
+  const error = await stale.evaluate(() => openEntityDb().then(() => "opened", error => error.name));
+  expect(error).toBe("VersionError");
+  await expect(stale.evaluate(() => writeEntityRecord(KEYS.food, [{ id: "bad-write" }]))).rejects.toThrow();
+  await stale.evaluate(() => changeLogEntries(KEYS.food, () => [{ id: "old-fallback" }], { replace: true }));
+  expect(await stale.evaluate(() => localStorage.getItem("ft_food_log_changes_v1"))).toContain("old-fallback");
+  expect(await rows(page, "food")).toEqual([]);
+  await newUndo.press("Enter");
+  await expect.poll(async () => (await rows(page, "food")).map(row => row.id)).toEqual(["legacy-commit"]);
+  await page.reload();
+  await ready(page);
+  expect((await rows(page, "food")).map(row => row.id)).toEqual(["legacy-commit"]);
+  await studio(page);
+  await confirmDeleteAll(page);
+  await expect(page.getByText(/Delete All stopped.*older FitOne tab has retained browser records/)).toBeVisible();
+});
+
+for (const mutation of ["Delete All", "Replace", "Restore"]) {
+  test("a cached offline routine cannot be restored after " + mutation, async ({ page, context }) => {
+    await page.addInitScript(() => {
+      const database = window.indexedDB;
+      Object.defineProperty(window, "indexedDB", {
+        get: () => sessionStorage.getItem("simulate-routine-outage") ? undefined : database,
+      });
+    });
+    await start(page);
+    const mirror = await context.newPage();
+    await secondStudio(mirror);
+    await replaceDataset(mirror, "protocols", { id: "old-plan", name: "Old routine" });
+    await page.reload();
+    await ready(page);
+    if (mutation === "Delete All") {
+      await confirmDeleteAll(mirror);
+      await expect(mirror.locator(".toast-undo")).toContainText("All data deleted");
+    } else if (mutation === "Replace") {
+      await replaceDataset(mirror, "protocols", { id: "new-plan", name: "New routine" });
+    } else {
+      await mirror.getByRole("button", { name: "Review Restore" }).click();
+      await mirror.getByRole("button", { name: "Confirm Restore" }).click();
+      await expect(mirror.locator("#importRecoveryMessage")).toContainText("Restored records");
+    }
+    await page.evaluate(() => {
+      sessionStorage.setItem("simulate-routine-outage", "1");
+      deleteProtocol("old-plan");
+    });
+    await page.locator("#confirmOk").click();
+    await expect(page.getByText("Protocol deletion is pending.")).toBeVisible();
+    await expect(page.locator(".toast-undo")).toHaveCount(0);
+    await page.evaluate(() => sessionStorage.removeItem("simulate-routine-outage"));
+    await expect(page.evaluate(() => changeManagedEntries(KEYS.protocols, rows => rows))).rejects.toThrow(/dataset was deleted or replaced/);
+    await page.reload();
+    await ready(page);
+    expect((await rows(mirror, "protocols")).map(row => row.id)).toEqual(mutation === "Replace" ? ["new-plan"] : []);
+  });
+}

@@ -178,7 +178,7 @@ test("local fallback meal batch survives quota rejection and migrates once on da
     };
     const setItem = Storage.prototype.setItem;
     Storage.prototype.setItem = function (key, value) {
-      if (key === "ft_food_log_changes_v1" && sessionStorage.getItem("quota")) {
+      if (key === "ft_storage_v2:ft_food_log_changes_v1" && sessionStorage.getItem("quota")) {
         throw new DOMException("Injected failure", "QuotaExceededError");
       }
       setItem.call(this, key, value);
@@ -189,10 +189,10 @@ test("local fallback meal batch survives quota rejection and migrates once on da
   await page.evaluate(async date => {
     await writeEntityRecord(KEYS.food, [{ id: "unrelated", name: "Unrelated", date, calories: 20 }]);
   }, yesterday);
-  // The meal templates were already migrated to IndexedDB. Provide an existing legacy
+  // The meal templates were already migrated to IndexedDB. Provide an existing
   // cached template to exercise the documented local-only startup path.
   await page.evaluate(() => {
-    localStorage.setItem(KEYS.mealTemplates, JSON.stringify(loadData(KEYS.mealTemplates)));
+    localStorage.setItem("ft_storage_v2:" + KEYS.mealTemplates, JSON.stringify(loadData(KEYS.mealTemplates)));
     sessionStorage.setItem("no-db", "1");
     sessionStorage.setItem("quota", "1");
   });
@@ -205,14 +205,14 @@ test("local fallback meal batch survives quota rejection and migrates once on da
   await dialog.getByLabel("Log date").fill(yesterday);
   await dialog.getByRole("button", { name: "Log meal" }).click();
   await expect(dialog.getByRole("alert")).toContainText("Could not save");
-  expect(await page.evaluate(() => localStorage.getItem("ft_food_log_changes_v1"))).toBeNull();
+  expect(await page.evaluate(() => localStorage.getItem("ft_storage_v2:ft_food_log_changes_v1"))).toBeNull();
   await page.evaluate(() => sessionStorage.removeItem("quota"));
   await dialog.getByRole("button", { name: "Log meal" }).click();
   await expect(dialog).toBeHidden();
   await page.reload();
   await ready(page);
   expect(await page.evaluate(() => loadData(KEYS.food).length)).toBe(2);
-  const journal = await page.evaluate(() => localStorage.getItem("ft_food_log_changes_v1"));
+  const journal = await page.evaluate(() => localStorage.getItem("ft_storage_v2:ft_food_log_changes_v1"));
   await page.evaluate(() => {
     sessionStorage.removeItem("no-db");
     sessionStorage.setItem("abort-replay", "1");
@@ -221,7 +221,7 @@ test("local fallback meal batch survives quota rejection and migrates once on da
   await ready(page);
   expect(await stored(page, "food")).toEqual([expect.objectContaining({ id: "unrelated" })]);
   expect(await page.evaluate(() => ({
-    journal: localStorage.getItem("ft_food_log_changes_v1"),
+    journal: localStorage.getItem("ft_storage_v2:ft_food_log_changes_v1"),
     count: loadData(KEYS.food).length,
   }))).toEqual({ journal, count: 3 });
   await page.evaluate(() => sessionStorage.removeItem("abort-replay"));
