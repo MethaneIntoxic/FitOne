@@ -146,12 +146,12 @@ function generateShareCard(workout) {
     y += 10;
     ctx.fillStyle = '#FFD700';
     ctx.font = 'bold 14px Inter, sans-serif';
-    ctx.fillText('🏆 PERSONAL RECORDS', 30, y);
+    ctx.fillText('PERSONAL RECORDS', 30, y);
     y += 24;
     workout._prs.forEach(pr => {
       ctx.fillStyle = '#FFD700';
       ctx.font = '13px Inter, sans-serif';
-      ctx.fillText(pr.label || (pr.exercise + ' — ' + pr.type + ' PR'), 30, y);
+      ctx.fillText(formatPRLabel(pr) || (pr.exercise + ' — ' + pr.type + ' PR'), 30, y);
       y += 22;
     });
   }
@@ -221,9 +221,9 @@ function showShareCardModal(workout, prs) {
       }).join('') + '</div>' +
       '<div class="share-preview"><img src="' + dataUrl + '" alt="Workout summary" style="width:100%;border-radius:12px"></div>' +
       '<div class="share-action-row mt-12">' +
-        '<button class="btn btn-outline" id="shareDownloadBtn">📥 Save</button>' +
-        '<button class="btn btn-primary" id="shareNativeBtn">📤 Share</button>' +
-        '<button class="btn btn-outline" id="shareCopyBtn">🔗 Copy</button>' +
+        '<button class="btn btn-outline" id="shareDownloadBtn">Save</button>' +
+        '<button class="btn btn-primary" id="shareNativeBtn">Share</button>' +
+        '<button class="btn btn-outline" id="shareCopyBtn">Copy</button>' +
       '</div>' +
     '</div></div>';
 
@@ -235,7 +235,7 @@ function showShareCardModal(workout, prs) {
     a.href = dataUrl;
     a.download = 'fitone-workout-' + (workout.date || today()) + '.png';
     a.click();
-    showToast('Image saved! 🖼️');
+    showToast('Image saved!');
   });
 
   const nativeBtn = $('shareNativeBtn');
@@ -273,7 +273,7 @@ function showShareCardModal(workout, prs) {
   if (copyBtn) {
     copyBtn.addEventListener('click', async () => {
       const lines = [];
-      lines.push('🏋️ ' + (workout.name || 'Workout'));
+      lines.push('' + (workout.name || 'Workout'));
       lines.push('Date: ' + fmtDate(workout.date || today()));
       if (workout.duration) lines.push('Duration: ' + workout.duration + ' min');
       if (workout.caloriesBurned) lines.push('Calories: ' + workout.caloriesBurned);

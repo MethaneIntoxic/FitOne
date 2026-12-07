@@ -469,7 +469,7 @@ function createExerciseAutocomplete(inputId, rowIndex) {
             ' • ' + (EQUIPMENT_TYPES[ex.equipment] || ex.equipment) +
           '</div>' +
         '</div>' +
-        '<button class="btn btn-icon exercise-info-btn" data-ex-name="' + escAttr(ex.name) + '" aria-label="Exercise details" tabindex="-1">ℹ️</button>' +
+        '<button class="btn btn-icon exercise-info-btn" data-ex-name="' + escAttr(ex.name) + '" aria-label="Exercise details" tabindex="-1"><svg class="app-icon" aria-hidden="true" focusable="false"><use href="assets/ui-icons.svg#info"></use></svg></button>' +
       '</div>'
     ).join('');
     dropdown.classList.add('show');
@@ -604,7 +604,7 @@ window.showExerciseBrowserModal = function (rowIndex) {
         });
 
     if (!filtered.length) {
-      list.innerHTML = '<div class="empty"><div class="empty-icon">🏋️</div><div class="empty-text">No exercises match this filter</div></div>';
+      list.innerHTML = '<div class="empty"><div class="empty-text">No exercises match this filter</div></div>';
       return;
     }
 

@@ -1,3 +1,7 @@
+function symbolIcon(name) {
+  return '<span class="material-symbols-outlined" aria-hidden="true">' + esc(name) + '</span>';
+}
+
 // ========== UI HELPERS ==========
 // Generic DOM helpers, shared UI utilities (toast, confirm, ring drawing, charts, etc.)
 
@@ -54,12 +58,11 @@ function showUndoToast(message, undoCallback) {
 }
 
 // ========== CONFIRM MODAL ==========
-function showConfirmModal(title, icon, message, onConfirm) {
+function showConfirmModal(title, message, onConfirm) {
   const overlay = document.createElement("div");
   overlay.className = "confirm-overlay";
   overlay.innerHTML =
     '<div class="confirm-modal">' +
-    '<div class="confirm-icon">' + icon + "</div>" +
     '<div class="confirm-title">' + title + "</div>" +
     '<div class="confirm-message">' + message + "</div>" +
     '<div class="confirm-actions">' +

@@ -72,7 +72,7 @@ function showOnboardingWizard() {
               const active = data.bodyGoal === g.key;
               return (
                 '<button class="onboard-goal-card' + (active ? ' active' : '') + '" data-goal="' + g.key + '">' +
-                  '<div class="onboard-goal-icon"><span class="material-symbols-outlined">' + g.icon + '</span></div>' +
+                  '<div class="onboard-goal-icon"><span class="material-symbols-outlined" aria-hidden="true">' + g.icon + '</span></div>' +
                   '<div class="onboard-goal-title">' + g.title + '</div>' +
                   '<div class="onboard-goal-desc">' + g.desc + '</div>' +
                   '<span class="onboard-goal-check material-symbols-outlined">check_circle</span>' +
@@ -109,7 +109,7 @@ function showOnboardingWizard() {
             .map((lvl) => '<button class="onboard-level-btn' + (data.experienceLevel === lvl ? ' active' : '') + '" data-level="' + lvl + '">' + lvl.toUpperCase() + '</button>')
             .join("") +
         '</div>' +
-        '<button class="btn btn-primary btn-block onboard-sync-btn" id="obSyncHealth"><span class="material-symbols-outlined">sync</span>SYNC HEALTH DATA</button>' +
+        '<button class="btn btn-primary btn-block onboard-sync-btn" id="obSyncHealth"><span class="material-symbols-outlined" aria-hidden="true">sync</span>SYNC HEALTH DATA</button>' +
         '<div class="onboard-sync-note">CONNECT APPLE HEALTH OR GOOGLE FIT</div>' +
       '</div>'
     );

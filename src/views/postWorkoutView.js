@@ -65,11 +65,11 @@ function showPostWorkoutSummary(workoutData, prsFromLog) {
   html += '<div class="pw-banner-name">' + esc(workoutData.name || "WORKOUT").toUpperCase() + "</div>";
   html += '<div class="pw-banner-stats">';
   html +=
-    '<div class="pw-stat"><span class="material-symbols-outlined">timer</span> ' +
+    '<div class="pw-stat"><span class="material-symbols-outlined" aria-hidden="true">timer</span> ' +
     durationStr +
     "</div>";
   html +=
-    '<div class="pw-stat"><span class="material-symbols-outlined">local_fire_department</span> ' +
+    '<div class="pw-stat"><span class="material-symbols-outlined" aria-hidden="true">local_fire_department</span> ' +
     caloriesBurned +
     " CAL</div>";
   html += "</div>";
@@ -83,7 +83,7 @@ function showPostWorkoutSummary(workoutData, prsFromLog) {
   }
   if (detectedPRs.length > 0) {
     html +=
-      '<div class="pw-pr-count">\ud83c\udfc6 ' +
+      '<div class="pw-pr-count">' +
       detectedPRs.length +
       " NEW PERSONAL RECORD" +
       (detectedPRs.length > 1 ? "S" : "") +
@@ -95,11 +95,11 @@ function showPostWorkoutSummary(workoutData, prsFromLog) {
   if (detectedPRs.length > 0) {
     html += '<div class="pw-section">';
     html +=
-      '<div class="pw-section-title"><span class="material-symbols-outlined">trending_up</span> PR ACHIEVEMENTS</div>';
+      '<div class="pw-section-title"><span class="material-symbols-outlined" aria-hidden="true">trending_up</span> PR ACHIEVEMENTS</div>';
     detectedPRs.forEach(function (pr) {
       html += '<button class="pw-pr-card" data-pr-exercise="' + esc(pr.exercise) + '">';
       html +=
-        '<div class="pw-pr-exercise"><span class="material-symbols-outlined">fitness_center</span> ' +
+        '<div class="pw-pr-exercise"><span class="material-symbols-outlined" aria-hidden="true">fitness_center</span> ' +
         esc(pr.exercise) +
         "</div>";
       html += '<div class="pw-pr-value">' + pr.value + " " + pr.unit + "</div>";
@@ -117,7 +117,7 @@ function showPostWorkoutSummary(workoutData, prsFromLog) {
   if (muscleFocus.length > 0) {
     html += '<div class="pw-section">';
     html +=
-      '<div class="pw-section-title"><span class="material-symbols-outlined">body_system</span> FOCUS</div>';
+      '<div class="pw-section-title"><span class="material-symbols-outlined" aria-hidden="true">body_system</span> FOCUS</div>';
     html += '<div class="pw-focus-subtitle">Intensity map by muscle group</div>';
     html += '<div class="pw-muscle-bars">';
     muscleFocus.slice(0, 5).forEach(function (m) {
@@ -134,7 +134,7 @@ function showPostWorkoutSummary(workoutData, prsFromLog) {
   if (exercises.length > 0) {
     html += '<div class="pw-section">';
     html +=
-      '<div class="pw-section-title"><span class="material-symbols-outlined">format_list_numbered</span> WORK LOG</div>';
+      '<div class="pw-section-title"><span class="material-symbols-outlined" aria-hidden="true">format_list_numbered</span> WORK LOG</div>';
     exercises.forEach(function (ex) {
       const sets = ex.sets || [];
       if (sets.length === 0) return;
@@ -174,9 +174,9 @@ function showPostWorkoutSummary(workoutData, prsFromLog) {
   // Share & Done Buttons (W8.5)
   html += '<div class="pw-actions">';
   html +=
-    '<button class="btn btn-outline pw-share-btn" id="pwShareBtn"><span class="material-symbols-outlined">share</span> SHARE</button>';
+    '<button class="btn btn-outline pw-share-btn" id="pwShareBtn">SHARE</button>';
   html +=
-    '<button class="btn btn-primary pw-done-btn" id="pwDoneBtn"><span class="material-symbols-outlined">check_circle</span> DONE</button>';
+    '<button class="btn btn-primary pw-done-btn" id="pwDoneBtn"><span class="material-symbols-outlined" aria-hidden="true">check_circle</span> DONE</button>';
   html += "</div>";
   html += "</div>";
 

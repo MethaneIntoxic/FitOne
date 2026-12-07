@@ -278,9 +278,9 @@ function renderProfileAvatar() {
   if (!avatarWrap) return;
 
   if (settings.avatar) {
-    avatarWrap.innerHTML = '<img src="' + escAttr(settings.avatar) + '" alt="Profile avatar"><div class="profile-avatar-edit"><span class="material-symbols-outlined profile-avatar-edit-icon">edit</span></div>';
+    avatarWrap.innerHTML = '<img src="' + escAttr(settings.avatar) + '" alt="Profile avatar"><div class="profile-avatar-edit"><svg class="app-icon profile-avatar-edit-icon" aria-hidden="true" focusable="false"><use href="assets/ui-icons.svg#edit"></use></svg></div>';
   } else {
-    avatarWrap.innerHTML = '<span class="material-symbols-outlined">person</span><div class="profile-avatar-edit"><span class="material-symbols-outlined profile-avatar-edit-icon">edit</span></div>';
+    avatarWrap.innerHTML = '<svg class="app-icon" aria-hidden="true" focusable="false"><use href="assets/ui-icons.svg#person"></use></svg><div class="profile-avatar-edit"><svg class="app-icon profile-avatar-edit-icon" aria-hidden="true" focusable="false"><use href="assets/ui-icons.svg#edit"></use></svg></div>';
   }
 }
 

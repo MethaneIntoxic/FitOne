@@ -36,9 +36,6 @@ const fmtDate = (d) =>
     day: "numeric",
   });
 
-const mealEmoji = (m) =>
-  ({ breakfast: "🌅", lunch: "☀️", dinner: "🌙", snack: "🍪" }[m] || "🍽️");
-
 const fmtTime = (ts) => {
   const d = new Date(ts);
   return d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
@@ -744,7 +741,7 @@ function getRecentActivity(limit) {
     timeline.push({
       id: w.id || uid(),
       type: "workout",
-      icon: "🏋️",
+      icon: "fitness_center",
       title: (w.name || "Workout") + " completed",
       subtitle: exCount + " exercises • " + (w.duration || 0) + " min • " + Math.round(volume).toLocaleString() + " kg",
       context: "FitOne",
@@ -778,7 +775,7 @@ function getRecentActivity(limit) {
     timeline.push({
       id: "food-" + d,
       type: "food",
-      icon: "🍽️",
+      icon: "restaurant",
       title: "Nutrition logged",
       subtitle: Math.round(entry.calories) + " kcal • " + Math.round(entry.protein) + "g protein • " + entry.count + " entries",
       context: "FitOne",
@@ -801,7 +798,7 @@ function getRecentActivity(limit) {
     timeline.push({
       id: b.id || ("body-" + (b.date || today())),
       type: "body",
-      icon: "📏",
+      icon: "straighten",
       title: "Body metrics updated",
       subtitle: Number.isFinite(wt) ? (wt + " " + weightUnit) : "Measurement logged",
       context: "FitOne",
@@ -825,7 +822,7 @@ function getRecentActivity(limit) {
     timeline.push({
       id: pr.id || uid(),
       type: "pr",
-      icon: "⚡",
+      icon: "bolt",
       title: "PR: " + (pr.exercise || "Exercise"),
       subtitle: (pr.value || "--") + " " + unit + " • " + String((pr.type || "weight")).toUpperCase() + "",
       context: "FitOne",
@@ -853,7 +850,7 @@ function getRecentActivity(limit) {
       timeline.push({
         id: "ach-" + id,
         type: "achievement",
-        icon: def && def.icon ? def.icon : "🏆",
+        icon: def ? achievementIcon(def.category) : "emoji_events",
         title: "Achievement unlocked",
         subtitle: def && def.name ? def.name : id,
         context: "FitOne",
@@ -872,7 +869,7 @@ function getRecentActivity(limit) {
     timeline.push({
       id: "streak-" + streak,
       type: "streak",
-      icon: "🔥",
+      icon: "local_fire_department",
       title: "Streak milestone",
       subtitle: streak + " days active in a row",
       context: "FitOne",
@@ -1689,7 +1686,6 @@ function detectPlateau() {
             " " +
             settings.weightUnit +
             ") for 2+ weeks",
-          icon: "\u2696\uFE0F",
         });
       }
     }
@@ -1735,7 +1731,6 @@ function detectPlateau() {
             " for " +
             last3.length +
             " sessions",
-          icon: "\uD83C\uDFCB\uFE0F",
         });
       }
     }
@@ -1852,14 +1847,12 @@ function generateRecommendations(tdeeResult, plateaus) {
   if (goal === "lose" || goal === "compete") {
     if (diff > -200)
       recs.push({
-        icon: "📉",
         text:
           "Calorie goal (" + calGoal + ") is close to your TDEE (" + tdee +
           "). For loss, aim for " + (tdee - 500) + "\u2013" + (tdee - 300) + " cal/day.",
       });
     else if (diff < -700)
       recs.push({
-        icon: "⚠️",
         text:
           "Large deficit (" + Math.abs(diff) + " cal below TDEE). May cause muscle loss. Consider " +
           (tdee - 500) + " cal/day.",
@@ -1867,14 +1860,12 @@ function generateRecommendations(tdeeResult, plateaus) {
   } else if (goal === "gain") {
     if (diff < 200)
       recs.push({
-        icon: "📈",
         text:
           "Calorie goal (" + calGoal + ") too close to TDEE (" + tdee +
           "). For gains, aim for " + (tdee + 200) + "\u2013" + (tdee + 400) + " cal/day.",
       });
     else if (diff > 600)
       recs.push({
-        icon: "⚠️",
         text:
           "Large surplus (" + diff + " cal above TDEE). May cause excess fat gain. Consider " +
           (tdee + 300) + " cal/day.",
@@ -1882,7 +1873,6 @@ function generateRecommendations(tdeeResult, plateaus) {
   } else {
     if (Math.abs(diff) > 300)
       recs.push({
-        icon: "⚖️",
         text:
           "Calorie goal (" + calGoal + ") is " + Math.abs(diff) + " cal " +
           (diff > 0 ? "above" : "below") + " your TDEE (" + tdee +
@@ -1893,18 +1883,15 @@ function generateRecommendations(tdeeResult, plateaus) {
   if (plateaus.some((p) => p.type === "weight")) {
     if (goal === "lose" || goal === "compete")
       recs.push({
-        icon: "💡",
         text: "Weight plateau detected. Try: reduce intake by 150\u2013200 cal, add 1 cardio session, or eat at TDEE for 1\u20132 weeks (diet break).",
       });
     else if (goal === "gain")
       recs.push({
-        icon: "💡",
         text: "Weight plateau detected. Increase intake by 200\u2013250 cal and ensure progressive overload.",
       });
   }
   if (plateaus.some((p) => p.type === "strength")) {
     recs.push({
-      icon: "🔄",
       text: "Strength plateau detected. Try: deload week (reduce weight 40%), change rep ranges, or add exercise variation.",
     });
   }

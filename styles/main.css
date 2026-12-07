@@ -353,7 +353,7 @@ body.welcome-active .fab-backdrop {
   -webkit-appearance: none;
   appearance: none;
 }
-.header-avatar .material-symbols-outlined { font-size: 20px; color: var(--on-surface-variant, var(--text2)); }
+.header-avatar .app-icon { font-size: 20px; color: var(--on-surface-variant, var(--text2)); }
 .header-avatar-img { width: 100%; height: 100%; object-fit: cover; }
 
 .header-bell {
@@ -361,7 +361,7 @@ body.welcome-active .fab-backdrop {
   color: var(--on-surface-variant, var(--text2)); transition: color 0.2s;
 }
 .header-bell:hover { color: var(--accent); }
-.header-bell .material-symbols-outlined { font-size: 24px; }
+.header-bell .app-icon { font-size: 24px; }
 .bell-badge {
   position: absolute; top: 0; right: -2px;
   min-width: 16px; height: 16px; border-radius: 8px;
@@ -3895,7 +3895,7 @@ body.overlay-open { overflow: hidden; }
   overflow: hidden; position: relative; cursor: pointer;
   border: 3px solid rgba(139, 92, 246, 0.3);
 }
-.profile-avatar-large .material-symbols-outlined { font-size: 48px; color: var(--text2); }
+.profile-avatar-large > .app-icon { font-size: 48px; color: var(--text2); }
 .profile-avatar-large img { width: 100%; height: 100%; object-fit: cover; }
 .profile-avatar-edit {
   position: absolute; bottom: 0; right: 0;
@@ -6402,3 +6402,20 @@ body.timer-locked #timerOverlay {
 .tab-bar .tab-btn.active { color: var(--accent2); border-radius: 12px; }
 #workoutFormCard > .card-title { font-size: 1.35rem; color: var(--text1); text-transform: none; letter-spacing: normal; }
 #shortcutHelp summary { cursor: pointer; padding-block: 8px; }
+
+/* Standalone control icons stay visible when the optional symbol font is unavailable. */
+.app-icon {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  vertical-align: middle;
+  flex-shrink: 0;
+}
+.profile-avatar-edit .app-icon { font-size: 16px; }
+.btn-icon .app-icon, .fav-chip-remove .app-icon { width: 1rem; height: 1rem; }
+.next-workout-play .app-icon { font-size: 26px; }
+:root:not(.symbols-ready) .material-symbols-outlined {
+  visibility: hidden;
+  width: 1em;
+  overflow: hidden;
+}

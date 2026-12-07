@@ -923,7 +923,6 @@ function clearAllData() {
 
   showConfirmModal(
     "Delete All Data",
-    "🗑️",
     "This will erase all fitness data and settings. You will have 5 seconds to undo.",
     () => {
       Promise.resolve(typeof window.clearEntityStore === "function" ? window.clearEntityStore() : false)

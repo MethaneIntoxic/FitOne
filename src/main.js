@@ -813,6 +813,10 @@ function showWelcomeScreen() {
 }
 
 function init() {
+  document.fonts?.load('24px "FitOne Symbols"').then((fonts) => {
+    if (fonts.length) document.documentElement.classList.add("symbols-ready");
+  }).catch(() => {});
+
   setAppInteractionReady(false);
   $("headerDate").textContent = new Date().toLocaleDateString(undefined, {
     weekday: "long", month: "long", day: "numeric",

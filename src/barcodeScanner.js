@@ -116,13 +116,13 @@ async function handleBarcodeDetected(code) {
   const resultDiv = $('barcodeResult');
   const statusDiv = $('barcodeScanStatus');
   if (statusDiv) statusDiv.textContent = 'Looking up ' + code + '…';
-  if (resultDiv) resultDiv.innerHTML = '<div class="text-sm" style="text-align:center">🔍 Looking up barcode ' + esc(code) + '…</div>';
+  if (resultDiv) resultDiv.innerHTML = '<div class="text-sm" style="text-align:center">Looking up barcode ' + esc(code) + '…</div>';
 
   const product = await lookupBarcode(code);
 
   if (!product) {
     if (resultDiv) resultDiv.innerHTML =
-      '<div class="text-sm" style="text-align:center;color:var(--red)">❌ Product not found for barcode ' + esc(code) + '</div>' +
+      '<div class="text-sm" style="text-align:center;color:var(--red)">Product not found for barcode ' + esc(code) + '</div>' +
       '<div class="text-xs text-center mt-8">Try searching by name instead, or enter values manually.</div>';
     if (statusDiv) statusDiv.textContent = 'Not found. Try another barcode or enter manually.';
     _barcodeScanning = true;
@@ -147,7 +147,7 @@ async function handleBarcodeDetected(code) {
     $('barcodeUseBtn').addEventListener('click', () => {
       fillFoodFormFromProduct(product);
       closeBarcodeScanner();
-      showToast('Product filled! 📦');
+      showToast('Product filled!');
     });
   }
 }

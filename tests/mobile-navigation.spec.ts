@@ -28,3 +28,41 @@ test("set up a log and save a workout on a phone", async ({ page }) => {
   await page.locator("#igniteSessionBtn").click();
   await expect(page.locator("#recentWorkouts")).toContainText("Morning walk");
 });
+
+test("keeps navigation usable without the icon font and preserves a food name with emoji", async ({ page, context }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("ft_onboarding_complete", "1");
+    localStorage.setItem("ft_onboarding_done", "1");
+  });
+  await context.route("**/assets/material-symbols.woff", (route) => route.abort());
+  await page.goto("/");
+
+  for (const name of ["Log", "Stats", "Profile", "Today"]) {
+    const tab = page.getByRole("tab", { name, exact: true });
+    await expect(tab).toBeInViewport({ ratio: 1 });
+    await expect(tab.locator("svg use")).toHaveAttribute("href", /ui-icons\.svg#/);
+    await expect(tab).toHaveText(name);
+    await tab.press("Enter");
+    await expect(tab).toHaveAttribute("aria-selected", "true");
+  }
+  await expect(page.locator("#igniteSessionBtn .material-symbols-outlined")).toBeHidden();
+
+  await page.getByRole("button", { name: "Quick actions menu" }).click();
+  await page.getByRole("button", { name: "Quick add food" }).click();
+  const foodName = "Breakfast 🥑";
+  await page.locator("#quickFoodName").fill(foodName);
+  await page.locator("#quickFoodCalories").fill("320");
+  await page.locator('#quickFoodForm button[type="submit"]').click();
+  await expect(page.locator("#todayFood")).toContainText(foodName);
+  await page.reload();
+  await expect(page.locator("#todayFood")).toContainText(foodName);
+
+  await page.getByRole("tab", { name: "Log", exact: true }).click();
+  await page.locator('[data-subtab="log-food"]').click();
+  await page.getByRole("button", { name: "Delete", exact: true }).first().click();
+  await expect(page.locator(".confirm-title")).toHaveText("Delete Food Entry");
+  await expect(page.locator(".confirm-message")).toContainText(foodName);
+  await expect(page.locator("#confirmCancel")).toBeFocused();
+  await page.locator("#confirmCancel").press("Enter");
+  await expect(page.locator("#log-food .list-item-title")).toContainText(foodName);
+});

@@ -705,7 +705,7 @@ function drawMicronutrientTrendChart(days, food) {
 
   if (!hasAny) {
     drawMultiLineChart(canvas, labels, []);
-    summary.innerHTML = '<div class="empty"><div class="empty-icon">🥦</div><div class="empty-text">Log fiber, sugar, and sodium to unlock micronutrient trends.</div></div>';
+    summary.innerHTML = '<div class="empty"><div class="empty-text">Log fiber, sugar, and sodium to unlock micronutrient trends.</div></div>';
     if (meta) meta.textContent = "Waiting for micronutrient logs";
     return;
   }
@@ -963,7 +963,7 @@ function renderWeeklySummary(days, food) {
   const workoutDelta = twWorkouts - lwWorkouts;
 
   card.innerHTML =
-    '<div class="card-title">📊 Weekly Summary</div>' +
+    '<div class="card-title">Weekly Summary</div>' +
     '<div class="summary-grid">' +
     '<div class="summary-item"><div class="val">' + roundedTwAvg + '</div><div class="lbl">Avg Calories/Day</div><div class="change ' + changeClass(calChange, false) + '">' + changeIcon(calChange) + " " + roundedCalDelta + " vs last week</div></div>" +
     '<div class="summary-item"><div class="val">' + roundedTwProAvg + 'g</div><div class="lbl">Avg Protein/Day</div></div>' +
@@ -984,9 +984,9 @@ function refreshMealTiming() {
   const container = $("mealTimingInsights");
   if (container) {
     if (insights.length) {
-      container.innerHTML = insights.map((i) => '<div class="timing-insight"><span>' + i.icon + "</span><span>" + i.text + "</span></div>").join("");
+      container.innerHTML = insights.map((i) => '<div class="timing-insight"><span>' + i.text + "</span></div>").join("");
     } else {
-      container.innerHTML = '<div class="empty"><div class="empty-icon">🕐</div><div class="empty-text">Log meals with timestamps to get timing insights</div></div>';
+      container.innerHTML = '<div class="empty"><div class="empty-text">Log meals with timestamps to get timing insights</div></div>';
     }
   }
 }
@@ -1070,7 +1070,7 @@ function drawMacroTimingBars(analysis) {
   const totalCal = Object.values(periods).reduce((a, p) => a + p.cal, 0);
 
   if (totalCal === 0) {
-    container.innerHTML = '<div class="empty"><div class="empty-icon">🕐</div><div class="empty-text">No timestamped meal data for the last 7 days</div></div>';
+    container.innerHTML = '<div class="empty"><div class="empty-text">No timestamped meal data for the last 7 days</div></div>';
     return;
   }
 
@@ -1102,39 +1102,39 @@ function getMealTimingInsights(analysis) {
 
   const avgWindow = windows.reduce((a, w) => a + w.window, 0) / windows.length;
   if (avgWindow > 0 && avgWindow <= 8) {
-    insights.push({ icon: "🕐", text: "Average eating window: " + avgWindow.toFixed(1) + " hours — consistent with intermittent fasting." });
+    insights.push({ text: "Average eating window: " + avgWindow.toFixed(1) + " hours — consistent with intermittent fasting." });
   } else if (avgWindow > 14) {
-    insights.push({ icon: "⏰", text: "Wide eating window (" + avgWindow.toFixed(1) + "h avg). Consider narrowing for metabolic benefits." });
+    insights.push({ text: "Wide eating window (" + avgWindow.toFixed(1) + "h avg). Consider narrowing for metabolic benefits." });
   } else if (avgWindow > 0) {
-    insights.push({ icon: "🕐", text: "Average eating window: " + avgWindow.toFixed(1) + " hours." });
+    insights.push({ text: "Average eating window: " + avgWindow.toFixed(1) + " hours." });
   }
 
   const totalPro = Object.values(periods).reduce((a, p) => a + p.pro, 0);
   if (totalPro > 0) {
     const eveningPro = periods.evening.pro + periods.lateNight.pro;
     const eveningPct = Math.round((eveningPro / totalPro) * 100);
-    if (eveningPct > 60) insights.push({ icon: "🥩", text: eveningPct + "% of protein consumed in evening/night. Spread protein across the day for better absorption." });
+    if (eveningPct > 60) insights.push({ text: eveningPct + "% of protein consumed in evening/night. Spread protein across the day for better absorption." });
     const morningPct = Math.round((periods.morning.pro / totalPro) * 100);
-    if (morningPct < 15 && totalPro > 50) insights.push({ icon: "🌅", text: "Only " + morningPct + "% of protein at breakfast. Morning protein boosts satiety." });
+    if (morningPct < 15 && totalPro > 50) insights.push({ text: "Only " + morningPct + "% of protein at breakfast. Morning protein boosts satiety." });
   }
 
   const totalCarb = Object.values(periods).reduce((a, p) => a + p.carb, 0);
   if (totalCarb > 0) {
     const eveningCarbPct = Math.round(((periods.evening.carb + periods.lateNight.carb) / totalCarb) * 100);
-    if (eveningCarbPct > 65) insights.push({ icon: "🍞", text: eveningCarbPct + "% of carbs consumed after 5pm. Consider earlier carb intake for energy." });
+    if (eveningCarbPct > 65) insights.push({ text: eveningCarbPct + "% of carbs consumed after 5pm. Consider earlier carb intake for energy." });
   }
 
   if (periods.lateNight.cal > 0) {
     const totalCal = Object.values(periods).reduce((a, p) => a + p.cal, 0);
     const lateNightPct = Math.round((periods.lateNight.cal / totalCal) * 100);
-    if (lateNightPct > 10) insights.push({ icon: "🌙", text: lateNightPct + "% of calories consumed after 10pm. Late eating may affect sleep quality." });
+    if (lateNightPct > 10) insights.push({ text: lateNightPct + "% of calories consumed after 10pm. Late eating may affect sleep quality." });
   }
 
   const fastedWorkouts = workoutNutrition.filter((w) => !w.hasPre);
-  if (fastedWorkouts.length > 0) insights.push({ icon: "🏃", text: fastedWorkouts.length + " fasted workout(s) this week. Consider light pre-workout fuel." });
+  if (fastedWorkouts.length > 0) insights.push({ text: fastedWorkouts.length + " fasted workout(s) this week. Consider light pre-workout fuel." });
 
   const noPostProtein = workoutNutrition.filter((w) => !w.hasPost || w.postProtein < 15);
-  if (noPostProtein.length > 0) insights.push({ icon: "💪", text: noPostProtein.length + " workout(s) without adequate post-workout protein (<15g within 2hrs)." });
+  if (noPostProtein.length > 0) insights.push({ text: noPostProtein.length + " workout(s) without adequate post-workout protein (<15g within 2hrs)." });
 
   const last7dates = [];
   for (let i = 6; i >= 0; i--) { const d = new Date(); d.setDate(d.getDate() - i); last7dates.push(localDateStr(d)); }
@@ -1142,7 +1142,7 @@ function getMealTimingInsights(analysis) {
     const meals = analysis.days[d] || [];
     return meals.length > 0 && !meals.some((m) => m.hour >= 5 && m.hour < 10);
   }).length;
-  if (skippedBreakfast >= 4) insights.push({ icon: "🚫", text: "Breakfast skipped " + skippedBreakfast + "/7 days this week." });
+  if (skippedBreakfast >= 4) insights.push({ text: "Breakfast skipped " + skippedBreakfast + "/7 days this week." });
 
   return insights;
 }
@@ -1158,8 +1158,8 @@ function refreshTDEE() {
 
   if (tdeeResult.status === "insufficient") {
     const progress = tdeeResult.dataPoints / (tdeeResult.needed || 14);
-    container.innerHTML = '<div class="card-title">\uD83E\uDDEE Adaptive TDEE</div>' +
-      '<div class="empty"><div class="empty-icon">📊</div><div class="empty-text">' + tdeeResult.message + "</div>" +
+    container.innerHTML = '<div class="card-title">Adaptive TDEE</div>' +
+      '<div class="empty"><div class="empty-text">' + tdeeResult.message + "</div>" +
       '<div class="data-progress"><div class="progress-bar"><div class="progress-fill" style="width:' + Math.min(100, Math.round(progress * 100)) + '%"></div></div>' +
       '<span class="progress-label">' + tdeeResult.dataPoints + "/" + tdeeResult.needed + "</span></div></div>";
     return;
@@ -1167,7 +1167,7 @@ function refreshTDEE() {
 
   saveTDEEData({ estimatedTDEE: tdeeResult.estimatedTDEE, confidence: tdeeResult.confidence, lastCalculated: today(), dataPoints: tdeeResult.dataPoints });
 
-  let html = '<div class="card-title">\uD83E\uDDEE Adaptive TDEE</div>';
+  let html = '<div class="card-title">Adaptive TDEE</div>';
   html += '<div class="tdee-value">' + tdeeResult.estimatedTDEE + ' <span class="tdee-unit">cal/day</span></div>';
   html += '<div class="confidence-meter"><div class="confidence-meter-fill" style="width:' + Math.round(tdeeResult.confidence * 100) + '%"></div></div>';
   html += '<div class="tdee-detail">Based on ' + tdeeResult.dataPoints + " days of data \u2022 " + Math.round(tdeeResult.confidence * 100) + "% confidence</div>";
@@ -1175,13 +1175,13 @@ function refreshTDEE() {
 
   if (plateaus.length) {
     html += '<div style="margin-top:12px">';
-    plateaus.forEach((p) => { html += '<div class="plateau-alert"><span class="alert-icon">' + p.icon + '</span><span class="alert-text">' + p.message + "</span></div>"; });
+    plateaus.forEach((p) => { html += '<div class="plateau-alert"><span class="alert-text">' + p.message + "</span></div>"; });
     html += "</div>";
   }
 
   if (recs.length) {
     html += '<div style="margin-top:12px"><div style="font-weight:600;font-size:0.85rem;margin-bottom:6px">Recommendations</div>';
-    recs.forEach((r) => { html += '<div class="recommendation-card"><span class="rec-icon">' + r.icon + "</span><span>" + r.text + "</span></div>"; });
+    recs.forEach((r) => { html += '<div class="recommendation-card"><span>' + r.text + "</span></div>"; });
     html += "</div>";
   }
 

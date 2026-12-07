@@ -108,7 +108,7 @@ function checkExerciseForPRs(exerciseName, sets, reps, weight, date) {
   }
 
   const bestW = Math.max(...history.map(h=>h.weight));
-  if (weight > bestW) newPRs.push({type:'weight',exercise:exerciseName,value:weight,previousBest:bestW,date:date||today(),timestamp:Date.now(),label:'🏋️ Weight PR: '+weight+' (prev: '+bestW+')'});
+  if (weight > bestW) newPRs.push({type:'weight',exercise:exerciseName,value:weight,previousBest:bestW,date:date||today(),timestamp:Date.now(),label:'Weight PR: '+weight+' (prev: '+bestW+')'});
 
   const repComparable = history.filter((h) => h.weight > 0 && h.weight >= weight * 0.8);
   const bestR = repComparable.length ? Math.max(...repComparable.map((h) => h.reps || 0)) : 0;
@@ -116,17 +116,17 @@ function checkExerciseForPRs(exerciseName, sets, reps, weight, date) {
     newPRs.push({
       type:'reps', exercise:exerciseName, value:reps, atWeight:weight,
       previousBest:bestR, date:date||today(), timestamp:Date.now(),
-      label:'💪 Rep PR: '+reps+' @ '+weight+' (prev: '+bestR+')',
+      label:'Rep PR: '+reps+' @ '+weight+' (prev: '+bestR+')',
     });
   }
 
   const curVol = (sets||0)*(reps||0)*weight;
   const bestV = Math.max(...history.map(h=>h.volume));
-  if (curVol > bestV && bestV > 0) newPRs.push({type:'volume',exercise:exerciseName,value:curVol,previousBest:bestV,date:date||today(),timestamp:Date.now(),label:'📊 Volume PR: '+curVol+' (prev: '+bestV+')'});
+  if (curVol > bestV && bestV > 0) newPRs.push({type:'volume',exercise:exerciseName,value:curVol,previousBest:bestV,date:date||today(),timestamp:Date.now(),label:'Volume PR: '+curVol+' (prev: '+bestV+')'});
 
   const cur1RM = getEstimated1RM(weight, reps||0);
   const best1 = Math.max(...history.map(h=>h.est1RM));
-  if (cur1RM > best1 && best1 > 0) newPRs.push({type:'est1RM',exercise:exerciseName,value:cur1RM,previousBest:best1,date:date||today(),timestamp:Date.now(),label:'🔥 Est. 1RM PR: '+cur1RM+' (prev: '+best1+')'});
+  if (cur1RM > best1 && best1 > 0) newPRs.push({type:'est1RM',exercise:exerciseName,value:cur1RM,previousBest:best1,date:date||today(),timestamp:Date.now(),label:'Est. 1RM PR: '+cur1RM+' (prev: '+best1+')'});
 
   if (newPRs.length) {
     const existing = loadPRs();
@@ -151,16 +151,23 @@ function checkWorkoutForPRs(exercises, date) {
   return all;
 }
 
+function formatPRLabel(pr) {
+  const label = String(pr.label || "");
+  // Earlier versions stored these prefixes as part of the generated label.
+  return label.replace(/^(?:\u{1F3CB}\uFE0F Weight PR:|\u{1F4AA} Rep PR:|\u{1F4CA} Volume PR:|\u{1F525} Est\. 1RM PR:)/u,
+    (prefix) => prefix.slice(prefix.indexOf(" ") + 1));
+}
+
 function celebratePRs(prList) {
   if (!prList || !prList.length) return;
-  const msg = prList.length === 1 ? prList[0].label : '🏆 '+prList.length+' new PRs!';
+  const msg = prList.length === 1 ? formatPRLabel(prList[0]) : ''+prList.length+' new PRs!';
   showToast(msg);
-  if (typeof triggerCelebration === 'function') triggerCelebration('Personal Record! 🏆');
+  if (typeof triggerCelebration === 'function') triggerCelebration('Personal Record!');
   setTimeout(() => {
     const mc=$('modalContainer'); if(!mc)return;
-    mc.innerHTML='<div class="modal-overlay" id="prModalOverlay"><div class="modal"><div class="modal-title">🏆 Personal Records! <button class="modal-close" id="prModalClose" aria-label="Close">×</button></div><div class="pr-list">'+
-      prList.map(pr=>'<div class="pr-item"><div class="pr-item-label">'+esc(pr.label)+'</div></div>').join('')+
-      '</div><button class="btn btn-primary btn-block mt-12" id="prModalDone">Let\'s go! 💪</button></div></div>';
+    mc.innerHTML='<div class="modal-overlay" id="prModalOverlay"><div class="modal"><div class="modal-title">Personal Records! <button class="modal-close" id="prModalClose" aria-label="Close">×</button></div><div class="pr-list">'+
+      prList.map(pr=>'<div class="pr-item"><div class="pr-item-label">'+esc(formatPRLabel(pr))+'</div></div>').join('')+
+      '</div><button class="btn btn-primary btn-block mt-12" id="prModalDone">Let\'s go!</button></div></div>';
     if($('prModalClose'))$('prModalClose').addEventListener('click',closeModal);
     if($('prModalDone'))$('prModalDone').addEventListener('click',closeModal);
     if($('prModalOverlay'))$('prModalOverlay').addEventListener('click',(e)=>{if(e.target===$('prModalOverlay'))closeModal();});

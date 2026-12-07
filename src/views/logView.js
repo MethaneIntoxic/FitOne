@@ -366,7 +366,7 @@ function bindExerciseInputShortcuts(row) {
         showToast("Set duplicated");
       }
     } else if (dx < -70) {
-      showConfirmModal("Delete set row", "🧹", "Delete this set row?", () => {
+      showConfirmModal("Delete set row", "Delete this set row?", () => {
         row.remove();
         trackUXTelemetry("logging.deletedEntryImmediately");
       });
@@ -497,7 +497,7 @@ function getExerciseRowHtml(index, seed, planned) {
     '<button class="btn btn-outline btn-sm dense-col-1 exercise-drag-handle" data-drag-handle aria-label="Drag to reorder" title="Drag to reorder" draggable="false">↕</button>' +
     '<div class="form-group dense-col-3"><input type="text" placeholder="Exercise name" id="exname_' + index + '" value="' + escAttr(ex.name || "") + '"></div>' +
     '<button class="btn btn-outline btn-sm dense-col-1" data-browse-row="' + index + '" aria-label="Browse exercises" title="Browse by muscle group" style="font-size:13px;padding:0">LIB</button>' +
-    '<button class="btn btn-outline btn-sm dense-col-1" onclick="if(typeof showExerciseDetailModal === \'function\') showExerciseDetailModal($(\'exname_' + index + '\').value)" aria-label="Exercise info" title="View Details" style="font-size:16px;padding:0">ℹ️</button>' +
+    '<button class="btn btn-outline btn-sm dense-col-1" onclick="if(typeof showExerciseDetailModal === \'function\') showExerciseDetailModal($(\'exname_' + index + '\').value)" aria-label="Exercise info" title="View Details" style="font-size:16px;padding:0"><svg class="app-icon" aria-hidden="true" focusable="false"><use href="assets/ui-icons.svg#info"></use></svg></button>' +
     '<div class="form-group dense-col-2"><input type="number" placeholder="Sets" id="exsets_' + index + '" value="' + (ex.sets || "") + '"></div>' +
     '<div class="form-group dense-col-2"><input type="number" placeholder="Reps" id="exreps_' + index + '" value="' + (ex.reps || "") + '"></div>' +
     '<div class="form-group dense-col-2"><input type="number" placeholder="Wt" id="exwt_' + index + '" value="' + (ex.weight || "") + '"></div>' +
@@ -516,7 +516,7 @@ function getExerciseRowHtml(index, seed, planned) {
       (beginnerMode
         ? '<span class="text-xs" style="color:var(--text2)">Beginner mode: advanced targets are hidden</span>'
         : '<button class="btn btn-outline btn-sm exercise-advanced-toggle" data-action="toggle-ex-advanced" aria-expanded="false">Advanced targets & setup</button>') +
-      '<button class="btn btn-primary btn-sm" onclick="startTimer(settings.defaultRestTime || 60, $(\'exname_' + index + '\').value, ' + index + ')" style="border-radius:20px; padding:2px 12px; font-size:11px;">⏱️ Rest</button>' +
+      '<button class="btn btn-primary btn-sm" onclick="startTimer(settings.defaultRestTime || 60, $(\'exname_' + index + '\').value, ' + index + ')" style="border-radius:20px; padding:2px 12px; font-size:11px;">Rest</button>' +
     '</div>' +
     '<div class="dense-col-12 exercise-advanced' + (beginnerMode ? ' hidden' : ' hidden') + '" id="exadv_' + index + '">' +
       '<div class="stat-row stat-row-dense exercise-advanced-grid">' +
@@ -683,7 +683,7 @@ function quickAddFavorite(id) {
   data.push(entry);
   saveData(KEYS.food, data);
   notifyDataChangedFromLog("quickAddFavorite");
-  showToast(esc(fav.name) + " added! ⭐");
+  showToast(esc(fav.name) + " added!");
 }
 
 function mealLabelFromKey(mealKey) {
@@ -1086,7 +1086,7 @@ function openRecipeBuilderModal(recipeId) {
       '<div class="modal recipe-builder-modal" id="recipeBuilderModal">' +
         '<div class="modal-drag-handle"></div>' +
         '<div class="recipe-builder-head mb-8">' +
-          '<div class="modal-title">🥣 Recipe Builder</div>' +
+          '<div class="modal-title">Recipe Builder</div>' +
           '<button class="modal-close" id="recipeBuilderClose" aria-label="Close">✕</button>' +
         '</div>' +
         '<input type="hidden" id="recipeBuilderId" value="' + escAttr(existing ? existing.id : "") + '">' +
@@ -1178,7 +1178,7 @@ function openRecipeBuilderModal(recipeId) {
 function deleteRecipe(recipeId) {
   const id = String(recipeId || "").trim();
   if (!id) return;
-  showConfirmModal("Delete Recipe", "🥣", "Remove this recipe and its reusable food item? You can undo for 5 seconds.", function () {
+  showConfirmModal("Delete Recipe", "Remove this recipe and its reusable food item? You can undo for 5 seconds.", function () {
     const allRecipes = loadData(KEYS.recipes);
     const allItems = loadData(KEYS.foodItems);
     const removedRecipe = allRecipes.find((row) => row.id === id) || null;
@@ -1263,7 +1263,7 @@ function refreshRecipeQuickList() {
       '<span class="fav-chip recipe-chip" data-recipe-id="' + recipe.id + '" title="Quick add one serving">' +
         '<span class="recipe-chip-title">' + esc(recipe.name || "Recipe") + '</span>' +
         '<span class="fav-chip-cal">' + per.calories + 'cal</span>' +
-        '<button class="fav-chip-remove" data-edit-recipe="' + recipe.id + '" title="Edit recipe">✏️</button>' +
+        '<button class="fav-chip-remove" data-edit-recipe="' + recipe.id + '" title="Edit recipe" aria-label="Edit recipe"><svg class="app-icon" aria-hidden="true" focusable="false"><use href="assets/ui-icons.svg#edit"></use></svg></button>' +
         '<button class="fav-chip-remove" data-remove-recipe="' + recipe.id + '" title="Delete recipe">✕</button>' +
       '</span>'
     );
@@ -1310,14 +1310,14 @@ function logFood() {
     const idx = data.findIndex((f) => f.id === editId);
     if (idx >= 0) data[idx] = entry;
     cancelEditFood();
-    showToast("Food updated! ✏️");
+    showToast("Food updated!");
   } else {
     data.push(entry);
     if ($("foodFavorite").checked) {
       saveFavorite(entry);
       $("foodFavorite").checked = false;
     }
-    showToast("Food logged! 🍎");
+    showToast("Food logged!");
   }
   saveData(KEYS.food, data);
   ["foodName", "foodCalories", "foodProtein", "foodCarbs", "foodFat", "foodFiber", "foodSugar", "foodSodium", "foodServing"].forEach((id) => ($(id).value = ""));
@@ -1333,7 +1333,7 @@ function logFood() {
 }
 
 function clearTodayFood() {
-  showConfirmModal("Clear Today's Food", "⚠️", "This will remove all food entries for today. You can always log them again.", () => {
+  showConfirmModal("Clear Today's Food", "This will remove all food entries for today. You can always log them again.", () => {
     const allFood = loadData(KEYS.food);
     const removed = allFood.filter((f) => f.date === today());
     const data = allFood.filter((f) => f.date !== today());
@@ -1367,7 +1367,7 @@ function deleteFood(id) {
   };
 
   if (typeof showConfirmModal === "function") {
-    showConfirmModal("Delete Food Entry", "🗑️", 'Remove "' + String(item.name || "this food entry") + '"? You can still undo it right after.', removeFood);
+    showConfirmModal("Delete Food Entry", 'Remove "' + String(item.name || "this food entry") + '"? You can still undo it right after.', removeFood);
     return;
   }
 
@@ -1431,7 +1431,7 @@ function duplicateFood(id) {
   data.push(entry);
   saveData(KEYS.food, data);
   notifyDataChangedFromLog("duplicateFood");
-  showToast(esc(food.name) + " logged again! 🔄");
+  showToast(esc(food.name) + " logged again!");
 }
 
 // ========== AUTO-CALC CALORIES ==========
@@ -1801,7 +1801,7 @@ function logWorkout() {
     if (prs.length > 0 && typeof celebratePRs === 'function') {
       celebratePRs(prs);
     } else {
-      showToast("Workout logged! 💪");
+      showToast("Workout logged!");
     }
     // W8.6 — Show post-workout summary overlay
     if (typeof showPostWorkoutSummary === 'function') {
@@ -1832,7 +1832,7 @@ function logWorkout() {
       setTimeout(() => {
         const shareBtn = document.createElement('button');
         shareBtn.className = 'btn btn-outline btn-sm share-workout-btn';
-        shareBtn.textContent = '📤 Share Workout';
+        shareBtn.textContent = 'Share Workout';
         shareBtn.addEventListener('click', () => { showShareCardModal(entry, prs || []); shareBtn.remove(); });
         const card = $('workoutFormCard');
         if (card) card.appendChild(shareBtn);
@@ -1840,7 +1840,7 @@ function logWorkout() {
       }, prs.length > 0 ? 2000 : 500);
     }
   } else {
-    showToast("Workout logged! 💪");
+    showToast("Workout logged!");
     // W8.6 — Show post-workout summary even without PR tracker
     if (typeof showPostWorkoutSummary === 'function') {
       const summaryEntry = { ...entry };
@@ -1968,7 +1968,7 @@ function deleteWorkout(id) {
   };
 
   if (typeof showConfirmModal === "function") {
-    showConfirmModal("Delete Workout", "🗑️", 'Remove "' + String(item.name || "this workout") + '"? You can still undo it right after.', removeWorkout);
+    showConfirmModal("Delete Workout", 'Remove "' + String(item.name || "this workout") + '"? You can still undo it right after.', removeWorkout);
     return;
   }
 
@@ -1999,7 +1999,7 @@ function logBody() {
   const card = $("bodyFormCard");
   if (card) { card.classList.add("log-success"); setTimeout(() => card.classList.remove("log-success"), 600); }
   notifyDataChangedFromLog("logBody");
-  showToast("Body measurements saved! 📏");
+  showToast("Body measurements saved!");
   if (typeof triggerHaptic === "function") triggerHaptic("success");
 }
 
@@ -2118,8 +2118,8 @@ function renderTimerNextSet(nextExName, rowIndex) {
   const context = getTimerExerciseContext(nextExName, rowIndex);
   nextSetEl.innerHTML =
     '<div class="timer-next-head"><span class="timer-next-badge">NEXT SET</span><span class="timer-next-count">' + esc(context.setLabel) + "</span></div>" +
-    '<div class="timer-next-name"><span class="material-symbols-outlined">fitness_center</span>' + esc(context.name) + "</div>" +
-    '<div class="timer-next-target">🏋️ ' + esc(context.target) + "</div>" +
+    '<div class="timer-next-name"><span class="material-symbols-outlined" aria-hidden="true">fitness_center</span>' + esc(context.name) + "</div>" +
+    '<div class="timer-next-target">' + esc(context.target) + "</div>" +
     '<div class="timer-form-tip">' + esc(context.tip) + "</div>";
 }
 
@@ -2267,7 +2267,7 @@ function finishTimer() {
     window.speechSynthesis.speak(goUtterance);
   }
   autoAdvanceToNextExercise(completedRow);
-  showToast("Rest complete! Let's go! 💪", "info");
+  showToast("Rest complete! Let's go!", "info");
 }
 
 // ========== SEARCH / FILTER ==========
@@ -2283,7 +2283,7 @@ function filterRecentWorkouts() {
 
 function buildRecentFoodItemHtml(f) {
   const time = f.timestamp ? fmtTime(f.timestamp) : "";
-  return '<div class="list-item"><div class="list-item-main"><div class="list-item-title">' + esc(f.name) + '<span class="entry-time">' + time + '</span></div><div class="list-item-sub">' + fmtDate(f.date) + " • " + (f.meal || "") + (f.serving ? " • " + esc(f.serving) : "") + " • P" + (f.protein || 0) + " C" + (f.carbs || 0) + " F" + (f.fat || 0) + esc(formatMicronutrientInline(f)) + '</div></div><div class="list-item-right" style="display:flex;flex-direction:column;align-items:flex-end;gap:4px"><div style="font-weight:600">' + f.calories + ' cal</div><div style="display:flex;gap:4px"><button class="btn-icon" data-duplicate-food="' + f.id + '" title="Log again">🔄</button><button class="btn-icon" data-edit-food="' + f.id + '" title="Edit">✏️</button><button class="btn-delete" data-delete-food="' + f.id + '" title="Delete">✕</button></div></div></div>';
+  return '<div class="list-item"><div class="list-item-main"><div class="list-item-title">' + esc(f.name) + '<span class="entry-time">' + time + '</span></div><div class="list-item-sub">' + fmtDate(f.date) + " • " + (f.meal || "") + (f.serving ? " • " + esc(f.serving) : "") + " • P" + (f.protein || 0) + " C" + (f.carbs || 0) + " F" + (f.fat || 0) + esc(formatMicronutrientInline(f)) + '</div></div><div class="list-item-right" style="display:flex;flex-direction:column;align-items:flex-end;gap:4px"><div style="font-weight:600">' + f.calories + ' cal</div><div style="display:flex;gap:4px"><button class="btn-icon" data-duplicate-food="' + f.id + '" title="Log again" aria-label="Log again"><svg class="app-icon" aria-hidden="true" focusable="false"><use href="assets/ui-icons.svg#replay"></use></svg></button><button class="btn-icon" data-edit-food="' + f.id + '" title="Edit" aria-label="Edit"><svg class="app-icon" aria-hidden="true" focusable="false"><use href="assets/ui-icons.svg#edit"></use></svg></button><button class="btn-delete" data-delete-food="' + f.id + '" title="Delete" aria-label="Delete">✕</button></div></div></div>';
 }
 
 function buildRecentWorkoutItemHtml(w) {
@@ -2307,10 +2307,10 @@ function renderRecentFoodList(allFood) {
   const container = $("recentFood");
   if (!container) return;
 
-  const emptyHtml = '<div class="empty"><div class="empty-icon">🍽️</div><div class="empty-text">Ready to fuel your day? Fill the food form above to log your first meal.</div></div>';
+  const emptyHtml = '<div class="empty"><div class="empty-text">Ready to fuel your day? Fill the food form above to log your first meal.</div></div>';
   if (!visible.length) {
     container.innerHTML = q
-      ? '<div class="empty"><div class="empty-icon">🔎</div><div class="empty-text">No food entries match your search.</div></div>'
+      ? '<div class="empty"><div class="empty-text">No food entries match your search.</div></div>'
       : emptyHtml;
     return;
   }
@@ -2332,10 +2332,10 @@ function renderRecentWorkoutList(allWorkouts) {
   const container = $("recentWorkouts");
   if (!container) return;
 
-  const emptyHtml = '<div class="empty"><div class="empty-icon">🏋️</div><div class="empty-text">Time to move. Use the workout form above to log your first session.</div></div>';
+  const emptyHtml = '<div class="empty"><div class="empty-text">Time to move. Use the workout form above to log your first session.</div></div>';
   if (!visible.length) {
     container.innerHTML = q
-      ? '<div class="empty"><div class="empty-icon">🔎</div><div class="empty-text">No workout entries match your search.</div></div>'
+      ? '<div class="empty"><div class="empty-text">No workout entries match your search.</div></div>'
       : emptyHtml;
     return;
   }
@@ -2353,7 +2353,7 @@ function renderBodyHistoryList(allBody) {
   const container = $("bodyHistory");
   if (!container) return;
 
-  const emptyHtml = '<div class="empty"><div class="empty-icon">📏</div><div class="empty-text">Track your progress by adding your first measurement above.</div></div>';
+  const emptyHtml = '<div class="empty"><div class="empty-text">Track your progress by adding your first measurement above.</div></div>';
   if (!source.length) {
     container.innerHTML = emptyHtml;
     return;

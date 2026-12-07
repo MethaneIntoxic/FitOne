@@ -305,7 +305,7 @@
       '<div class="deep-dive-overlay" id="deepDiveOverlay">' +
       '<section class="deep-dive-panel" role="dialog" aria-label="Deep Dive Metric">' +
       '<header class="deep-dive-header">' +
-      '<button class="deep-dive-back" id="deepDiveBack" aria-label="Back"><span class="material-symbols-outlined">arrow_back</span></button>' +
+      '<button class="deep-dive-back" id="deepDiveBack" aria-label="Back"><svg class="app-icon" aria-hidden="true" focusable="false"><use href="assets/ui-icons.svg#arrow_back"></use></svg></button>' +
       '<div class="deep-dive-header-meta">' +
       '<div class="deep-dive-badge">PERFORMANCE HIGH</div>' +
       '<div class="deep-dive-breadcrumb">UPPER BODY • STRENGTH</div>' +

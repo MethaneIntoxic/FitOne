@@ -11,7 +11,7 @@
 <title>FitOne</title>
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="styles/brand-assets.css">
-<link rel="stylesheet" href="styles/main.css?v=20260416a">
+<link rel="stylesheet" href="styles/main.css?v=20261207">
 <link rel="manifest" href="pwa/manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
@@ -46,14 +46,14 @@
   <header class="header">
     <div class="header-left">
       <button type="button" class="header-avatar" id="headerAvatar" title="Profile" aria-label="Open profile settings">
-        <span class="material-symbols-outlined">person</span>
+        <svg class="app-icon" aria-hidden="true" focusable="false"><use href="assets/ui-icons.svg#person"></use></svg>
       </button>
       <h1 class="header-brand">FITONE</h1>
     </div>
     <div class="header-right">
       <span class="header-date" id="headerDate"></span>
       <button class="header-bell" id="headerBell" aria-label="Notifications" title="Pulse Center">
-        <span class="material-symbols-outlined">notifications</span>
+        <svg class="app-icon" aria-hidden="true" focusable="false"><use href="assets/ui-icons.svg#notifications"></use></svg>
         <span class="bell-badge hidden" id="bellBadge">0</span>
       </button>
     </div>
@@ -798,8 +798,8 @@
       <div class="section-label">PROFILE IDENTITY</div>
       <div class="profile-identity-section">
         <div class="profile-avatar-large" id="profileAvatarLarge" title="Change avatar">
-          <span class="material-symbols-outlined">person</span>
-          <div class="profile-avatar-edit"><span class="material-symbols-outlined profile-avatar-edit-icon">edit</span></div>
+          <svg class="app-icon" aria-hidden="true" focusable="false"><use href="assets/ui-icons.svg#person"></use></svg>
+          <div class="profile-avatar-edit"><svg class="app-icon profile-avatar-edit-icon" aria-hidden="true" focusable="false"><use href="assets/ui-icons.svg#edit"></use></svg></div>
         </div>
         <input type="file" id="avatarFileInput" accept="image/*" class="u-hidden" title="avatar File Input">
       </div>
@@ -994,7 +994,7 @@
     </div>
     <div class="card" id="privacySafetyCard">
       <div class="card-title">Privacy & Safety</div>
-      <button type="button" class="btn btn-outline btn-block" id="openDataStudioBtn">Data Syncing <span class="material-symbols-outlined">chevron_right</span></button>
+      <button type="button" class="btn btn-outline btn-block" id="openDataStudioBtn">Data Syncing <span class="material-symbols-outlined" aria-hidden="true">chevron_right</span></button>
     </div>
     <div class="card" id="settingsDataPrivacyCard"></div>
     <div class="card" id="settingsDiagnosticsCard"></div>
@@ -1029,19 +1029,19 @@
 <!-- Tab Bar (Kinetic Obsidian 4-Tab Nav) -->
 <nav class="tab-bar" role="tablist" aria-label="Main navigation">
   <button class="tab-btn active" data-tab="today" role="tab" aria-label="Today" aria-selected="true">
-    <span class="material-symbols-outlined u-icon-fill-1">dashboard</span>
+    <svg class="app-icon" aria-hidden="true" focusable="false"><use href="assets/ui-icons.svg#dashboard"></use></svg>
     Today
   </button>
   <button class="tab-btn" data-tab="log" role="tab" aria-label="Log" aria-selected="false">
-    <span class="material-symbols-outlined u-icon-fill-1">fitness_center</span>
+    <svg class="app-icon" aria-hidden="true" focusable="false"><use href="assets/ui-icons.svg#fitness_center"></use></svg>
     Log
   </button>
   <button class="tab-btn" data-tab="analytics" role="tab" aria-label="Stats" aria-selected="false">
-    <span class="material-symbols-outlined u-icon-fill-1">equalizer</span>
+    <svg class="app-icon" aria-hidden="true" focusable="false"><use href="assets/ui-icons.svg#equalizer"></use></svg>
     Stats
   </button>
   <button class="tab-btn" data-tab="settings" role="tab" aria-label="Profile" aria-selected="false">
-    <span class="material-symbols-outlined u-icon-fill-1">person</span>
+    <svg class="app-icon" aria-hidden="true" focusable="false"><use href="assets/ui-icons.svg#person"></use></svg>
     Profile
   </button>
 </nav>
@@ -1068,36 +1068,36 @@
 <div id="modalContainer"></div>
 <div id="pulseCenterRoot"></div>
 
-<script src="src/dataStore.js?v=20260410a"></script>
-<script src="src/syncService.js?v=20260409d"></script>
-<script src="src/wearableIntegration.js?v=20260409d"></script>
-<script src="src/foodDatabase.js?v=20260409c"></script>
-<script src="src/foodVision.js?v=20260409b"></script>
+<script src="src/dataStore.js?v=20261207"></script>
+<script src="src/syncService.js?v=20261207"></script>
+<script src="src/wearableIntegration.js?v=20261207"></script>
+<script src="src/foodDatabase.js?v=20261207"></script>
+<script src="src/foodVision.js?v=20261207"></script>
 <script src="src/barcodeScanner.js"></script>
-<script src="src/exerciseDatabase.js?v=20260416a"></script>
-<script src="src/exerciseGuide.js?v=20260409a"></script>
-<script src="src/starterRoutines.js?v=20260406d"></script>
-<script src="src/prTracker.js?v=20260407a"></script>
+<script src="src/exerciseDatabase.js?v=20261207"></script>
+<script src="src/exerciseGuide.js?v=20261207"></script>
+<script src="src/starterRoutines.js?v=20261207"></script>
+<script src="src/prTracker.js?v=20261207"></script>
 <script src="src/achievements.js"></script>
-<script src="src/shareCard.js?v=20260406k"></script>
+<script src="src/shareCard.js?v=20261207"></script>
 <script src="src/workoutIntelligence.js"></script>
-<script src="src/virtualScroller.js?v=20260409a"></script>
-<script src="src/ui.js?v=20260410a"></script>
-<script src="src/onboarding.js?v=20260407c"></script>
-<script src="src/views/todayView.js?v=20260416a"></script>
-<script src="src/views/logView.js?v=20260416a"></script>
-<script src="src/views/exerciseDetailView.js?v=20260406c"></script>
-<script src="src/views/deepDiveView.js?v=20260406a"></script>
-<script src="src/views/activityFeedView.js?v=20260406a"></script>
-<script src="src/views/workoutDetailView.js?v=20260406a"></script>
-<script src="src/views/pulseCenterView.js?v=20260406a"></script>
-<script src="src/views/settingsView.js?v=20260416a"></script>
-<script src="src/planGenerator.js?v=20260408a"></script>
-<script src="src/views/protocolsView.js?v=20260410a"></script>
-<script src="src/views/analyticsView.js?v=20260416a"></script>
-<script src="src/views/exportView.js?v=20260416a"></script>
-<script src="src/views/postWorkoutView.js?v=20260406f"></script>
-<script src="src/views/photosView.js?v=20260416a"></script>
-<script type="module" src="src/main.js?v=20260416a"></script>
+<script src="src/virtualScroller.js?v=20261207"></script>
+<script src="src/ui.js?v=20261207"></script>
+<script src="src/onboarding.js?v=20261207"></script>
+<script src="src/views/todayView.js?v=20261207"></script>
+<script src="src/views/logView.js?v=20261207"></script>
+<script src="src/views/exerciseDetailView.js?v=20261207"></script>
+<script src="src/views/deepDiveView.js?v=20261207"></script>
+<script src="src/views/activityFeedView.js?v=20261207"></script>
+<script src="src/views/workoutDetailView.js?v=20261207"></script>
+<script src="src/views/pulseCenterView.js?v=20261207"></script>
+<script src="src/views/settingsView.js?v=20261207"></script>
+<script src="src/planGenerator.js?v=20261207"></script>
+<script src="src/views/protocolsView.js?v=20261207"></script>
+<script src="src/views/analyticsView.js?v=20261207"></script>
+<script src="src/views/exportView.js?v=20261207"></script>
+<script src="src/views/postWorkoutView.js?v=20261207"></script>
+<script src="src/views/photosView.js?v=20261207"></script>
+<script type="module" src="src/main.js?v=20261207"></script>
 </body>
 </html>

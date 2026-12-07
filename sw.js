@@ -1,52 +1,53 @@
-const CACHE_NAME = 'fitone-v12';
+const CACHE_NAME = 'fitone-v13';
 const ASSETS = [
   './',
   './index.html',
   './styles/brand-assets.css',
-  './styles/main.css',
-  './src/dataStore.js',
-  './src/syncService.js',
-  './src/wearableIntegration.js',
-  './src/foodDatabase.js',
-  './src/foodVision.js',
+  './styles/main.css?v=20261207',
+  './src/dataStore.js?v=20261207',
+  './src/syncService.js?v=20261207',
+  './src/wearableIntegration.js?v=20261207',
+  './src/foodDatabase.js?v=20261207',
+  './src/foodVision.js?v=20261207',
   './src/barcodeScanner.js',
-  './src/exerciseDatabase.js',
-  './src/exerciseGuide.js',
-  './src/starterRoutines.js',
-  './src/prTracker.js',
+  './src/exerciseDatabase.js?v=20261207',
+  './src/exerciseGuide.js?v=20261207',
+  './src/starterRoutines.js?v=20261207',
+  './src/prTracker.js?v=20261207',
   './src/achievements.js',
-  './src/shareCard.js',
+  './src/shareCard.js?v=20261207',
   './src/workoutIntelligence.js',
-  './src/virtualScroller.js',
-  './src/ui.js',
-  './src/onboarding.js',
-  './src/planGenerator.js',
-  './src/main.js',
-  './src/views/todayView.js',
-  './src/views/logView.js',
-  './src/views/exerciseDetailView.js',
-  './src/views/deepDiveView.js',
-  './src/views/activityFeedView.js',
-  './src/views/workoutDetailView.js',
-  './src/views/pulseCenterView.js',
-  './src/views/settingsView.js',
-  './src/views/protocolsView.js',
-  './src/views/analyticsView.js',
-  './src/views/exportView.js',
-  './src/views/postWorkoutView.js',
-  './src/views/photosView.js',
+  './src/virtualScroller.js?v=20261207',
+  './src/ui.js?v=20261207',
+  './src/onboarding.js?v=20261207',
+  './src/planGenerator.js?v=20261207',
+  './src/main.js?v=20261207',
+  './src/views/todayView.js?v=20261207',
+  './src/views/logView.js?v=20261207',
+  './src/views/exerciseDetailView.js?v=20261207',
+  './src/views/deepDiveView.js?v=20261207',
+  './src/views/activityFeedView.js?v=20261207',
+  './src/views/workoutDetailView.js?v=20261207',
+  './src/views/pulseCenterView.js?v=20261207',
+  './src/views/settingsView.js?v=20261207',
+  './src/views/protocolsView.js?v=20261207',
+  './src/views/analyticsView.js?v=20261207',
+  './src/views/exportView.js?v=20261207',
+  './src/views/postWorkoutView.js?v=20261207',
+  './src/views/photosView.js?v=20261207',
   './src/workers/analyticsWorker.js',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './pwa/manifest.webmanifest',
   './assets/material-symbols.woff',
+  './assets/ui-icons.svg',
   './assets/body-outline.svg'
 ];
 
 self.addEventListener('install', event => {
   event.waitUntil(
     caches.open(CACHE_NAME)
-      .then(cache => cache.addAll(ASSETS))
+      .then(cache => cache.addAll(ASSETS.map(url => new Request(url, { cache: "reload" }))))
       .then(() => self.skipWaiting())
   );
 });
@@ -61,18 +62,20 @@ self.addEventListener('activate', event => {
 
 self.addEventListener('fetch', event => {
   if (event.request.method !== 'GET') return;
-  event.respondWith(
-    caches.match(event.request).then(cached => {
-      const fetchPromise = fetch(event.request).then(response => {
-        if (response.ok) {
-          const clone = response.clone();
-          caches.open(CACHE_NAME).then(cache => cache.put(event.request, clone));
-        }
-        return response;
-      }).catch(() => cached);
-      return cached || fetchPromise;
-    })
-  );
+  const currentCache = caches.open(CACHE_NAME);
+  const refresh = fetch(event.request).then(async response => {
+    if (response.ok) {
+      const cache = await currentCache;
+      await cache.put(event.request, response.clone()).catch(() => {});
+    }
+    return response;
+  }).catch(() => null);
+
+  event.waitUntil(refresh);
+  event.respondWith(currentCache.then(async cache => {
+    const cached = await cache.match(event.request);
+    return cached || (await refresh) || Response.error();
+  }));
 });
 
 self.addEventListener('message', event => {

@@ -58,7 +58,7 @@
     const context = esc(item.context || "FitOne");
     const subtitle = esc(item.subtitle || "");
     const badge = item.badge ? '<span class="activity-feed-badge">' + esc(item.badge) + "</span>" : "";
-    const hot = item.hot ? '<span class="activity-feed-hot">🔥 Personal Best!</span>' : "";
+    const hot = item.hot ? '<span class="activity-feed-hot">Personal Best!</span>' : "";
     const stats = Array.isArray(item.kpis) && item.kpis.length
       ? '<div class="activity-feed-stats">' + item.kpis.map(renderStatPill).join("") + '</div>'
       : "";
@@ -69,7 +69,7 @@
     return (
       '<button class="activity-feed-card is-' + tone + '" data-af-type="' + esc(type) + '" data-af-id="' + esc(String(item.id || "")) + '" data-af-exercise="' + esc(item.exercise || "") + '">' +
       '<div class="activity-feed-card-top">' +
-      '<div class="activity-feed-icon">' + esc(item.icon || "•") + '</div>' +
+      '<div class="activity-feed-icon">' + symbolIcon(item.icon || "notifications") + '</div>' +
       '<div class="activity-feed-meta">' +
       '<div class="activity-feed-title-row"><div class="activity-feed-title">' + title + '</div>' + badge + '</div>' +
       '<div class="activity-feed-sub">' + esc(timeAgo(toTs(item))) + ' • ' + context + '</div>' +
@@ -155,7 +155,7 @@
       '<div class="activity-feed-overlay" id="activityFeedOverlay">' +
       '<section class="activity-feed-panel" role="dialog" aria-label="Activity Feed">' +
       '<header class="activity-feed-header">' +
-      '<button class="activity-feed-back" id="activityFeedBack" aria-label="Back"><span class="material-symbols-outlined">arrow_back</span></button>' +
+      '<button class="activity-feed-back" id="activityFeedBack" aria-label="Back"><svg class="app-icon" aria-hidden="true" focusable="false"><use href="assets/ui-icons.svg#arrow_back"></use></svg></button>' +
       '<div>' +
       '<div class="activity-feed-kicker">ALL PERFORMANCE ALERTS AND ACTIVITY</div>' +
       '<h2>Activity Feed</h2>' +

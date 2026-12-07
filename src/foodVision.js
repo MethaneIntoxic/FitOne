@@ -68,7 +68,7 @@ function setFoodVisionButtonBusy(isBusy) {
   const btn = getFoodVisionButton();
   if (!btn) return;
   btn.disabled = !!isBusy;
-  btn.textContent = isBusy ? "⏳ Analyzing..." : "✨ Snap & Estimate";
+  btn.textContent = isBusy ? "Analyzing..." : "Snap & Estimate";
 }
 
 function clearFoodVisionResult() {

@@ -214,7 +214,7 @@ function addWater(amount) {
   saveData(KEYS.water, data);
   refreshWater();
   refreshWaterInsights();
-  showToast("+" + amount + "ml water 💧");
+  showToast("+" + amount + "ml water");
   if (typeof triggerHaptic === "function") triggerHaptic("light");
   if (typeof window.notifyDataChanged === "function") {
     window.notifyDataChanged({ source: "today", reason: "addWater", amount: amount });
@@ -284,7 +284,7 @@ function saveWellness() {
   if (idx >= 0) data[idx] = entry;
   else data.push(entry);
   saveData(KEYS.wellness, data);
-  showToast("Wellness saved! 🧘");
+  showToast("Wellness saved!");
   refreshReadiness();
   if (typeof triggerHaptic === "function") triggerHaptic("light");
   if (typeof window.notifyDataChanged === "function") {
@@ -382,16 +382,16 @@ function renderInsights(totals, food, workouts) {
   const s = settings;
 
   if (totals.cal > s.calorieGoal * 1.1) {
-    insights.push({ type: "warn", icon: "⚠️", text: "You've exceeded your calorie goal by " + (totals.cal - s.calorieGoal) + " calories." });
+    insights.push({ type: "warn", text: "You've exceeded your calorie goal by " + (totals.cal - s.calorieGoal) + " calories." });
   } else if (totals.cal >= s.calorieGoal * 0.9 && totals.cal <= s.calorieGoal) {
-    insights.push({ type: "good", icon: "✅", text: "Great job! You're close to your calorie target." });
+    insights.push({ type: "good", text: "Great job! You're close to your calorie target." });
   }
 
   if (totals.pro < s.proteinGoal * 0.5 && food.length > 0) {
-    insights.push({ type: "tip", icon: "💡", text: "Your protein is low (" + totals.pro + "g / " + s.proteinGoal + "g). Consider a high-protein snack." });
+    insights.push({ type: "tip", text: "Your protein is low (" + totals.pro + "g / " + s.proteinGoal + "g). Consider a high-protein snack." });
   }
   if (totals.pro >= s.proteinGoal) {
-    insights.push({ type: "good", icon: "💪", text: "Protein goal hit! Nice work." });
+    insights.push({ type: "good", text: "Protein goal hit! Nice work." });
   }
 
   const weekStart = new Date();
@@ -401,10 +401,10 @@ function renderInsights(totals, food, workouts) {
   const weekWorkoutDays = new Set(allWorkouts.filter((w) => w.date >= weekStr).map((w) => w.date)).size;
 
   if (weekWorkoutDays >= s.workoutGoal) {
-    insights.push({ type: "good", icon: "🏆", text: "Weekly workout goal met! " + weekWorkoutDays + "/" + s.workoutGoal + " days." });
+    insights.push({ type: "good", text: "Weekly workout goal met! " + weekWorkoutDays + "/" + s.workoutGoal + " days." });
   } else {
     const remaining = s.workoutGoal - weekWorkoutDays;
-    insights.push({ type: "tip", icon: "📅", text: remaining + " more workout day" + (remaining > 1 ? "s" : "") + " to hit your weekly goal." });
+    insights.push({ type: "tip", text: remaining + " more workout day" + (remaining > 1 ? "s" : "") + " to hit your weekly goal." });
   }
 
   const bodyData = loadData(KEYS.body).filter((b) => b.weight).sort((a, b) => a.date.localeCompare(b.date));
@@ -413,30 +413,28 @@ function renderInsights(totals, food, workouts) {
     const prev = bodyData[bodyData.length - 2];
     const diffNum = last.weight - prev.weight;
     const diff = diffNum.toFixed(1);
-    if (diffNum > 0) insights.push({ type: "tip", icon: "📈", text: "Weight up " + diff + " " + s.weightUnit + " since last measurement." });
-    else if (diffNum < 0) insights.push({ type: "good", icon: "📉", text: "Weight down " + Math.abs(diffNum).toFixed(1) + " " + s.weightUnit + " since last measurement." });
+    if (diffNum > 0) insights.push({ type: "tip", text: "Weight up " + diff + " " + s.weightUnit + " since last measurement." });
+    else if (diffNum < 0) insights.push({ type: "good", text: "Weight down " + Math.abs(diffNum).toFixed(1) + " " + s.weightUnit + " since last measurement." });
   }
 
   const waterTotal = getWaterToday();
   const waterGoal = s.waterGoal || 2000;
   if (waterTotal >= waterGoal) {
-    insights.push({ type: "good", icon: "💧", text: "Water goal reached! Stay hydrated." });
+    insights.push({ type: "good", text: "Water goal reached! Stay hydrated." });
   } else if (waterTotal < waterGoal * 0.3 && new Date().getHours() > 14) {
-    insights.push({ type: "warn", icon: "💧", text: "You're behind on water today. Drink up!" });
+    insights.push({ type: "warn", text: "You're behind on water today. Drink up!" });
   }
 
   const readinessResult = calculateReadiness();
   if (readinessResult.score < 40) {
     insights.push({
       type: "warn",
-      icon: "🧘",
       text:
         "Low readiness (" + readinessResult.score + "). Recovery suggestion: 15-20 min mobility work, a light walk, easy yoga, and foam rolling. Keep intensity minimal today.",
     });
   } else if (readinessResult.score < 75) {
     insights.push({
       type: "tip",
-      icon: "🛠️",
       text:
         "Moderate readiness (" + readinessResult.score + "). Suggested session: light training with technique work and accessories; skip heavy compounds and max-effort sets.",
     });
@@ -446,22 +444,21 @@ function renderInsights(totals, food, workouts) {
       const when = nextProtocol.date ? " on " + fmtDate(nextProtocol.date) : "";
       insights.push({
         type: "good",
-        icon: "⚡",
         text:
           "High readiness (" + readinessResult.score + ")! Run " + nextProtocol.name + when + " and push heavy compound top sets.",
       });
     } else {
-      insights.push({ type: "good", icon: "⚡", text: "High readiness (" + readinessResult.score + ")! Great day to push heavy compounds." });
+      insights.push({ type: "good", text: "High readiness (" + readinessResult.score + ")! Great day to push heavy compounds." });
     }
   }
 
   if (insights.length === 0 && food.length === 0 && workouts.length === 0) {
-    $("todayInsights").innerHTML = '<div class="empty"><div class="empty-icon">💡</div><div class="empty-text">Start logging to unlock personalized insights</div></div>';
+    $("todayInsights").innerHTML = '<div class="empty"><div class="empty-text">Start logging to unlock personalized insights</div></div>';
     return;
   }
 
   $("todayInsights").innerHTML = insights
-    .map((i) => '<div class="insight insight-' + i.type + '"><span class="insight-icon">' + i.icon + "</span><span>" + i.text + "</span></div>")
+    .map((i) => '<div class="insight insight-' + i.type + '"><span>' + i.text + "</span></div>")
     .join("");
 }
 
@@ -611,12 +608,12 @@ function checkGoalCelebrations(totals, workouts) {
   const celebrations = [];
 
   if (totals) {
-    if (totals.cal >= s.calorieGoal && s.calorieGoal > 0) celebrations.push("Calorie goal reached! 🎯");
-    if (totals.pro >= s.proteinGoal && s.proteinGoal > 0) celebrations.push("Protein goal smashed! 💪");
+    if (totals.cal >= s.calorieGoal && s.calorieGoal > 0) celebrations.push("Calorie goal reached!");
+    if (totals.pro >= s.proteinGoal && s.proteinGoal > 0) celebrations.push("Protein goal smashed!");
   }
 
   const waterToday = getWaterToday();
-  if (waterToday >= (s.waterGoal || 2000)) celebrations.push("Hydration goal hit! 💧");
+  if (waterToday >= (s.waterGoal || 2000)) celebrations.push("Hydration goal hit!");
 
   if (workouts && workouts.length > 0) {
     const weekWorkouts = loadData(KEYS.workouts).filter((w) => {
@@ -626,7 +623,7 @@ function checkGoalCelebrations(totals, workouts) {
       weekAgo.setDate(weekAgo.getDate() - 7);
       return d >= weekAgo;
     });
-    if (weekWorkouts.length >= (s.workoutGoal || 4)) celebrations.push("Weekly workout goal achieved! 🏆");
+    if (weekWorkouts.length >= (s.workoutGoal || 4)) celebrations.push("Weekly workout goal achieved!");
   }
 
   if (!window._celebratedGoals) window._celebratedGoals = {};
@@ -750,9 +747,9 @@ function refreshToday() {
   }
   const longestInfo = $("longestStreakInfo");
   if (longestInfo && longestStreak > streak) {
-    longestInfo.innerHTML = "🏅 Best<br><strong>" + longestStreak + " days</strong>";
+    longestInfo.innerHTML = "Best<br><strong>" + longestStreak + " days</strong>";
   } else if (longestInfo) {
-    longestInfo.innerHTML = longestStreak > 0 && streak >= longestStreak ? "🏅 <strong>Personal best!</strong>" : "";
+    longestInfo.innerHTML = longestStreak > 0 && streak >= longestStreak ? "<strong>Personal best!</strong>" : "";
   }
 
   // Stats
@@ -790,7 +787,7 @@ function refreshToday() {
       if (!byMeal[m]) return;
       const mealLabel = m.charAt(0).toUpperCase() + m.slice(1);
       const mealCals = byMeal[m].reduce((a, f) => a + (f.calories || 0), 0);
-      html += '<div class="meal-group-header"><span>' + mealEmoji(m) + " " + mealLabel + '</span><span class="text-xs">' + mealCals + " cal</span></div>";
+      html += '<div class="meal-group-header"><span>' + esc(mealLabel) + '</span><span class="text-xs">' + mealCals + " cal</span></div>";
       byMeal[m].forEach((f) => {
         const time = f.timestamp ? fmtTime(f.timestamp) : "";
         html += '<div class="list-item"><div class="list-item-main"><div class="list-item-title">' + esc(f.name) + '<span class="entry-time">' + time + '</span></div><div class="list-item-sub">' + (f.serving ? esc(f.serving) + " • " : "") + "P" + (f.protein || 0) + " C" + (f.carbs || 0) + " F" + (f.fat || 0) + '</div></div><div class="list-item-right" style="display:flex;align-items:center;gap:6px"><div style="font-weight:600">' + f.calories + ' cal</div><button class="btn-delete" data-delete-food="' + f.id + '" title="Delete" aria-label="Delete ' + escAttr(f.name) + '">✕</button></div></div>';
@@ -798,7 +795,7 @@ function refreshToday() {
     });
     $("todayFood").innerHTML = html;
   } else {
-    $("todayFood").innerHTML = '<div class="empty"><div class="empty-icon">🍽️</div><div class="empty-text">Ready to fuel your day? 🍎</div><button class="btn btn-primary btn-sm" data-action="goToLog">Log your first meal</button></div>';
+    $("todayFood").innerHTML = '<div class="empty"><div class="empty-text">Ready to fuel your day?</div><button class="btn btn-primary btn-sm" data-action="goToLog">Log your first meal</button></div>';
   }
 
   // Workout list
@@ -810,7 +807,7 @@ function refreshToday() {
       })
       .join("");
   } else {
-    $("todayWorkouts").innerHTML = '<div class="empty"><div class="empty-icon">🏋️</div><div class="empty-text">Time to move! Let\'s crush it 💪</div><button class="btn btn-primary btn-sm" data-action="goToLogWorkout">Log a workout</button></div>';
+    $("todayWorkouts").innerHTML = '<div class="empty"><div class="empty-text">Time to move! Let\'s crush it</div><button class="btn btn-primary btn-sm" data-action="goToLogWorkout">Log a workout</button></div>';
   }
 
   renderInsights(totals, food, workouts);
@@ -843,7 +840,7 @@ function refreshHeaderAvatar() {
   if (settings.avatar) {
     el.innerHTML = '<img src="' + escAttr(settings.avatar) + '" alt="Avatar" class="header-avatar-img">';
   } else {
-    el.innerHTML = '<span class="material-symbols-outlined">person</span>';
+    el.innerHTML = '<svg class="app-icon" aria-hidden="true" focusable="false"><use href="assets/ui-icons.svg#person"></use></svg>';
   }
 }
 
@@ -882,14 +879,14 @@ function refreshNextWorkout() {
     '<span class="tag tag-purple">' + intensityTag + '</span>' +
     '<div class="next-workout-name">' + esc(proto.name || "Workout") + '</div>' +
     '<div class="next-workout-meta">' +
-    '<span class="material-symbols-outlined">schedule</span>' + durationMinutes + 'm ' +
+    '<span class="material-symbols-outlined" aria-hidden="true">schedule</span>' + durationMinutes + 'm ' +
     '<span class="next-workout-dot">•</span>' +
-    '<span class="material-symbols-outlined">fitness_center</span>' + levelLabel +
+    '<span class="material-symbols-outlined" aria-hidden="true">fitness_center</span>' + levelLabel +
     '</div>' +
     '<div class="next-workout-sub">' + exerciseCount + ' planned exercises</div>' +
     '</div>' +
     '<button class="next-workout-play" data-action="startProtocol" data-protocol-id="' + escAttr(proto.id) + '" aria-label="Start next workout">' +
-      '<span class="material-symbols-outlined">play_arrow</span>' +
+      '<svg class="app-icon" aria-hidden="true" focusable="false"><use href="assets/ui-icons.svg#play_arrow"></use></svg>' +
     '</button>' +
     '</div>';
 }
@@ -1001,7 +998,7 @@ function renderGamificationCard() {
     const daysLeft = Math.max(0, Number(row.remainingDays) || 0);
     const suffix = row.completed ? "Completed" : (daysLeft + " day" + (daysLeft === 1 ? "" : "s") + " left");
     return '<div class="text-xs mt-8">' +
-      '<div class="flex-between"><span>⏳ ' + esc(row.title || "Deadline challenge") + '</span><span>' + value + '/' + target + ' • ' + esc(suffix) + '</span></div>' +
+      '<div class="flex-between"><span>' + esc(row.title || "Deadline challenge") + '</span><span>' + value + '/' + target + ' • ' + esc(suffix) + '</span></div>' +
       '<div class="progress mt-4"><div class="progress-fill" style="width:' + progress + '%"></div></div>' +
     '</div>';
   }).join("");

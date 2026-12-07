@@ -54,7 +54,7 @@ function refreshPhotos() {
 
   if (!photos.length) {
     container.innerHTML =
-      '<div class="empty"><div class="empty-icon">📸</div>' +
+      '<div class="empty">' +
       '<div class="empty-text">No progress photos yet</div>' +
       '<button class="btn btn-primary btn-sm" data-action="addPhoto">Take your first photo</button></div>';
     return;
@@ -67,7 +67,7 @@ function refreshPhotos() {
     groups[p.date].push(p);
   });
 
-  let html = '<div class="flex-between mb-12"><span class="card-title" style="margin-bottom:0">📸 Progress Photos</span>' +
+  let html = '<div class="flex-between mb-12"><span class="card-title" style="margin-bottom:0">Progress Photos</span>' +
     '<button class="btn btn-outline btn-sm" data-action="addPhoto">+ Add</button></div>';
 
   if (photos.length >= 2) {
@@ -104,7 +104,7 @@ function showAddPhotoModal() {
       '</select></div>' +
       '<div class="form-group"><label>Notes (optional)</label><input type="text" id="photoNotes" placeholder="e.g., 12 weeks out"></div>' +
       '<div class="photo-upload-area" id="photoUploadArea">' +
-        '<div class="photo-upload-icon">📷</div>' +
+        '' +
         '<div class="photo-upload-text">Tap to take or upload photo</div>' +
         '<input type="file" id="photoFileInput" accept="image/*" capture="environment" style="display:none">' +
       '</div>' +
@@ -195,7 +195,7 @@ function showAddPhotoModal() {
     photosAppendEntityItem(KEYS.photos, photo);
     closeModal();
     refreshPhotos();
-    showToast('Photo saved! 📸');
+    showToast('Photo saved!');
     photosEmitDataChange({ source: 'photos', reason: 'addPhoto' });
   });
 }
@@ -284,7 +284,7 @@ function initPhotoEvents() {
     if (!thumb) return;
     e.preventDefault();
     const id = thumb.dataset.photoId;
-    showConfirmModal('Delete Photo', '📸', 'Remove this progress photo?', () => {
+    showConfirmModal('Delete Photo', 'Remove this progress photo?', () => {
       const previous = loadData(KEYS.photos);
       const next = previous.filter(p => p.id !== id);
       if (next.length === previous.length) return;

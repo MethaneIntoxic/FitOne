@@ -174,10 +174,10 @@
       '<div class="workout-detail-overlay" id="workoutDetailOverlay">' +
       '<section class="workout-detail-panel" role="dialog" aria-label="Workout Detail">' +
       '<header class="workout-detail-header">' +
-      '<button class="workout-detail-back" id="workoutDetailBack" aria-label="Back"><span class="material-symbols-outlined">arrow_back</span></button>' +
+      '<button class="workout-detail-back" id="workoutDetailBack" aria-label="Back"><svg class="app-icon" aria-hidden="true" focusable="false"><use href="assets/ui-icons.svg#arrow_back"></use></svg></button>' +
       '<div class="workout-detail-header-right">' +
-      '<button class="workout-detail-share" id="workoutDetailShare" aria-label="Share"><span class="material-symbols-outlined">share</span></button>' +
-      '<div class="workout-detail-avatar">' + (settings && settings.avatar ? '<img src="' + escAttr(settings.avatar) + '" alt="Avatar">' : '<span class="material-symbols-outlined">person</span>') + '</div>' +
+      '<button class="workout-detail-share" id="workoutDetailShare" aria-label="Share"><svg class="app-icon" aria-hidden="true" focusable="false"><use href="assets/ui-icons.svg#share"></use></svg></button>' +
+      '<div class="workout-detail-avatar">' + (settings && settings.avatar ? '<img src="' + escAttr(settings.avatar) + '" alt="Avatar">' : '<svg class="app-icon" aria-hidden="true" focusable="false"><use href="assets/ui-icons.svg#person"></use></svg>') + '</div>' +
       '</div>' +
       '</header>' +
       '<div class="workout-detail-body">' +

@@ -24,7 +24,7 @@
       return (
         '<article class="pulse-card" data-pulse-id="' + escAttr(String(item.id || "")) + '">' +
         '<div class="pulse-card-top">' +
-        '<div class="pulse-icon"><span class="material-symbols-outlined">' + esc(item.icon || "notifications") + '</span></div>' +
+        '<div class="pulse-icon"><span class="material-symbols-outlined" aria-hidden="true">' + esc(item.icon || "notifications") + '</span></div>' +
         '<div class="pulse-meta">' +
         '<div class="pulse-title">' + esc(item.title || "Notification") + '</div>' +
         '<div class="pulse-time">' + esc(timeAgoUpper(ts)) + '</div>' +
@@ -82,7 +82,7 @@
       '<div class="pulse-center-overlay" id="pulseCenterOverlay">' +
       '<section class="pulse-center-panel" role="dialog" aria-label="Pulse Center">' +
       '<header class="pulse-center-header">' +
-      '<button class="pulse-center-back" id="pulseCenterBack" aria-label="Back"><span class="material-symbols-outlined">arrow_back</span></button>' +
+      '<button class="pulse-center-back" id="pulseCenterBack" aria-label="Back"><svg class="app-icon" aria-hidden="true" focusable="false"><use href="assets/ui-icons.svg#arrow_back"></use></svg></button>' +
       '<div>' +
       '<h2>Pulse Center</h2>' +
       '<div class="pulse-center-kicker">ALL PERFORMANCE ALERTS AND ACTIVITY</div>' +

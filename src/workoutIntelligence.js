@@ -120,11 +120,11 @@ function renderVolumeChart() {
     .sort((a, b) => b[1].sets - a[1].sets);
 
   if (!muscles.length) {
-    container.innerHTML = '<div class="empty"><div class="empty-icon">📊</div><div class="empty-text">Log workouts to see your volume breakdown</div></div>';
+    container.innerHTML = '<div class="empty"><div class="empty-text">Log workouts to see your volume breakdown</div></div>';
     return;
   }
 
-  let html = '<div class="card-title">💪 Weekly Volume</div>';
+  let html = '<div class="card-title">Weekly Volume</div>';
 
   // Periodization status
   const statusColors = { progressing: 'var(--green)', deload: 'var(--blue)', overreach: 'var(--orange)', tapering: 'var(--text2)', maintenance: 'var(--text2)', rest: 'var(--text2)' };
@@ -151,7 +151,7 @@ function renderVolumeChart() {
   if (alerts.length) {
     html += '<div class="volume-alerts mt-8">';
     alerts.forEach(a => {
-      html += '<div class="insight insight-' + (a.type === 'danger' ? 'warn' : 'tip') + '"><span class="insight-icon">' + (a.type === 'danger' ? '⚠️' : '💡') + '</span>' + a.msg + '</div>';
+      html += '<div class="insight insight-' + (a.type === 'danger' ? 'warn' : 'tip') + '">' + a.msg + '</div>';
     });
     html += '</div>';
   }
@@ -187,7 +187,7 @@ function suggestRestAfterSet(exerciseName) {
   // Show what exercise triggered it
   const info = typeof getExerciseInfo === 'function' ? getExerciseInfo(exerciseName) : null;
   const category = info ? (info.category === 'compound' ? 'Compound' : 'Isolation') : '';
-  showToast('⏱️ Rest ' + Math.floor(restTime / 60) + ':' + String(restTime % 60).padStart(2, '0') + (category ? ' (' + category + ')' : ''));
+  showToast('Rest ' + Math.floor(restTime / 60) + ':' + String(restTime % 60).padStart(2, '0') + (category ? ' (' + category + ')' : ''));
 }
 
 // ========== FATIGUE MONITOR ==========
@@ -241,14 +241,13 @@ function renderFatigueMonitor() {
   const fatigue = calculateFatigueScore();
 
   const colors = { fresh: 'var(--green)', low: 'var(--green)', moderate: 'var(--orange)', high: 'var(--red)' };
-  const icons = { fresh: '🟢', low: '🟢', moderate: '🟡', high: '🔴' };
   const color = colors[fatigue.level] || 'var(--text2)';
 
   container.innerHTML =
-    '<div class="card-title">🧠 Fatigue Monitor</div>' +
+    '<div class="card-title">Fatigue Monitor</div>' +
     '<div class="fatigue-meter">' +
       '<div class="fatigue-score" style="color:' + color + '">' + fatigue.score + '</div>' +
-      '<div class="fatigue-label">' + icons[fatigue.level] + ' ' + fatigue.level.toUpperCase() + '</div>' +
+      '<div class="fatigue-label">' + fatigue.level.toUpperCase() + '</div>' +
     '</div>' +
     '<div class="text-sm text-center" style="color:var(--text2)">' + fatigue.recommendation + '</div>' +
     '<div class="stat-row mt-12">' +
@@ -268,13 +267,13 @@ function renderMuscleHeatmap() {
   const muscles = Object.entries(current.volume).filter(([m]) => VOLUME_LANDMARKS[m]);
 
   if (!muscles.length) {
-    container.innerHTML = '<div class="empty"><div class="empty-icon">🗺️</div><div class="empty-text">Train to light up your muscle map</div></div>';
+    container.innerHTML = '<div class="empty"><div class="empty-text">Train to light up your muscle map</div></div>';
     return;
   }
 
   const maxSets = Math.max(...muscles.map(([, d]) => d.sets), 1);
 
-  let html = '<div class="card-title">🗺️ Muscle Heatmap</div><div class="heatmap-grid">';
+  let html = '<div class="card-title">Muscle Heatmap</div><div class="heatmap-grid">';
   const muscleOrder = ['chest', 'back', 'lats', 'shoulders', 'biceps', 'triceps', 'forearms', 'traps', 'abs', 'quads', 'hamstrings', 'glutes', 'calves', 'lowBack'];
 
   muscleOrder.forEach(m => {

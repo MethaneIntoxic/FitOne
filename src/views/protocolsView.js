@@ -496,7 +496,7 @@ function renderRecommendedProgramsHtml() {
 function refreshProtocols() {
   const protocols = loadData(KEYS.protocols);
   if (!protocols.length) {
-    $("protocolList").innerHTML = '<div class="empty"><div class="empty-icon">📋</div><div class="empty-text">No protocols yet</div><button class="btn btn-primary btn-sm" data-action="newProtocol">Create your first protocol</button></div>' +
+    $("protocolList").innerHTML = '<div class="empty"><div class="empty-text">No protocols yet</div><button class="btn btn-primary btn-sm" data-action="newProtocol">Create your first protocol</button></div>' +
       '<div class="card mt-12"><div class="card-title">Recommended Programs</div><div class="text-xs" style="color:var(--text2)">Import a starter template built for beginner and intermediate progression.</div>' +
       renderRecommendedProgramsHtml() +
       '</div>';
@@ -610,7 +610,7 @@ function renderSuggestedModules() {
     const order = String(idx + 1).padStart(2, "0");
     return (
       '<button class="proto-module-card" data-proto-module="' + escAttr(m.id) + '" type="button" aria-label="Insert ' + escAttr(m.name || "module") + ' module">' +
-        '<div class="proto-module-head"><span class="proto-module-order">' + order + '</span><span class="material-symbols-outlined proto-module-icon">' + esc(m.icon || "fitness_center") + '</span></div>' +
+        '<div class="proto-module-head"><span class="proto-module-order">' + order + '</span><span class="material-symbols-outlined proto-module-icon" aria-hidden="true">' + esc(m.icon || "fitness_center") + '</span></div>' +
         '<div class="proto-module-name">' + esc((m.name || "Module").toUpperCase()) + '</div>' +
         '<div class="proto-module-desc">' + esc(m.description || "") + '</div>' +
       "</button>"
@@ -711,11 +711,11 @@ function saveProtocol() {
   closeModal();
   refreshProtocols();
   protocolsEmitDataChange({ source: "protocols", reason: "saveProtocol" });
-  showToast("Protocol saved! 📋");
+  showToast("Protocol saved!");
 }
 
 function deleteProtocol(id) {
-  showConfirmModal("Delete Protocol", "📋", "Remove this workout protocol? You will have 5 seconds to undo.", () => {
+  showConfirmModal("Delete Protocol", "Remove this workout protocol? You will have 5 seconds to undo.", () => {
     const protocols = loadData(KEYS.protocols);
     const idx = protocols.findIndex((p) => p.id === id);
     if (idx < 0) return;
@@ -786,11 +786,11 @@ function renderFeaturedRoutine(all) {
       <div class="featured-badge">PREMIUM ROUTINE</div>
       <div class="featured-routine-name">${esc(featured.name)}</div>
       <div class="featured-routine-metadata">
-        <span><span class="material-symbols-outlined">schedule</span> ${featured.duration || 45} MIN</span>
-        <span><span class="material-symbols-outlined">fitness_center</span> ${featured.category || "Full Body"}</span>
-        <span><span class="material-symbols-outlined">trending_up</span> ${featured.level || "Any"}</span>
+        <span><span class="material-symbols-outlined" aria-hidden="true">schedule</span> ${featured.duration || 45} MIN</span>
+        <span><span class="material-symbols-outlined" aria-hidden="true">fitness_center</span> ${featured.category || "Full Body"}</span>
+        <span><span class="material-symbols-outlined" aria-hidden="true">trending_up</span> ${featured.level || "Any"}</span>
       </div>
-      <button class="btn btn-primary btn-block mt-8">START NOW ▶</button>
+      <button class="btn btn-primary btn-block mt-8">START NOW</button>
     </div>
   `;
 }
@@ -800,14 +800,14 @@ function renderLibraryCards(routines) {
   if (!list) return;
 
   if (routines.length === 0) {
-    list.innerHTML = '<div class="empty"><div class="empty-icon">🔍</div><div class="empty-text">No routines found matching your pulse</div></div>';
+    list.innerHTML = '<div class="empty"><div class="empty-text">No routines found matching your pulse</div></div>';
     return;
   }
 
   list.innerHTML = '<div class="routine-list-grid">' + routines.map(r => `
     <div class="routine-card" data-open-routine="${escAttr(r.id)}">
       <div class="routine-icon-wrap">
-        <span class="material-symbols-outlined">${r.category === "HIIT" ? "bolt" : "fitness_center"}</span>
+        <span class="material-symbols-outlined" aria-hidden="true">${r.category === "HIIT" ? "bolt" : "fitness_center"}</span>
       </div>
       <div class="routine-info">
         <div class="routine-name">${esc(r.name)}</div>
@@ -817,7 +817,7 @@ function renderLibraryCards(routines) {
           <span class="routine-tag category">${esc(r.category || "General")}</span>
         </div>
       </div>
-      <span class="material-symbols-outlined" style="color:var(--text2)">chevron_right</span>
+      <span class="material-symbols-outlined" aria-hidden="true" style="color:var(--text2)">chevron_right</span>
     </div>
   `).join("") + '</div>';
 }
@@ -840,7 +840,7 @@ function openRoutineDetail(id) {
     '<div class="modal routine-detail-modal" role="dialog" aria-label="Routine Detail">' +
     '<div class="routine-detail-head">' +
     '<button class="routine-detail-back" id="routineDetailBack" aria-label="Back">' +
-    '<span class="material-symbols-outlined">arrow_back</span>' +
+    '<svg class="app-icon" aria-hidden="true" focusable="false"><use href="assets/ui-icons.svg#arrow_back"></use></svg>' +
     '</button>' +
     '<div>' +
     '<div class="routine-detail-kicker">ROUTINE DETAIL</div>' +
@@ -861,7 +861,7 @@ function openRoutineDetail(id) {
       '</button>'
     ).join("") +
     '</div>' +
-    '<button class="btn btn-primary btn-block mt-12" data-start-routine="' + escAttr(routine.id) + '">START NOW ▶</button>' +
+    '<button class="btn btn-primary btn-block mt-12" data-start-routine="' + escAttr(routine.id) + '">START NOW</button>' +
     '<button class="btn btn-outline btn-block mt-8" data-generate-plan="' + escAttr(routine.id) + '">GENERATE PLAN</button>' +
     '</div>' +
     '</div>';

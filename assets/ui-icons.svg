@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg">
+  <symbol id="dashboard" viewBox="0 0 24 24">
+    <path d="M3 3h8v11H3V3Zm10 0h8v7h-8V3ZM3 16h8v5H3v-5Zm10-4h8v9h-8v-9Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+  </symbol>
+  <symbol id="fitness_center" viewBox="0 0 24 24">
+    <path d="M6.5 6.5 17.5 17.5M4 8l4-4m-5 1 2-2m3 9 4-4m0 8 4-4m0 8 4-4m-1 5 2-2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="equalizer" viewBox="0 0 24 24">
+    <path d="M5 19v-6m7 6V5m7 14v-9" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="person" viewBox="0 0 24 24">
+    <circle cx="12" cy="8" r="3.5" fill="none" stroke="currentColor" stroke-width="2"/>
+    <path d="M5 20v-1.5C5 16 8.1 14 12 14s7 2 7 4.5V20Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+  </symbol>
+  <symbol id="notifications" viewBox="0 0 24 24">
+    <path d="M10 21h4M4 17h16l-2-3V9a6 6 0 0 0-12 0v5Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  </symbol>
+  <symbol id="edit" viewBox="0 0 24 24">
+    <path d="m4 16 11-11 4 4L8 20H4Zm8-8 4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+  </symbol>
+  <symbol id="info" viewBox="0 0 24 24">
+    <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/>
+    <path d="M12 11v5m0-8h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="replay" viewBox="0 0 24 24">
+    <path d="M5 10a7 7 0 1 1 0 5m0-10v5h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  </symbol>
+  <symbol id="arrow_back" viewBox="0 0 24 24">
+    <path d="m12 5-7 7 7 7M5 12h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  </symbol>
+  <symbol id="play_arrow" viewBox="0 0 24 24">
+    <path d="m8 5 11 7-11 7Z" fill="currentColor"/>
+  </symbol>
+  <symbol id="share" viewBox="0 0 24 24">
+    <path d="m8 11 8-5M8 13l8 5" fill="none" stroke="currentColor" stroke-width="2"/>
+    <circle cx="6" cy="12" r="2" fill="none" stroke="currentColor" stroke-width="2"/>
+    <circle cx="18" cy="5" r="2" fill="none" stroke="currentColor" stroke-width="2"/>
+    <circle cx="18" cy="19" r="2" fill="none" stroke="currentColor" stroke-width="2"/>
+  </symbol>
+</svg>
