@@ -916,6 +916,7 @@ function clearAllData() {
     workoutDraft: localStorage.getItem(WORKOUT_DRAFT_KEY),
     pendingWorkout: localStorage.getItem(WORKOUT_PENDING_KEY),
     workoutDeletions: localStorage.getItem(WORKOUT_DELETIONS_KEY),
+    workoutChanges: typeof WORKOUT_CHANGES_KEY === "undefined" ? null : localStorage.getItem(WORKOUT_CHANGES_KEY),
     entities: {},
   };
 
@@ -956,6 +957,7 @@ function clearAllData() {
             if (backup.workoutDraft) safeSetItem(WORKOUT_DRAFT_KEY, backup.workoutDraft);
             if (backup.pendingWorkout) safeSetItem(WORKOUT_PENDING_KEY, backup.pendingWorkout);
             if (backup.workoutDeletions) safeSetItem(WORKOUT_DELETIONS_KEY, backup.workoutDeletions);
+            if (backup.workoutChanges) safeSetItem(WORKOUT_CHANGES_KEY, backup.workoutChanges);
             restoreWorkoutDraft(readWorkoutDraft());
             if (backup.onboardingComplete) {
               safeSetItem("ft_onboarding_complete", backup.onboardingComplete);

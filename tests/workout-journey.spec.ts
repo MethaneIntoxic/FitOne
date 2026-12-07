@@ -373,3 +373,167 @@ test("an aborted IndexedDB workout write leaves no linked rows and retry writes 
   await page.locator("#saveWorkoutBtn").press("Enter");
   await expect.poll(counts).toEqual([1, 1, 1]);
 });
+
+test("a failed fallback delete preserves the only copy through reload and IndexedDB recovery", async ({ page }) => {
+  await page.addInitScript(() => {
+    if (localStorage.getItem("test-workout-outage") === "1") {
+      Object.defineProperty(window, "indexedDB", { value: undefined });
+    }
+  });
+  await openFitOne(page);
+  await startNamedWorkout(page, "IndexedDB session");
+  await page.locator("#saveWorkoutBtn").press("Enter");
+  await expectDurableWorkouts(page, ["IndexedDB session"]);
+  await page.evaluate(() => localStorage.setItem("test-workout-outage", "1"));
+  await page.reload();
+  await page.evaluate(() => entityStoreReady);
+  await startNamedWorkout(page, "Only fallback copy");
+  await page.locator("#saveWorkoutBtn").press("Enter");
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("ft_workouts"))).toContain("Only fallback copy");
+  await page.getByRole("tab", { name: "Today", exact: true }).press("Enter");
+  const id = await page.evaluate(() => loadData(KEYS.workouts)[0].id);
+  await page.locator(`#panel-today [data-delete-workout="${id}"]`).press("Enter");
+  // Fail the old implementation's second write and the fixed version's only write.
+  await page.evaluate(() => {
+    const write = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      if (key === "ft_workouts" || key === "ft_workout_changes_v1") throw new DOMException("Injected quota failure", "QuotaExceededError");
+      write.call(this, key, value);
+    };
+  });
+  await page.locator("#confirmOk").click();
+  await expect(page.getByText("Workout could not be deleted.", { exact: true })).toBeVisible();
+  await expect(page.locator(".toast-undo")).toHaveCount(0);
+  expect(await page.evaluate(() => [
+    localStorage.getItem("ft_workout_deletions_v1"),
+    localStorage.getItem("ft_workout_changes_v1"),
+  ])).toEqual([null, null]);
+  await page.reload();
+  await page.evaluate(() => entityStoreReady);
+  await expect(page.locator(`#panel-today [data-delete-workout="${id}"]`)).toBeVisible();
+  // Also recover from the orphan deletion marker the previous build could leave.
+  await page.evaluate(id => {
+    localStorage.setItem("ft_workout_deletions_v1", JSON.stringify([id]));
+    localStorage.removeItem("test-workout-outage");
+  }, id);
+  for (let i = 0; i < 2; i++) {
+    await page.reload();
+    await page.evaluate(() => entityStoreReady);
+    await expectDurableWorkouts(page, ["IndexedDB session", "Only fallback copy"]);
+  }
+});
+
+test("fallback Delete and Undo survive write failures and interrupted reconciliation", async ({ page }) => {
+  test.setTimeout(60_000);
+  await page.addInitScript(() => {
+    if (localStorage.getItem("test-workout-outage") === "1") {
+      Object.defineProperty(window, "indexedDB", { value: undefined });
+    }
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (record, ...args) {
+      const request = put.call(this, record, ...args);
+      if (record.key === "ft_workouts" && localStorage.getItem("test-abort-replay")) {
+        request.addEventListener("success", () => this.transaction.abort(), { once: true });
+      }
+      return request;
+    };
+    const write = Storage.prototype.setItem;
+    const remove = Storage.prototype.removeItem;
+    Storage.prototype.setItem = function (key, value) {
+      if (key === "ft_workout_changes_v1" && this.getItem("test-fail-change")) {
+        throw new DOMException("Injected quota failure", "QuotaExceededError");
+      }
+      write.call(this, key, value);
+    };
+    Storage.prototype.removeItem = function (key) {
+      if (key === this.getItem("test-stop-cleanup")) throw new Error("Interrupted reconciliation");
+      remove.call(this, key);
+    };
+  });
+  await openFitOne(page);
+  await page.evaluate(() => localStorage.setItem("test-workout-outage", "1"));
+  await page.reload();
+  await page.evaluate(() => entityStoreReady);
+  for (const name of ["Delete then restore", "Unrelated fallback session"]) {
+    await startNamedWorkout(page, name);
+    await page.locator("#saveWorkoutBtn").press("Enter");
+    await expect.poll(() => page.evaluate(() => localStorage.getItem("ft_workouts"))).toContain(name);
+    await expect.poll(() => page.evaluate(() => localStorage.getItem("ft_workout_draft_v1"))).toBeNull();
+  }
+  await page.reload();
+  await page.evaluate(() => entityStoreReady);
+  await page.getByRole("tab", { name: "Today", exact: true }).press("Enter");
+  const id = await page.evaluate(() => loadData(KEYS.workouts)[0].id);
+  const removeWorkout = async () => {
+    await page.locator(`#panel-today [data-delete-workout="${id}"]`).press("Enter");
+    await page.locator("#confirmOk").click();
+    await expect(page.locator(`#panel-today [data-delete-workout="${id}"]`)).toHaveCount(0);
+  };
+  const undo = page.locator(".toast-undo").getByRole("button", { name: "Undo" });
+  await page.evaluate(() => localStorage.setItem("test-fail-change", "1"));
+  await page.locator(`#panel-today [data-delete-workout="${id}"]`).press("Enter");
+  await page.locator("#confirmOk").click();
+  await expect(page.getByText("Workout could not be deleted.", { exact: true })).toBeVisible();
+  await expect(page.locator("#confirmOk")).toHaveCount(0);
+  await page.evaluate(() => localStorage.removeItem("test-fail-change"));
+  await removeWorkout();
+  await page.evaluate(() => localStorage.setItem("test-fail-change", "1"));
+  await undo.click();
+  await expect(page.getByText("Workout could not be restored.", { exact: true })).toBeVisible();
+  await page.evaluate(() => localStorage.removeItem("test-fail-change"));
+  await page.reload();
+  await page.evaluate(() => entityStoreReady);
+  await expect(page.locator("#panel-today [data-delete-workout]")).toHaveCount(1);
+  await expect(page.locator(`#panel-today [data-delete-workout="${id}"]`)).toHaveCount(0);
+  // An aborted IndexedDB replay leaves the raw rows and committed deletion together.
+  await page.evaluate(() => {
+    localStorage.removeItem("test-workout-outage");
+    localStorage.setItem("test-abort-replay", "1");
+  });
+  await page.reload();
+  await page.evaluate(() => entityStoreReady);
+  await expectDurableWorkouts(page, []);
+  expect(await page.evaluate(() => localStorage.getItem("ft_workout_changes_v1"))).toContain(id);
+  expect(await page.evaluate(() => localStorage.getItem("ft_workouts"))).toContain(id);
+  // Next restart commits the replay, then is interrupted before retiring the journal.
+  await page.evaluate(() => {
+    localStorage.removeItem("test-abort-replay");
+    localStorage.setItem("test-stop-cleanup", "ft_workout_changes_v1");
+  });
+  await page.reload();
+  await page.evaluate(() => entityStoreReady);
+  await expectDurableWorkouts(page, ["Unrelated fallback session"]);
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("ft_workout_changes_v1"))).toContain(id);
+  await page.evaluate(() => localStorage.removeItem("test-stop-cleanup"));
+  await page.reload();
+  await page.evaluate(() => entityStoreReady);
+  await expectDurableWorkouts(page, ["Unrelated fallback session"]);
+  expect(await page.evaluate(() => localStorage.getItem("ft_workout_changes_v1"))).toBeNull();
+
+  await page.evaluate(() => localStorage.setItem("test-workout-outage", "1"));
+  await page.reload();
+  await page.evaluate(() => entityStoreReady);
+  await startNamedWorkout(page, "Successful fallback Undo");
+  await page.locator("#saveWorkoutBtn").press("Enter");
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("ft_workout_draft_v1"))).toBeNull();
+  await page.reload();
+  await page.evaluate(() => entityStoreReady);
+  await page.getByRole("tab", { name: "Today", exact: true }).press("Enter");
+  await page.locator("#panel-today [data-delete-workout]").press("Enter");
+  await page.locator("#confirmOk").click();
+  await expect(page.locator("#panel-today [data-delete-workout]")).toHaveCount(0);
+  await undo.click();
+  await expect(page.locator("#panel-today [data-delete-workout]")).toHaveCount(1);
+  await page.reload();
+  await page.evaluate(() => entityStoreReady);
+  await expect(page.locator("#panel-today [data-delete-workout]")).toHaveCount(1);
+  await page.evaluate(() => {
+    localStorage.removeItem("test-workout-outage");
+    localStorage.setItem("test-stop-cleanup", "ft_workout_changes_v1");
+  });
+  for (let i = 0; i < 2; i++) {
+    await page.reload();
+    await page.evaluate(() => entityStoreReady);
+    await expectDurableWorkouts(page, ["Unrelated fallback session", "Successful fallback Undo"]);
+  }
+});
