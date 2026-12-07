@@ -333,7 +333,16 @@ function withLogWriteLock(key, callback) {
     : callback();
 }
 
-function applyLogChanges(rows, changes) {
+function readLogChanges(raw) {
+  const value = JSON.parse(raw || "[]");
+  // v17 stored the change entries as a bare array.
+  return Array.isArray(value)
+    ? { replace: false, changes: new Map(value) }
+    : { replace: value.replace === true, changes: new Map(value.entries) };
+}
+
+function applyLogChanges(rows, { replace, changes }) {
+  if (replace) rows = [];
   const existing = new Set(rows.map(row => row.id));
   const updated = rows.map(row => changes.has(row.id) ? changes.get(row.id) : row);
   const additions = [...changes].filter(([id]) => !existing.has(id)).map(([, row]) => row);
@@ -344,7 +353,7 @@ async function replayLogChanges(db, key) {
   const storageKey = LOG_CHANGE_KEYS[key];
   const raw = localStorage.getItem(storageKey);
   if (raw === null) return;
-  const changes = new Map(JSON.parse(raw));
+  const changes = readLogChanges(raw);
   const legacy = localStorage.getItem(key);
   const { values } = await updateEntityRecords(db, [key], current => {
     const rows = appendRowsById(current[key], JSON.parse(legacy || "[]"));
@@ -359,7 +368,7 @@ async function replayLogChanges(db, key) {
   localStorage.removeItem(storageKey);
 }
 
-async function changeLogEntries(key, update) {
+async function changeLogEntries(key, update, { replace = false } = {}) {
   await entityStoreReady;
   const db = await openEntityDb().catch(() => null);
   return withLogWriteLock(key, async () => {
@@ -372,15 +381,19 @@ async function changeLogEntries(key, update) {
       return;
     }
     const storageKey = LOG_CHANGE_KEYS[key];
-    const changes = new Map(JSON.parse(localStorage.getItem(storageKey) || "[]"));
-    const current = applyLogChanges(JSON.parse(localStorage.getItem(key) || "[]"), changes);
+    const journal = readLogChanges(localStorage.getItem(storageKey));
+    const current = applyLogChanges(JSON.parse(localStorage.getItem(key) || "[]"), journal);
     const next = update(current);
-    const remaining = new Set(next.map(row => row.id));
+    const changes = replace ? new Map() : journal.changes;
+    if (!replace) {
+      const remaining = new Set(next.map(row => row.id));
+      for (const row of current) if (!remaining.has(row.id)) changes.set(row.id, null);
+    }
     const previous = new Map(current.map(row => [row.id, row]));
-    for (const row of current) if (!remaining.has(row.id)) changes.set(row.id, null);
-    for (const row of next) if (previous.get(row.id) !== row) changes.set(row.id, row);
-    // A whole meal and all its stable IDs become durable with this single write.
-    localStorage.setItem(storageKey, JSON.stringify([...changes]));
+    for (const row of next) if (replace || previous.get(row.id) !== row) changes.set(row.id, row);
+    // Keep Replace and subsequent writes together, even while IndexedDB is unavailable.
+    const entries = [...changes];
+    localStorage.setItem(storageKey, JSON.stringify(replace || journal.replace ? { replace: true, entries } : entries));
     _entityStoreCache[key] = next;
   });
 }
@@ -421,7 +434,7 @@ function hydrateEntityStoreFromIndexedDb() {
         const raw = localStorage.getItem(storageKey);
         if (raw === null) continue;
         const rows = appendRowsById(dbMap[key] || [], JSON.parse(localStorage.getItem(key) || "[]"));
-        dbMap[key] = applyLogChanges(rows, new Map(JSON.parse(raw)));
+        dbMap[key] = applyLogChanges(rows, readLogChanges(raw));
       }
 
       const writes = [];
@@ -459,7 +472,7 @@ function hydrateEntityStoreFromIndexedDb() {
       try { Object.assign(_entityStoreCache, readLocalWorkouts()); } catch { /* retain the seeded cache */ }
       for (const [key, storageKey] of Object.entries(LOG_CHANGE_KEYS)) {
         try {
-          const changes = new Map(JSON.parse(localStorage.getItem(storageKey) || "[]"));
+          const changes = readLogChanges(localStorage.getItem(storageKey));
           _entityStoreCache[key] = applyLogChanges(_entityStoreCache[key] || [], changes);
         } catch { /* retain the seeded rows */ }
       }

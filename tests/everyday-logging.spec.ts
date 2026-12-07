@@ -7,7 +7,12 @@ declare function updateSettings(settings: Record<string, unknown>): void;
 declare function loadData(key: string): Array<Record<string, unknown>>;
 declare function loadEntityRecords(): Promise<Array<{ key: string; value: Array<Record<string, unknown>> }>>;
 declare function writeEntityRecord(key: string, value: unknown[]): Promise<boolean>;
+declare function applySyncPayload(payload: unknown, mode: string): Promise<unknown>;
+declare function commitImport(entity: string, rows: unknown[]): Promise<void>;
 declare function today(): string;
+declare let grantXP: (amount: number, reason: string) => unknown;
+declare let emitWebhookEvent: (type: string) => unknown;
+declare global { interface Window { reviewCallbacks: unknown[][] } }
 declare function localDateStr(date: Date): string;
 
 test.use({ viewport: { width: 390, height: 844 }, serviceWorkers: "block" });
@@ -268,4 +273,164 @@ test("Body and FAB quick logs retain chosen dates and entry units on a narrow sc
     expect.objectContaining({ date: current, weight: 160.2, weightUnit: "lbs" }),
   ]);
   expect(await stored(page, "food")).toEqual([expect.objectContaining({ date: yesterday, name: "Evening snack" })]);
+});
+
+test("peer sync keeps numeric and string IDs distinct and both foods selectable after reload", async ({ page }) => {
+  const { yesterday } = await dates(page);
+  const errors: string[] = [];
+  page.on("pageerror", error => errors.push(error.message));
+  await page.evaluate(async date => {
+    await applySyncPayload({
+      version: 2, entities: { food: [
+        { id: 101, name: "Numeric lentils", date, meal: "lunch", calories: 131, timestamp: 1 },
+        { id: "101", name: "String lentils", date, meal: "lunch", calories: 202, timestamp: 2 },
+      ] },
+    }, "merge");
+  }, yesterday);
+  await page.reload();
+  await ready(page);
+  await foodPanel(page);
+  for (const [name, calories] of [["Numeric lentils", 131], ["String lentils", 202]] as const) {
+    await page.getByRole("button", { name: new RegExp("^" + name) }).click();
+    const dialog = page.getByRole("dialog", { name });
+    await expect(dialog.locator("#repeatFoodNutrition")).toContainText(calories + " kcal");
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+  }
+  await page.locator("#recentFood .list-item").filter({ hasText: "Numeric lentils" })
+    .getByRole("button", { name: "Log again" }).click();
+  await expect(page.getByRole("dialog", { name: "Numeric lentils" })).toBeVisible();
+  expect((await stored(page, "food")).map(row => row.id)).toEqual([101, "101"]);
+  expect(errors).toEqual([]);
+});
+
+test("peer edits and Replace supersede earlier fallback writes through abort and recovery", async ({ page }) => {
+  await page.addInitScript(() => {
+    if (sessionStorage.getItem("no-db")) Object.defineProperty(window, "indexedDB", { value: undefined });
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (record, ...args) {
+      const request = put.call(this, record, ...args);
+      if (record.key === "ft_food" && sessionStorage.getItem("abort-replay")) {
+        request.addEventListener("success", () => this.transaction.abort(), { once: true });
+      }
+      return request;
+    };
+  });
+  const { yesterday } = await dates(page);
+  await page.evaluate(async date => {
+    await writeEntityRecord(KEYS.food, [{ id: "db-food", name: "Existing IndexedDB food", date }]);
+    await writeEntityRecord(KEYS.body, [{ id: "db-body", weight: 72, date }]);
+    sessionStorage.setItem("no-db", "1");
+  }, yesterday);
+  await page.reload();
+  await ready(page);
+  const logFood = async (name: string) => {
+    await foodPanel(page);
+    await page.locator("#foodName").fill(name);
+    await page.locator("#foodCalories").fill("100");
+    await page.locator("#foodDate").fill(yesterday);
+    await page.locator("#foodSubmitBtn").click();
+    await expect(page.locator("#foodName")).toHaveValue("");
+  };
+  await logFood("Fallback food");
+  await logFood("Unrelated fallback food");
+  const editedId = await page.evaluate(async () => {
+    const row = loadData(KEYS.food).find(row => row.name === "Fallback food")!;
+    await applySyncPayload({
+      version: 2, entities: { food: [{ ...row, calories: 180, timestamp: Number(row.timestamp) + 10_000 }] },
+    }, "merge");
+    return row.id;
+  });
+  await page.reload();
+  await ready(page);
+  expect(await page.evaluate(() => loadData(KEYS.food).map(row => row.calories))).toEqual([180, 100]);
+  await page.evaluate(() => sessionStorage.removeItem("no-db"));
+  await page.reload();
+  await ready(page);
+  expect(await stored(page, "food")).toEqual([
+    expect.objectContaining({ id: "db-food" }),
+    expect.objectContaining({ id: editedId, calories: 180 }),
+    expect.objectContaining({ name: "Unrelated fallback food" }),
+  ]);
+
+  await page.evaluate(() => sessionStorage.setItem("no-db", "1"));
+  await page.reload();
+  await ready(page);
+  await logFood("Fallback food to replace");
+  await page.evaluate(async date => {
+    (document.getElementById("dataImportMode") as HTMLSelectElement).value = "replace";
+    await commitImport("food_logs", [{ id: "replace", food_name: "Replacement", date, calories: 215 }]);
+  }, yesterday);
+  await logFood("Appended after Replace");
+  await page.reload();
+  await ready(page);
+  expect(await page.evaluate(() => loadData(KEYS.food).map(row => row.name))).toEqual(["Replacement", "Appended after Replace"]);
+  await page.evaluate(() => {
+    sessionStorage.removeItem("no-db");
+    sessionStorage.setItem("abort-replay", "1");
+  });
+  await page.reload();
+  await ready(page);
+  expect((await stored(page, "food")).map(row => row.name)).toContain("Existing IndexedDB food");
+  expect(await page.evaluate(() => loadData(KEYS.food).map(row => row.name))).toEqual(["Replacement", "Appended after Replace"]);
+  await page.evaluate(() => sessionStorage.removeItem("abort-replay"));
+  for (let i = 0; i < 2; i++) {
+    await page.reload();
+    await ready(page);
+    expect((await stored(page, "food")).map(row => row.name)).toEqual(["Replacement", "Appended after Replace"]);
+    expect((await stored(page, "body")).map(row => row.id)).toEqual(["db-body"]);
+  }
+});
+
+test("repeat save emits the legacy callbacks once after durability and skips failures and meal XP", async ({ page }) => {
+  await page.addInitScript(() => {
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (record, ...args) {
+      const request = put.call(this, record, ...args);
+      if (record.key === "ft_food" && sessionStorage.getItem("abort-repeat")) {
+        request.addEventListener("success", () => this.transaction.abort(), { once: true });
+      }
+      return request;
+    };
+  });
+  await dates(page);
+  await seedRepeats(page);
+  await page.evaluate(() => {
+    window.reviewCallbacks = [];
+    grantXP = (amount, reason) => {
+      if (["quickaddfavorite", "duplicatefood", "applymealtemplate", "repeatfood"].includes(reason)) {
+        window.reviewCallbacks.push(["xp", amount, reason]);
+      }
+    };
+    emitWebhookEvent = type => {
+      if (type === "food_logged") window.reviewCallbacks.push(["webhook", type]);
+    };
+  });
+  const callbacks = () => page.evaluate(() => window.reviewCallbacks);
+  await foodPanel(page);
+  await page.getByLabel("Choose from").selectOption("favorites");
+  await page.getByRole("button", { name: /^Oats / }).click();
+  await page.evaluate(() => sessionStorage.setItem("abort-repeat", "1"));
+  await page.getByRole("dialog").getByRole("button", { name: "Log food", exact: true }).click();
+  await expect(page.getByRole("dialog").getByRole("alert")).toContainText("Could not save");
+  expect(await callbacks()).toEqual([]);
+  expect(await stored(page, "food")).toEqual([]);
+  await page.evaluate(() => sessionStorage.removeItem("abort-repeat"));
+  const confirm = async () => {
+    await page.locator("#repeatFoodForm").evaluate(form => {
+      (form as HTMLFormElement).requestSubmit();
+      form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    });
+    await expect(page.getByRole("dialog")).toBeHidden();
+  };
+  await confirm();
+  await page.locator("#recentFood").getByRole("button", { name: "Log again" }).click();
+  await confirm();
+  await page.getByLabel("Choose from").selectOption("meals");
+  await page.getByRole("button", { name: /Packed lunch/ }).click();
+  await confirm();
+  expect(await callbacks()).toEqual([
+    ["webhook", "food_logged"], ["xp", 8, "quickaddfavorite"],
+    ["webhook", "food_logged"], ["xp", 8, "duplicatefood"],
+  ]);
+  expect(await stored(page, "food")).toHaveLength(4);
 });

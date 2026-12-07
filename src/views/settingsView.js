@@ -1285,19 +1285,23 @@ function bindDynamicSettingsEvents(panel) {
 
   const applySyncCodeBtn = $("applyPeerSyncCodeBtn");
   if (applySyncCodeBtn) {
-    applySyncCodeBtn.addEventListener("click", () => {
+    applySyncCodeBtn.addEventListener("click", async () => {
       const input = $("peerSyncCodeInput");
       const code = input ? String(input.value || "").trim() : "";
       if (!code) {
         showToast("Paste a sync code first", "warning");
         return;
       }
+      if (applySyncCodeBtn.disabled) return;
+      applySyncCodeBtn.disabled = true;
       try {
-        const result = applyPeerSyncCode(code, "merge");
+        const result = await applyPeerSyncCode(code, "merge");
         showToast("Peer sync applied", "success");
         if (result && result.applied) renderAdvancedSettings();
       } catch (err) {
-        showToast("Sync code invalid: " + err.message, "error");
+        showToast("Could not apply sync code: " + err.message, "error");
+      } finally {
+        applySyncCodeBtn.disabled = false;
       }
     });
   }

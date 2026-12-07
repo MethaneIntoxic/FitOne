@@ -690,7 +690,7 @@ function validateEntityRows(entity, rows) {
   return { valid, errors };
 }
 
-function commitImport(entity, mappedRows) {
+async function commitImport(entity, mappedRows) {
   const key = ENTITY_STORAGE[entity];
   if (!key) return;
   const validation = validateEntityRows(entity, mappedRows || []);
@@ -702,30 +702,39 @@ function commitImport(entity, mappedRows) {
     return;
   }
   const mode = $("dataImportMode") ? $("dataImportMode").value : "merge";
-  const existing = loadData(key);
-  let next = validation.valid;
-  if (mode === "merge") {
-    const seen = new Set(existing.map((r) => r.id || (r.date + "|" + (r.name || ""))));
-    next = existing.concat(validation.valid.filter((r) => !seen.has(r.id || (r.date + "|" + (r.name || "")))));
-  }
-  saveData(key, next);
-  if (entity === "food_logs") {
-    const normalized = next.map((f) => ({
-      id: f.id,
-      timestamp: coerceImportTimestamp(f.timestamp),
-      date: normalizeActivityDate(f.date || f.timestamp),
-      meal: String(f.meal || "snack").trim() || "snack",
-      name: String(f.food_name || f.name || "Imported Food").trim() || "Imported Food",
-      serving: f.serving,
-      calories: Number(f.calories) || 0,
-      protein: Number(f.protein) || 0,
-      carbs: Number(f.carbs) || 0,
-      fat: Number(f.fat) || 0,
-      fiber: Number(f.fiber) || 0,
-      sugar: Number(f.sugar) || 0,
-      sodium: Number(f.sodium) || 0,
-    }));
-    saveData(KEYS.food, normalized);
+  const replace = mode === "replace";
+  const normalized = entity === "food_logs" ? validation.valid.map((f) => ({
+    id: f.id,
+    timestamp: coerceImportTimestamp(f.timestamp),
+    date: normalizeActivityDate(f.date || f.timestamp),
+    meal: String(f.meal || "snack").trim() || "snack",
+    name: String(f.food_name || f.name || "Imported Food").trim() || "Imported Food",
+    serving: f.serving,
+    calories: Number(f.calories) || 0,
+    protein: Number(f.protein) || 0,
+    carbs: Number(f.carbs) || 0,
+    fat: Number(f.fat) || 0,
+    fiber: Number(f.fiber) || 0,
+    sugar: Number(f.sugar) || 0,
+    sodium: Number(f.sodium) || 0,
+  })) : validation.valid;
+  const update = current => {
+    if (replace) return normalized;
+    const identity = row => row.id || (row.date + "|" + (row.name || ""));
+    const seen = new Set(current.map(identity));
+    return current.concat(normalized.filter(row => !seen.has(identity(row))));
+  };
+  if ((key === KEYS.food || key === KEYS.body) && typeof changeLogEntries === "function") {
+    try {
+      await changeLogEntries(key, update, { replace });
+    } catch {
+      const message = "Could not save the import. Try again.";
+      if ($("importSummary")) $("importSummary").textContent = message;
+      showToast(message, "error");
+      return;
+    }
+  } else {
+    saveData(key, update(loadData(key)));
   }
   const summary =
     "Imported " + validation.valid.length + " valid records into " + entity +
@@ -993,7 +1002,12 @@ function initExportEvents() {
     else if (id === "importDataBtn" && importFile) importFile.click();
     else if (id === "importActivityCsvBtn" && activityFile) activityFile.click();
     else if (id === "deleteAllDataBtn") clearAllData();
-    else if (id === "commitImportBtn") commitImport(_pendingImportType, transformMappedRows(_pendingImportType));
+    else if (id === "commitImportBtn" && !e.target.disabled) {
+      const button = e.target;
+      button.disabled = true;
+      commitImport(_pendingImportType, transformMappedRows(_pendingImportType))
+        .finally(() => { button.disabled = false; });
+    }
     else if (id === "programImportBtn" && programFile) programFile.click();
     else if (id === "previewProgramImportBtn") {
       const mapping = getProgramMappingFromUI();

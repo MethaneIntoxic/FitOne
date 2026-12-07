@@ -73,22 +73,22 @@ function decodeSyncPayload(code) {
   return parsed;
 }
 
-function getMergeKey(row) {
+function getMergeKey(row, preserveIdType) {
   if (!row || typeof row !== "object") return "";
-  if (row.id) return "id:" + String(row.id);
+  if (row.id || (preserveIdType && row.id === 0)) return "id:" + (preserveIdType ? JSON.stringify(row.id) : String(row.id));
   if (row.date && row.name) return "dn:" + String(row.date) + "|" + String(row.name);
   return "ts:" + String(row.timestamp || row.ts || "") + "|" + JSON.stringify(row).slice(0, 120);
 }
 
-function mergeEntityRows(existing, incoming) {
+function mergeEntityRows(existing, incoming, preserveIdType = false) {
   const out = {};
   (Array.isArray(existing) ? existing : []).forEach(function (row) {
-    const key = getMergeKey(row);
+    const key = getMergeKey(row, preserveIdType);
     if (!key) return;
     out[key] = row;
   });
   (Array.isArray(incoming) ? incoming : []).forEach(function (row) {
-    const key = getMergeKey(row);
+    const key = getMergeKey(row, preserveIdType);
     if (!key) return;
     const prev = out[key];
     if (!prev) {
@@ -102,20 +102,24 @@ function mergeEntityRows(existing, incoming) {
   return Object.keys(out).map(function (key) { return out[key]; });
 }
 
-function applySyncPayload(payload, mode) {
+async function applySyncPayload(payload, mode) {
   const mergeMode = String(mode || "merge").toLowerCase() === "replace" ? "replace" : "merge";
   const entities = payload && payload.entities ? payload.entities : {};
 
-  Object.keys(SYNC_ENTITY_MAP).forEach(function (name) {
-    const key = SYNC_ENTITY_MAP[name];
+  const replace = mergeMode === "replace";
+  for (const [name, key] of Object.entries(SYNC_ENTITY_MAP)) {
+    if (key !== KEYS.food && key !== KEYS.body) continue;
     const incoming = Array.isArray(entities[name]) ? entities[name] : [];
-    if (mergeMode === "replace") {
-      saveData(key, incoming);
-    } else {
-      const existing = loadData(key);
-      saveData(key, mergeEntityRows(existing, incoming));
-    }
-  });
+    if (!replace && !incoming.length) continue;
+    const update = current => replace ? incoming : mergeEntityRows(current, incoming, true);
+    if (typeof changeLogEntries === "function") await changeLogEntries(key, update, { replace });
+    else saveData(key, update(loadData(key)));
+  }
+  for (const [name, key] of Object.entries(SYNC_ENTITY_MAP)) {
+    if (key === KEYS.food || key === KEYS.body) continue;
+    const incoming = Array.isArray(entities[name]) ? entities[name] : [];
+    saveData(key, replace ? incoming : mergeEntityRows(loadData(key), incoming));
+  }
 
   if (payload && payload.settings && typeof payload.settings === "object") {
     const mergedSettings = mergeMode === "replace"
