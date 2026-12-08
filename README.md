@@ -73,5 +73,7 @@ This project is licensed under the MIT License. See `LICENSE` for details.
 
 GitHub Pages serves the checked-in static root under `/FitOne/`. Point
 `node scripts/check-pages-release.mjs https://PRIVATE_STAGING_HOST/FitOne/`
-at the exact staged tree. Include a browser boot and offline reload in the release check.
+at the exact staged tree. Include a browser boot and offline reload in the release check. Before committing
+a new release, set the next generation in `index.html` and `sw.js`, run
+`node scripts/update-shell-digests.mjs`, and verify with its `--check` option.
 The Vite output is development tooling and does not package the complete Pages app.
