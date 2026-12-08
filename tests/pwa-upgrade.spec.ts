@@ -128,6 +128,10 @@ for (const baseline of baselines) {
       if (baseline.version !== "fitone-v11") {
         await page.getByRole("tab", { name: "Profile", exact: true }).click();
         await expect(page.locator("#achievementGallery")).toContainText("Achievements");
+        if (baseline.version === "fitone-v36") {
+          await expect(page.locator("#settingsDiagnosticsCard #runBackupNowBtn")).toBeVisible();
+          await expect(page.locator("#runBackupNowBtn")).toHaveCount(1);
+        }
       }
       if (baseline.version === "fitone-v19") {
         await page.getByRole("tab", { name: "Stats", exact: true }).click();
@@ -165,6 +169,17 @@ for (const baseline of baselines) {
       await tab.press("Enter");
       await expect(tab).toHaveAttribute("aria-selected", "true");
       await expect(page.getByRole("region", { name: "This week vs last week" })).toBeVisible();
+      if (baseline.version === "fitone-v36") {
+        await page.getByRole("tab", { name: "Log", exact: true }).click();
+        await expect(page.locator(".training-log-title")).toBeVisible();
+        await page.locator('[data-subtab="log-body"]').click();
+        await expect(page.locator("#bodyDate")).toBeVisible();
+        await page.getByRole("tab", { name: "Profile", exact: true }).click();
+        await expect(page.locator("#profileBackupActions #runBackupNowBtn")).toBeVisible();
+        await expect(page.locator("#runBackupNowBtn")).toHaveCount(1);
+        await page.locator("#openDataStudioBtn").click();
+        await expect(page.getByLabel("Dataset")).toBeVisible();
+      }
       if (baseline.version === "fitone-v19") {
         await expect(page.locator("#weeklyStatsCurrentProtein")).toContainText("33 g");
       }

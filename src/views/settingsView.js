@@ -304,9 +304,9 @@ function renderProfileAvatar() {
   if (!avatarWrap) return;
 
   if (settings.avatar) {
-    avatarWrap.innerHTML = '<img src="' + escAttr(settings.avatar) + '" alt="Profile avatar"><div class="profile-avatar-edit"><svg class="app-icon profile-avatar-edit-icon" aria-hidden="true" focusable="false"><use href="assets/ui-icons.svg#edit"></use></svg></div>';
+    avatarWrap.innerHTML = '<img src="' + escAttr(settings.avatar) + '" alt="Profile avatar"><span class="profile-avatar-edit"><svg class="app-icon profile-avatar-edit-icon" aria-hidden="true" focusable="false"><use href="assets/ui-icons.svg#edit"></use></svg></span>';
   } else {
-    avatarWrap.innerHTML = '<svg class="app-icon" aria-hidden="true" focusable="false"><use href="assets/ui-icons.svg#person"></use></svg><div class="profile-avatar-edit"><svg class="app-icon profile-avatar-edit-icon" aria-hidden="true" focusable="false"><use href="assets/ui-icons.svg#edit"></use></svg></div>';
+    avatarWrap.innerHTML = '<svg class="app-icon" aria-hidden="true" focusable="false"><use href="assets/ui-icons.svg#person"></use></svg><span class="profile-avatar-edit"><svg class="app-icon profile-avatar-edit-icon" aria-hidden="true" focusable="false"><use href="assets/ui-icons.svg#edit"></use></svg></span>';
   }
 }
 

@@ -11,7 +11,7 @@
 .training-wordmark > span { color: var(--log-accent); }
 .training-session-bar .training-wordmark { margin-inline-start: 8px; }
 
-body:has(#panel-today.active, #panel-analytics.active, #panel-log.active #log-workout.active, #panel-log[data-training-log].active:has(> #log-food.active, > #log-body.active), #panel-settings[data-training-profile].active) {
+body:has(#panel-today.active, #panel-analytics.active, #panel-log.active #log-workout.active, #panel-log[data-training-log].active > :is(#log-food, #log-body).active, #panel-settings[data-training-profile].active) {
   --log-paper: #faf9f6;
   --proof-ink: #211f1b;
   --proof-ivory: #f4f0e8;
@@ -27,7 +27,7 @@ body:has(#panel-today.active, #panel-analytics.active, #panel-log.active #log-wo
   --log-on-accent: var(--log-custom-on-fill, #fff);
   background: var(--log-paper);
 }
-[data-theme]:not([data-theme="light"]) body:has(#panel-today.active, #panel-analytics.active, #panel-log.active #log-workout.active, #panel-log[data-training-log].active:has(> #log-food.active, > #log-body.active), #panel-settings[data-training-profile].active) {
+[data-theme]:not([data-theme="light"]) body:has(#panel-today.active, #panel-analytics.active, #panel-log.active #log-workout.active, #panel-log[data-training-log].active > :is(#log-food, #log-body).active, #panel-settings[data-training-profile].active) {
   --log-paper: #151513;
   --proof-ink: #3b302b;
   --proof-ember: var(--log-custom-accent, #ff7855);
@@ -40,14 +40,14 @@ body:has(#panel-today.active, #panel-analytics.active, #panel-log.active #log-wo
   --log-accent: var(--log-custom-accent, #ff9a76);
   --log-on-accent: var(--log-custom-on-fill, #21130d);
 }
-body:has(#panel-today.active, #panel-analytics.active, #panel-log[data-training-log].active:has(> #log-food.active, > #log-body.active), #panel-settings[data-training-profile].active) :is(.app > .header, .tab-bar) {
+body:has(#panel-today.active, #panel-analytics.active, #panel-log[data-training-log].active > :is(#log-food, #log-body).active, #panel-settings[data-training-profile].active) :is(.app > .header, .tab-bar) {
   background: var(--log-paper);
   color: var(--log-text);
   border-radius: 0;
   box-shadow: none;
   backdrop-filter: none;
 }
-body:has(#panel-today.active, #panel-analytics.active, #panel-log[data-training-log].active:has(> #log-food.active, > #log-body.active), #panel-settings[data-training-profile].active) .app > .header {
+body:has(#panel-today.active, #panel-analytics.active, #panel-log[data-training-log].active > :is(#log-food, #log-body).active, #panel-settings[data-training-profile].active) .app > .header {
   padding: 0 16px;
   min-height: max(56px, calc(env(safe-area-inset-top) + 44px));
   container: training-page-header / inline-size;
@@ -56,7 +56,7 @@ body:has(#panel-today.active, #panel-analytics.active, #panel-log[data-training-
 body:has(#panel-today.active, #panel-analytics.active) .header :is(.header-brand, .header-date, .header-avatar) { display: none; }
 body:has(#panel-today.active) .training-today-title,
 body:has(#panel-analytics.active) .training-stats-title,
-body:has(#panel-log[data-training-log].active:has(> #log-food.active, > #log-body.active)) .training-log-title,
+body:has(#panel-log[data-training-log].active > :is(#log-food, #log-body).active) .training-log-title,
 body:has(#panel-settings[data-training-profile].active) .training-profile-title {
   display: block;
   font-size: 1.75rem;
@@ -67,18 +67,18 @@ body:has(#panel-settings[data-training-profile].active) .training-profile-title 
 @container training-page-header (min-width: 17rem) {
   .training-page-title .training-wordmark { display: inline; }
 }
-body:has(#panel-today.active, #panel-analytics.active, #panel-log[data-training-log].active:has(> #log-food.active, > #log-body.active), #panel-settings[data-training-profile].active) .header-bell {
+body:has(#panel-today.active, #panel-analytics.active, #panel-log[data-training-log].active > :is(#log-food, #log-body).active, #panel-settings[data-training-profile].active) .header-bell {
   color: var(--log-text);
   min-width: 44px;
   min-height: 44px;
 }
 body:has(#panel-today.active, #panel-analytics.active) .bell-badge { display: none; }
-body:has(#panel-today.active, #panel-analytics.active, #panel-log[data-training-log].active:has(> #log-food.active, > #log-body.active), #panel-settings[data-training-profile].active) .tab-bar {
+body:has(#panel-today.active, #panel-analytics.active, #panel-log[data-training-log].active > :is(#log-food, #log-body).active, #panel-settings[data-training-profile].active) .tab-bar {
   border-block-start: 1px solid var(--log-rule);
   padding: 0 8px env(safe-area-inset-bottom);
   min-height: calc(56px + env(safe-area-inset-bottom));
 }
-body:has(#panel-today.active, #panel-analytics.active, #panel-log[data-training-log].active:has(> #log-food.active, > #log-body.active), #panel-settings[data-training-profile].active) .tab-bar .tab-btn {
+body:has(#panel-today.active, #panel-analytics.active, #panel-log[data-training-log].active > :is(#log-food, #log-body).active, #panel-settings[data-training-profile].active) .tab-bar .tab-btn {
   color: var(--log-muted);
   border-radius: 0;
   letter-spacing: normal;
@@ -86,7 +86,7 @@ body:has(#panel-today.active, #panel-analytics.active, #panel-log[data-training-
   overflow-wrap: anywhere;
   text-align: center;
 }
-body:has(#panel-today.active, #panel-analytics.active, #panel-log[data-training-log].active:has(> #log-food.active, > #log-body.active), #panel-settings[data-training-profile].active) .tab-bar .tab-btn.active {
+body:has(#panel-today.active, #panel-analytics.active, #panel-log[data-training-log].active > :is(#log-food, #log-body).active, #panel-settings[data-training-profile].active) .tab-bar .tab-btn.active {
   color: var(--log-accent);
   background: none;
   border-block-start: 2px solid currentColor;
@@ -465,10 +465,10 @@ body:has(#panel-log.active #log-workout.active) :is(.fab, .fab-menu, .fab-backdr
 }
 
 /* Log and Profile share the training shell while Workout retains its own toolbar. */
-body:has(#panel-log[data-training-log].active:has(> #log-food.active, > #log-body.active), #panel-settings[data-training-profile].active) .header :is(.header-brand, .header-date),
+body:has(#panel-log[data-training-log].active > :is(#log-food, #log-body).active, #panel-settings[data-training-profile].active) .header :is(.header-brand, .header-date),
 body:has(#panel-settings[data-training-profile].active > .profile-quick-actions) :is(.fab, .fab-menu, .fab-backdrop) { display: none; }
 
-body:has(#panel-log[data-training-log].active:has(> #log-food.active, > #log-body.active), #panel-settings[data-training-profile].active) .header-avatar {
+body:has(#panel-log[data-training-log].active > :is(#log-food, #log-body).active, #panel-settings[data-training-profile].active) .header-avatar {
   width: 44px;
   height: 44px;
   flex: 0 0 44px;
@@ -476,7 +476,7 @@ body:has(#panel-log[data-training-log].active:has(> #log-food.active, > #log-bod
   border: 1px solid var(--log-outline);
   color: var(--log-text);
 }
-body:has(#panel-log[data-training-log].active:has(> #log-food.active, > #log-body.active), #panel-settings[data-training-profile].active) .header-avatar .app-icon {
+body:has(#panel-log[data-training-log].active > :is(#log-food, #log-body).active, #panel-settings[data-training-profile].active) .header-avatar .app-icon {
   color: var(--log-text);
 }
 
@@ -595,6 +595,8 @@ body:has(#panel-log[data-training-log].active:has(> #log-food.active, > #log-bod
 
 :is(#panel-log[data-training-log] :is(#log-food, #log-body), #panel-settings[data-training-profile]) .rollout-band {
   position: relative;
+  --log-text: var(--proof-ivory);
+  --log-outline: #a59b90;
   color: var(--proof-ivory);
   background: var(--proof-ink);
   padding: 8px 12px;
@@ -622,7 +624,15 @@ body:has(#panel-log[data-training-log].active:has(> #log-food.active, > #log-bod
   gap: 0;
 }
 #panel-log[data-training-log] .repeat-food-row { border-block-end: 1px solid var(--log-rule); }
-#panel-log[data-training-log] .repeat-food-choice { border: 0; padding-inline: 4px; }
+#panel-log[data-training-log] #repeatFoodList .repeat-food-choice.btn {
+  justify-content: space-between;
+  gap: 4px 8px;
+  border-color: transparent;
+  padding-inline: 4px;
+}
+#panel-log[data-training-log] #foodFormCard .food-name-actions-row { flex-direction: row; }
+#panel-log[data-training-log] #foodFormCard .food-name-actions-row > input { flex: 1 1 11rem; width: auto; }
+#panel-log[data-training-log] #foodFormCard .food-name-actions-row .btn { width: auto; }
 #panel-log[data-training-log] .repeat-food-choice span { color: var(--log-muted); font-weight: 400; }
 #panel-log[data-training-log] :is(#bodyFormCard, #foodFormCard) > .stat-row:not(.food-name-actions-row) {
   display: grid;
@@ -692,4 +702,9 @@ body:has(#panel-log[data-training-log].active:has(> #log-food.active, > #log-bod
   border-radius: 4px;
   background: transparent;
   border-color: var(--log-rule);
+}
+
+#panel-settings[data-training-profile] #profileBackupActions .text-xs {
+  color: var(--log-muted);
+  font-size: .8125rem;
 }
