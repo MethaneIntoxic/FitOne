@@ -158,7 +158,7 @@ for (const baseline of baselines) {
         const registration = await navigator.serviceWorker.ready;
         await registration.update();
       });
-      await waitForCache("fitone-v39");
+      await waitForCache(readFileSync(resolve(root, "sw.js"), "utf8").match(/CACHE_NAME = '(fitone-v\d+)'/)![1]);
       await context.setOffline(true);
       expect((await page.reload())?.fromServiceWorker()).toBe(true);
       await expect(page.locator("#app")).toHaveAttribute("data-app-ready", "1");
