@@ -1,5 +1,5 @@
 /* FitOne training-log proof. Other tabs retain their existing styling. */
-.training-page-title, .training-wordmark, .training-load-plate { display: none; }
+.training-page-title, .training-wordmark { display: none; }
 
 .training-wordmark {
   margin-inline-start: 10px;
@@ -13,6 +13,11 @@
 
 body:has(#panel-today.active, #panel-analytics.active, #panel-log.active #log-workout.active) {
   --log-paper: #faf9f6;
+  --proof-ink: #211f1b;
+  --proof-ivory: #f4f0e8;
+  --proof-ember: var(--log-custom-accent, #bb3422);
+  --proof-on-ember: var(--log-custom-on-fill, #fff);
+  --proof-ember-on-ink: #ff7855;
   --log-field: #fff;
   --log-text: #211f1b;
   --log-muted: #66625a;
@@ -24,6 +29,9 @@ body:has(#panel-today.active, #panel-analytics.active, #panel-log.active #log-wo
 }
 [data-theme]:not([data-theme="light"]) body:has(#panel-today.active, #panel-analytics.active, #panel-log.active #log-workout.active) {
   --log-paper: #151513;
+  --proof-ink: #3b302b;
+  --proof-ember: var(--log-custom-accent, #ff7855);
+  --proof-on-ember: var(--log-custom-on-fill, #191512);
   --log-field: #211f1b;
   --log-text: #f4f0e8;
   --log-muted: #b4aea3;
@@ -49,8 +57,10 @@ body:has(#panel-today.active, #panel-analytics.active) .header :is(.header-brand
 body:has(#panel-today.active) .training-today-title,
 body:has(#panel-analytics.active) .training-stats-title {
   display: block;
-  font-size: 1.5rem;
-  font-weight: 650;
+  font-size: 1.75rem;
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: -.045em;
 }
 @container training-page-header (min-width: 17rem) {
   .training-page-title .training-wordmark { display: inline; }
@@ -195,10 +205,15 @@ body:has(#panel-log.active #log-workout.active) :is(.app > .header, .tab-bar, #p
   top: 0;
   z-index: 8;
 }
-.training-session-bar h2 { flex: 1 1 auto; }
+.training-session-bar h2 {
+  flex: 1 1 auto;
+  font-size: 1.25rem;
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: -.025em;
+}
 @container training-workout (min-width: 22rem) {
   .training-session-bar .training-wordmark { display: inline; }
-  .training-load-plate { display: block; }
 }
 #log-workout #workoutFormCard { border: 0; padding-top: 0; }
 #log-workout .training-workout-name { margin: 14px 0 0; }
@@ -279,7 +294,6 @@ body:has(#panel-log.active #log-workout.active) :is(.app > .header, .tab-bar, #p
   border-block-start: 1px solid var(--log-rule);
 }
 #log-workout .training-rest.hidden { display: none; }
-#log-workout #timerCircleText { font-weight: 700; color: var(--log-accent); }
 #log-workout .training-rest #timerNextSet { font-size: .875rem; overflow-wrap: anywhere; }
 
 #panel-analytics .weekly-stats { border: 0; }
@@ -374,3 +388,75 @@ body:has(#panel-log.active #log-workout.active) :is(.fab, .fab-menu, .fab-backdr
 .training-viewport-short .training-session-bar,
 .training-viewport-short #log-workout .training-rest { position: static; }
 .training-viewport-short #log-workout :is(input, select, textarea) { scroll-margin-block: 16px; }
+
+/* Use the same cut edge on the primary action, live workout cue and current week. */
+#panel-today .training-session > .training-section-head,
+#log-workout :is(.training-session-bar, .training-rest),
+#panel-analytics .weekly-stats-table th:has(> #weeklyStatsCurrentRange) {
+  background: var(--proof-ink);
+  color: var(--proof-ivory);
+}
+#panel-today .training-session > .training-section-head { padding-inline: 8px; }
+#panel-today .training-session :is(#trainingTodayWorkout, .view-all-link),
+#log-workout .training-session-bar :is(h2, .training-wordmark),
+#panel-analytics .weekly-stats-table th > #weeklyStatsCurrentRange {
+  color: var(--proof-ivory);
+}
+#panel-today .training-session .view-all-link { text-decoration: underline; }
+#log-workout :is(.training-session-bar, .training-rest) .btn-outline {
+  color: var(--proof-ivory);
+  border-color: #a59b90;
+}
+#log-workout .training-session-bar .training-wordmark > span { color: var(--proof-ember-on-ink); }
+
+#panel-today .training-session .btn-primary,
+#log-workout #saveWorkoutBtn {
+  background: var(--proof-ember);
+  border-color: var(--proof-ember);
+  color: var(--proof-on-ember);
+  border-radius: 2px;
+}
+#panel-today .training-session .btn-primary,
+#panel-analytics .weekly-stats-table th:has(> #weeklyStatsCurrentRange) { position: relative; }
+
+#panel-today .training-session .btn-primary::before,
+#log-workout:not(:has(.training-rest:not(.hidden))) .training-session-bar::before,
+#log-workout .training-rest:not(.hidden)::before,
+#panel-analytics .weekly-stats-table th:has(> #weeklyStatsCurrentRange)::before {
+  content: var(--proof-mark-content, "");
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 8px;
+  width: 24px;
+  height: 5px;
+  background: var(--proof-ember-on-ink);
+  clip-path: polygon(0 0, 100% 0, 76% 100%, 55% 100%, 45% 48%, 0 48%);
+  pointer-events: none;
+}
+#panel-today .training-session .btn-primary::before { background: currentColor; }
+#log-workout:not(:has(.training-rest:not(.hidden))) .training-session-bar::before { inset-block: auto 0; }
+[dir="rtl"] :is(.training-session .btn-primary, .training-session-bar, .training-rest, .weekly-stats-table th)::before {
+  transform: scaleX(-1);
+}
+
+#log-workout :is(.training-session-bar, .training-rest) :focus-visible,
+#panel-today .training-session :is(.view-all-link, .btn-primary):focus-visible {
+  outline-color: #fff;
+  box-shadow: 0 0 0 4px #211f1b;
+}
+#log-workout #exerciseRows .exercise-name-field input,
+#panel-analytics #weeklyStatsTitle { font-weight: 800; }
+
+#log-workout #timerCircleText,
+#panel-analytics .weekly-stats-table :is(#weeklyStatsCurrentSessions, .training-week-value) {
+  color: var(--proof-ember);
+  font-size: 1.25rem;
+  font-weight: 800;
+  line-height: 1.15;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+#log-workout #timerCircleText { color: var(--proof-ember-on-ink); }
+
+@media (forced-colors: active) {
+  body { --proof-mark-content: none; }
+}

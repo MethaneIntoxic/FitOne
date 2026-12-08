@@ -613,9 +613,17 @@ function refreshWeeklyStats() {
   const unit = settings.weightUnit === "lbs" ? "lbs" : "kg";
   const displayWeight = kg => unit === "lbs" ? kg / 0.45359237 : kg;
   const weightText = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1, minimumFractionDigits: 1 });
-  const setMetric = (id, value, coverage) => {
+  const setMetric = (id, value, coverage, highlight) => {
     const cell = $(id);
-    cell.textContent = value;
+    cell.textContent = "";
+    if (highlight) {
+      const number = document.createElement("span");
+      number.className = "training-week-value";
+      number.textContent = value;
+      cell.append(number);
+    } else {
+      cell.textContent = value;
+    }
     const detail = document.createElement("span");
     detail.textContent = coverage;
     cell.append(detail);
@@ -627,9 +635,9 @@ function refreshWeeklyStats() {
       : formatDate(period.start) + " – " + formatDate(period.end);
     $(prefix + "Sessions").textContent = period.sessions;
     setMetric(prefix + "Protein", period.proteinAverage === null ? "No food logged" : Math.round(period.proteinAverage) + " g",
-      period.proteinDays + " of " + elapsedDays + " days logged");
+      period.proteinDays + " of " + elapsedDays + " days logged", label === "Current" && period.proteinAverage !== null);
     setMetric(prefix + "Weight", period.averageWeightKg === null ? "No comparable weights" : weightText.format(displayWeight(period.averageWeightKg)) + " " + unit,
-      period.weightDays + (period.weightDays === 1 ? " weigh-in day" : " weigh-in days"));
+      period.weightDays + (period.weightDays === 1 ? " weigh-in day" : " weigh-in days"), label === "Current" && period.averageWeightKg !== null);
   }
 
   const delta = weightDeltaKg === null ? null : Math.round(displayWeight(weightDeltaKg) * 10) / 10;

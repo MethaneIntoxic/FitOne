@@ -6,6 +6,7 @@ declare function writeEntityRecord(key: string, rows: unknown[]): Promise<boolea
 declare function loadData(key: string): unknown[];
 declare function loadSettings(): Record<string, unknown>;
 declare function updateSettings(settings: Record<string, unknown>): void;
+declare function safeSetItem(key: string, value: string): boolean;
 
 test.use({ viewport: { width: 390, height: 844 }, timezoneId: "Etc/UTC" });
 
@@ -210,4 +211,54 @@ test("Auto Lock contains keyboard and pointer actions and returns focus on dismi
   await expect(rest).toBeFocused();
   await back.click();
   await expect(page.getByRole("button", { name: "Resume workout" })).toBeVisible();
+});
+
+test("keeps one visible identity cue and readable focal actions in both themes", async ({ page }) => {
+  await seedTraining(page, false);
+  const start = page.getByRole("button", { name: "Start planned workout" });
+  const rest = page.getByRole("button", { name: "Rest", exact: true });
+  const toolbar = page.locator(".training-session-bar");
+  const timer = page.locator("#timerOverlay");
+  const hasMark = (element: Element) => getComputedStyle(element, "::before").content !== "none";
+  const contrast = (element: Element) => {
+    const { color, backgroundColor } = getComputedStyle(element);
+    const luminance = (rgb: string) => {
+      const channels = rgb.match(/\d+/g)!.slice(0, 3).map(channel => Number(channel) / 255);
+      const [r, g, b] = channels.map(c => c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const a = luminance(color);
+    const b = luminance(backgroundColor);
+    return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+  };
+  for (const [darkMode, accentColor] of [[false, "#8B5CF6"], [true, "#8B5CF6"], [true, "#205660"]] as const) {
+    await page.evaluate(palette => safeSetItem(KEYS.settings, JSON.stringify({ ...loadSettings(), ...palette })), { darkMode, accentColor });
+    await page.reload();
+    await expect(start).toBeVisible();
+    const defaultFill = darkMode ? "rgb(255, 120, 85)" : "rgb(187, 52, 34)";
+    if (accentColor === "#8B5CF6") {
+      await expect(start).toHaveCSS("background-color", defaultFill);
+    } else {
+      await expect(start).not.toHaveCSS("background-color", defaultFill);
+    }
+    expect(await start.evaluate(contrast)).toBeGreaterThanOrEqual(4.5);
+    expect(await start.evaluate(hasMark)).toBe(true);
+    expect(await page.locator("#igniteSessionBtn").evaluate(hasMark)).toBe(false);
+  }
+  await start.click();
+  expect(await toolbar.evaluate(hasMark)).toBe(true);
+  await rest.click();
+  await expect(timer).toBeVisible();
+  expect(await toolbar.evaluate(hasMark)).toBe(false);
+  expect(await timer.evaluate(hasMark)).toBe(true);
+  await page.getByRole("button", { name: "Skip rest" }).click();
+  await expect(rest).toBeFocused();
+
+  await page.getByRole("button", { name: "Back to Today" }).click();
+  await page.getByRole("tab", { name: "Stats", exact: true }).click();
+  const currentWeek = page.getByRole("columnheader", { name: /^This week/ });
+  expect(await currentWeek.evaluate(contrast)).toBeGreaterThanOrEqual(4.5);
+  expect(await currentWeek.evaluate(hasMark)).toBe(true);
+  await expect(page.locator("#weeklyStatsCurrentProtein")).toContainText("No food logged");
+  await expect(page.locator("#weeklyStatsCurrentProtein .training-week-value")).toHaveCount(0);
 });
