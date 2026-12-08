@@ -68,3 +68,10 @@ FitOne includes browser-based UAT automation powered by Playwright.
 ## License
 
 This project is licensed under the MIT License. See `LICENSE` for details.
+
+## GitHub Pages release check
+
+GitHub Pages serves the checked-in static root under `/FitOne/`. Point
+`node scripts/check-pages-release.mjs https://PRIVATE_STAGING_HOST/FitOne/`
+at the exact staged tree. Include a browser boot and offline reload in the release check.
+The Vite output is development tooling and does not package the complete Pages app.

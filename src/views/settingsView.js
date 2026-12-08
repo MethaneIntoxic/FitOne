@@ -299,6 +299,16 @@ function updateRestTimeDisplay() {
   if (isolationDisplay) isolationDisplay.textContent = isolationValue + "s";
 }
 
+function readOlderBrowserCopies() {
+  const copies = {};
+  if (typeof ENTITY_FALLBACK_KEYS === "undefined") return copies;
+  for (const key of ENTITY_FALLBACK_KEYS) {
+    const raw = localStorage.getItem(key);
+    if (raw !== null) copies[key] = raw;
+  }
+  return copies;
+}
+
 function renderProfileAvatar() {
   const avatarWrap = $("profileAvatarLarge");
   if (!avatarWrap) return;
@@ -891,6 +901,10 @@ function renderAdvancedSettings() {
         ? '<p id="fitoneReleaseStatus">App v' + esc(document.documentElement.dataset.fitoneRelease) +
           (document.documentElement.dataset.fitoneMode === "recovery" ? " · Recovery layout" : "") + '</p>'
         : "") +
+      (Object.keys(readOlderBrowserCopies()).length
+        ? '<p>Older browser copies are kept separately from backups. Download a copy for review.</p>' +
+          '<button type="button" class="btn btn-outline btn-sm" id="downloadOlderBrowserCopies">Download older browser copies</button>'
+        : "") +
       '<div class="text-sm">Network status: <strong>' + online + "</strong></div>" +
       '<div class="text-sm mt-8">Service worker: <span id="swStatusText">Checking...</span></div>' +
       '<div class="text-sm mt-8">Local data size estimate: <strong>' + localSize + " bytes</strong></div>" +
@@ -1218,6 +1232,17 @@ function bindDynamicSettingsEvents(panel) {
       showToast("Gym profile removed");
     });
   });
+
+  const olderCopiesBtn = $("downloadOlderBrowserCopies");
+  if (olderCopiesBtn && !olderCopiesBtn.dataset.bound) {
+    olderCopiesBtn.dataset.bound = "1";
+    olderCopiesBtn.addEventListener("click", () => {
+      const copies = readOlderBrowserCopies();
+      if (!Object.keys(copies).length) return;
+      download("fitone-retained-browser-copies.json",
+        JSON.stringify({ format: "fitone-retained-browser-copies", copies }, null, 2), "application/json");
+    });
+  }
 
   const backupNowBtn = $("runBackupNowBtn");
   if (backupNowBtn && !backupNowBtn.dataset.bound) {

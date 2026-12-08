@@ -126,7 +126,7 @@ Use the primary command where available. If the script is missing, use the fallb
 | UAT automation sweep | npm run test:uat | npx playwright test tests/uat.spec.ts | UAT test report |
 | Full automation smoke | npm test | npx playwright test | pass/fail with failures listed |
 | Syntax safety scan | node syntax-check.js | syntax-check-all.bat | syntax pass report |
-| Build viability | npm run build | vite build | build success artifact |
+| Pages artifact | node scripts/check-pages-release.mjs https://PRIVATE_STAGING_HOST/FitOne/ | Use the isolated release rehearsal | Static app boot and offline reload |
 | Local manual session | npm run dev | vite | reachable local test session |
 
 Command governance:

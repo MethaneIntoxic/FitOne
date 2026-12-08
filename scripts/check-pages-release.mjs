@@ -1,0 +1,37 @@
+import assert from "node:assert/strict";
+
+const entry = new URL(process.argv[2] || "http://127.0.0.1:4173/FitOne/");
+assert.equal(entry.pathname, "/FitOne/");
+const get = async (path, expected) => {
+  const response = await fetch(new URL(path, entry));
+  assert(response.ok, path + " returned " + response.status);
+  if (expected) assert(expected.test(response.headers.get("content-type") || ""), path + " has unexpected MIME");
+  return response;
+};
+
+const html = await (await get("./", /text\/html/)).text();
+const worker = await (await get("sw.js", /javascript/)).text();
+const generation = worker.match(/CACHE_NAME = 'fitone-v(\d+)'/)?.[1];
+assert(generation);
+if (Number(generation) >= 39) {
+  assert(html.includes('data-fitone-release="' + generation + '"'));
+  await get("styles/training-log.css", /text\/css/);
+  await get("styles/training-log-recovery.css", /text\/css/);
+}
+const assets = [...worker.match(/const ASSETS = \[([^\]]+)\]/)[1].matchAll(/'([^']+)'/g)].map(match => match[1]);
+const mime = { js: /javascript/, css: /text\/css/, svg: /image\/svg/, png: /image\/png/, webmanifest: /manifest|json/, woff: /font|woff/ };
+for (const asset of assets) {
+  const extension = new URL(asset, entry).pathname.split(".").at(-1);
+  await (await get(asset, mime[extension])).arrayBuffer();
+}
+for (const match of html.matchAll(/<(?:script|link)\b[^>]*(?:src|href)="([^"]+)"/g)) {
+  const asset = match[1];
+  if (!/^https?:|^\//.test(asset) && asset !== "icons/icon-192.png") {
+    assert(assets.includes("./" + asset), asset + " is missing from the shell cache");
+  }
+}
+const manifest = await (await get("pwa/manifest.webmanifest", /manifest|json/)).json();
+assert.equal(manifest.start_url, entry.pathname);
+assert.equal(manifest.scope, entry.pathname);
+for (const icon of manifest.icons) await get(icon.src, /image\/png/);
+console.log("FitOne v" + generation + " Pages entry and " + assets.length + " cache URLs verified");
