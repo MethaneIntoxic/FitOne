@@ -1626,6 +1626,7 @@ function captureWorkoutDraft() {
 
 function restoreWorkoutDraft(draft) {
   if (!workoutDraftSupported()) return;
+  if (_timerInterval && workoutDraft?.id !== draft?.id) stopTimer();
   restoringWorkout = true;
   workoutDraft = draft;
   if (_gpsWatchId != null) stopGpsTracking();
@@ -2157,6 +2158,7 @@ async function logWorkout() {
     showToast("Draft changed or was discarded before saving.", "info");
     return;
   }
+  if (_timerInterval) stopTimer();
   const storedDraft = readWorkoutDraft();
   if (storedDraft?.id === entry.id && (storedDraft.revision === draft.revision || !result.added)) {
     try { localStorage.removeItem(WORKOUT_DRAFT_KEY); } catch { /* already committed */ }
@@ -2432,9 +2434,40 @@ let _timerEstimatedStartCalories = 0;
 let _timerBurnRatePerMin = 0;
 let _timerRowIndex = 0;
 let _timerLastVoiceSecond = null;
+const restInertSiblings = new Set();
+let restIsLocked = false;
+let restOwnsScrollLock = false;
+
+function refreshWorkoutTimerLock() {
+  const timer = $("timerOverlay");
+  const locked = !!(settings.autoLock && timer && !timer.classList.contains("hidden") && timer.getClientRects().length);
+  if (locked === restIsLocked) return;
+  restIsLocked = locked;
+  document.body.classList.toggle("timer-locked", locked);
+  if (!locked) {
+    for (const sibling of restInertSiblings) sibling.inert = false;
+    restInertSiblings.clear();
+    if (timer?.classList.contains("training-rest")) {
+      timer.setAttribute("role", "region");
+      timer.removeAttribute("aria-modal");
+    }
+    return;
+  }
+  timer.setAttribute("role", "dialog");
+  timer.setAttribute("aria-modal", "true");
+  $("skipRestBtn")?.focus();
+  // Keep the timer and its ancestors interactive while locking every sibling branch.
+  for (let node = timer; node && node !== document.body; node = node.parentElement) {
+    for (const sibling of node.parentElement.children) {
+      if (sibling === node || sibling.inert) continue;
+      sibling.inert = true;
+      restInertSiblings.add(sibling);
+    }
+  }
+}
 
 function clearTimerFocusMode() {
-  document.body.classList.remove("workout-focus-mode", "timer-locked");
+  document.body.classList.remove("workout-focus-mode");
   document.querySelectorAll(".exercise-focus-active").forEach((row) => {
     row.classList.remove("exercise-focus-active");
   });
@@ -2442,9 +2475,6 @@ function clearTimerFocusMode() {
 
 function applyTimerFocusMode(rowIndex) {
   clearTimerFocusMode();
-  if (settings.autoLock) {
-    document.body.classList.add("timer-locked");
-  }
   if (!settings.focusMode) return;
   document.body.classList.add("workout-focus-mode");
   const activeRow = $("exrow_" + Number(rowIndex || 0));
@@ -2470,7 +2500,7 @@ function autoAdvanceToNextExercise(rowIndex) {
   const nextRow = $("exrow_" + (current + 1));
   if (!nextRow) return false;
   const nextName = $("exname_" + (current + 1));
-  if (nextName) {
+  if (nextName?.getClientRects().length) {
     nextName.focus();
     nextName.scrollIntoView({ block: "center", behavior: "smooth" });
     return true;
@@ -2544,8 +2574,9 @@ function updateTimerLiveStats() {
   }
 }
 
-function startTimer(seconds, nextExName, rowIndex) {
+function startTimer(seconds, nextExName, rowIndex, trigger = document.activeElement) {
   stopTimer();
+  workoutRestTrigger = trigger;
   _timerTotal = seconds || (settings.defaultRestTime || 60);
   _timerRemaining = _timerTotal;
   _timerRowIndex = Number(rowIndex) || 0;
@@ -2560,7 +2591,10 @@ function startTimer(seconds, nextExName, rowIndex) {
   const overlay = $("timerOverlay");
   if (overlay) {
     overlay.classList.remove("hidden");
-    if (!overlay.classList.contains("training-rest")) document.body.classList.add("overlay-open");
+    if (!overlay.classList.contains("training-rest") && !document.body.classList.contains("overlay-open")) {
+      document.body.classList.add("overlay-open");
+      restOwnsScrollLock = true;
+    }
     applyTimerFocusMode(_timerRowIndex);
     renderTimerNextSet(nextExName || ($("workoutName") ? $("workoutName").value : "Next Exercise"), rowIndex);
     updateTimerLiveStats();
@@ -2576,6 +2610,7 @@ function startTimer(seconds, nextExName, rowIndex) {
   
   updateTimerDisplay();
   
+  refreshWorkoutTimerLock();
   _timerInterval = setInterval(() => {
     _timerRemaining--;
     updateTimerDisplay();
@@ -2653,8 +2688,10 @@ function stopTimer() {
   if (overlay) {
     overlay.classList.add("hidden");
     overlay.removeAttribute("aria-modal");
-    document.body.classList.remove("overlay-open");
   }
+  refreshWorkoutTimerLock();
+  if (restOwnsScrollLock) document.body.classList.remove("overlay-open");
+  restOwnsScrollLock = false;
 
   const nextSetEl = $("timerNextSet");
   if (nextSetEl) nextSetEl.innerHTML = "";
@@ -2670,8 +2707,7 @@ function startManualWorkoutRest(trigger) {
 }
 
 function openFocusedWorkoutRest(seconds, name, rowIndex, trigger) {
-  startTimer(seconds, name, rowIndex);
-  workoutRestTrigger = trigger;
+  startTimer(seconds, name, rowIndex, trigger);
   const timer = $("timerOverlay");
   if (timer && !timer.classList.contains("training-rest")) timer.setAttribute("aria-modal", "true");
   $("skipRestBtn")?.focus();
@@ -2855,14 +2891,25 @@ function initLogEvents() {
   exRows.setAttribute("aria-label", "Workout exercise rows");
   const workoutCard = $("workoutFormCard");
   const details = $("workoutDetails");
-  $("timerOverlay")?.addEventListener("keydown", event => {
-    if (!workoutRestTrigger) return;
-    if (event.key === "Escape") {
+  const restOverlay = $("timerOverlay");
+  if (restOverlay) {
+    document.addEventListener("pointerdown", event => {
+      if (restIsLocked && !restOverlay.contains(event.target)) event.preventDefault();
+    }, true);
+    document.addEventListener("focusin", event => {
+      if (restIsLocked && !restOverlay.contains(event.target)) $("skipRestBtn")?.focus();
+    });
+  }
+  restOverlay?.addEventListener("keydown", event => {
+    if (event.key === "Escape" && (workoutRestTrigger || restIsLocked)) {
       event.preventDefault();
       skipRest();
-    } else if (event.key === "Tab" && !event.currentTarget.classList.contains("training-rest")) {
+    } else if (event.key === "Tab" && (restIsLocked || (workoutRestTrigger && !event.currentTarget.classList.contains("training-rest")))) {
       event.preventDefault();
-      $("skipRestBtn")?.focus();
+      const controls = [...event.currentTarget.querySelectorAll("summary, button")].filter(el => !el.disabled && el.getClientRects().length);
+      const current = controls.indexOf(document.activeElement);
+      const next = event.shiftKey ? (current <= 0 ? controls.length - 1 : current - 1) : (current + 1) % controls.length;
+      controls[next]?.focus();
     }
   });
   if (details) {
@@ -2938,7 +2985,7 @@ function initLogEvents() {
       else if (action === "workoutExerciseInfo" && typeof showExerciseDetailModal === "function") {
         showExerciseDetailModal($("exname_" + actionEl.dataset.rowIndex).value);
       }
-      else if (action === "startTimer") startTimer(parseInt(actionEl.dataset.seconds) || 60);
+      else if (action === "startTimer") startTimer(parseInt(actionEl.dataset.seconds) || 60, undefined, undefined, actionEl);
       else if (action === "stopTimer") stopTimer();
       else if (action === "startGpsTracking") startGpsTracking();
       else if (action === "stopGpsTracking") stopGpsTracking();

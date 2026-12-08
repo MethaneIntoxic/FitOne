@@ -325,6 +325,7 @@ function activateMainTab(tab, options) {
     targetBtn.setAttribute("aria-selected", "true");
   }
   targetPanel.classList.add("active");
+  if (typeof refreshWorkoutTimerLock === "function") refreshWorkoutTimerLock();
   _navState = { tab, at: now };
   if (shouldUpdateHash) {
     const nextHash = hashForTab(tab);
@@ -376,6 +377,7 @@ document.querySelectorAll(".tab-panel .sub-tab").forEach((btn) => {
 });
 
 function refreshSubTab(subtabId) {
+  if (typeof refreshWorkoutTimerLock === "function") refreshWorkoutTimerLock();
   if (subtabId === "library-list" && typeof refreshLibrary === "function") {
     refreshLibrary();
   } else if (subtabId === "protocols-list" && typeof refreshProtocols === "function") {

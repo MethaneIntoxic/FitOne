@@ -4,6 +4,8 @@ declare const KEYS: Record<string, string>;
 declare const entityStoreReady: Promise<void>;
 declare function writeEntityRecord(key: string, rows: unknown[]): Promise<boolean>;
 declare function loadData(key: string): unknown[];
+declare function loadSettings(): Record<string, unknown>;
+declare function updateSettings(settings: Record<string, unknown>): void;
 
 test.use({ viewport: { width: 390, height: 844 }, timezoneId: "Etc/UTC" });
 
@@ -115,4 +117,97 @@ test("keeps focused fields and the single Finish reachable at 320px and 200% tex
   const comparison = page.getByRole("table", { name: "This week vs last week" });
   await expect(comparison.getByRole("rowheader", { name: "Average protein" })).toBeVisible();
   expect(await comparison.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+});
+
+test("Rest survives navigation and a failed Finish, then ends at the single durable Finish", async ({ page }) => {
+  await page.addInitScript(() => {
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (record, ...args) {
+      const request = put.call(this, record, ...args);
+      if (record.key === "ft_workouts" && sessionStorage.getItem("abort-finish")) {
+        request.addEventListener("success", () => this.transaction.abort(), { once: true });
+      }
+      return request;
+    };
+  });
+  await seedTraining(page);
+  await page.evaluate(() => {
+    updateSettings({ ...loadSettings(), disableCooldownSuggestions: true });
+  });
+  await page.getByRole("button", { name: "Start planned workout" }).click();
+  await page.locator("#exwt_1").fill("50");
+  await page.locator("#exreps_1").fill("8");
+  await page.getByRole("button", { name: "Done editing Smith bench" }).click();
+  const timer = page.getByRole("region", { name: "Rest timer" });
+  await expect(timer).toContainText("Smith bench");
+  await page.getByRole("button", { name: "Back to Today" }).click();
+  await expect(timer).toBeHidden();
+  await page.getByRole("button", { name: "Resume workout" }).click();
+  await expect(timer).toBeVisible();
+  await expect(page.locator("#exwt_1")).toHaveValue("50");
+
+  const finish = page.getByRole("button", { name: "Finish and save workout" });
+  await page.evaluate(() => sessionStorage.setItem("abort-finish", "1"));
+  await finish.click();
+  await expect(page.locator("#workoutDraftStatus")).toContainText("could not be saved");
+  await expect(timer).toBeVisible();
+  await expect(page.locator("#exreps_1")).toHaveValue("8");
+  const counts = () => page.evaluate(async () => {
+    await entityStoreReady;
+    return [loadData(KEYS.workouts).length, loadData(KEYS.strengthSets).length];
+  });
+  expect(await counts()).toEqual([1, 0]);
+  await page.evaluate(() => sessionStorage.removeItem("abort-finish"));
+  await finish.click();
+  await expect.poll(counts).toEqual([2, 1]);
+  await expect(timer).toBeHidden();
+  await page.locator("#pwDoneBtn").click();
+  if (await page.locator("#routineUseOnceBtn").isVisible()) await page.locator("#routineUseOnceBtn").click();
+  await page.getByRole("button", { name: "Back to Today" }).click();
+  await page.getByRole("button", { name: "Start planned workout" }).click();
+  await expect(page.locator("#exwt_1")).toHaveValue("");
+  await expect(timer).toBeHidden();
+  expect(await counts()).toEqual([2, 1]);
+});
+
+test("Auto Lock contains keyboard and pointer actions and returns focus on dismissal", async ({ page }) => {
+  await seedTraining(page);
+  await page.evaluate(() => {
+    updateSettings({ ...loadSettings(), autoLock: true });
+  });
+  await page.getByRole("button", { name: "Start planned workout" }).click();
+  const rest = page.getByRole("button", { name: "Rest", exact: true });
+  const back = page.locator('[data-action="workoutBack"]');
+  const backBox = (await back.boundingBox())!;
+  await rest.click();
+  const timer = page.getByRole("dialog", { name: "Rest timer" });
+  const skip = timer.getByRole("button", { name: "Skip rest" });
+  const details = timer.locator("summary");
+  await expect(timer).toHaveAttribute("aria-modal", "true");
+  await expect(skip).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(details).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(skip).toBeFocused();
+  await back.evaluate(element => element.focus());
+  await expect(skip).toBeFocused();
+  await page.mouse.click(backBox.x + backBox.width / 2, backBox.y + backBox.height / 2);
+  await expect(skip).toBeFocused();
+  await expect(timer).toBeVisible();
+  await expect(page.locator("#panel-log")).toHaveClass(/active/);
+  await page.keyboard.press("Escape");
+  await expect(timer).toBeHidden();
+  await expect(rest).toBeFocused();
+
+  await rest.click();
+  await expect(timer.locator("time")).not.toHaveText("1:30");
+  await skip.click();
+  await expect(rest).toBeFocused();
+  await page.evaluate(() => updateSettings({ ...loadSettings(), autoLock: true, defaultRestTime: 2 }));
+  await rest.click();
+  await expect(timer).toBeVisible();
+  await expect(timer).toBeHidden();
+  await expect(rest).toBeFocused();
+  await back.click();
+  await expect(page.getByRole("button", { name: "Resume workout" })).toBeVisible();
 });
