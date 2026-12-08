@@ -869,6 +869,15 @@ function renderAdvancedSettings() {
         '<p class="text-xs mt-8">Strict mode behavior: cloud-related UI remains hidden/disabled until explicitly turned off.</p>';
   }
 
+  const backupHost = $("profileBackupActions");
+  const backupControls =
+    '<button type="button" class="btn ' + (backupHost ? 'btn-primary' : 'btn-outline btn-sm mt-8') + '" id="runBackupNowBtn">Backup Now</button>' +
+    '<div class="text-sm mt-8" id="backupLocalStatus"></div>' +
+    '<div class="text-sm" id="backupDownloadStatus"></div>' +
+    '<p class="text-xs mt-8">Retained water is separate from backups. Review or download it from Today.</p>' +
+    '<p class="text-xs">Clearing browser data removes local snapshots. Check Downloads to see whether the browser kept the file.</p>';
+  if (backupHost && !backupHost.firstElementChild) backupHost.innerHTML = backupControls;
+
   const diagnostics = $("settingsDiagnosticsCard");
   if (diagnostics) {
     bindPwaUtilityEvents();
@@ -885,11 +894,8 @@ function renderAdvancedSettings() {
       '<div class="text-xs mt-8">Webhook queue: ' + webhookQueueSize + ' pending events.</div>' +
       '<div class="toggle-row mt-12"><span>Enable auto backup</span><label class="toggle"><input type="checkbox" id="settingAutoBackupEnabled"' + (settings.autoBackupEnabled ? " checked" : "") + '><span class="toggle-slider"></span></label></div>' +
       '<div class="form-group mt-8"><label>Backup cadence (days)</label><input type="number" id="settingAutoBackupFrequencyDays" min="1" max="30" value="' + Math.max(1, Number(settings.autoBackupFrequencyDays) || 7) + '"></div>' +
-      '<div class="text-sm mt-8" id="backupLocalStatus"></div>' +
-      '<div class="text-sm mt-8" id="backupDownloadStatus"></div>' +
-      '<p class="text-xs mt-8">Retained water is separate from backups. Review or download it from Today.</p>' +
-      '<p class="text-xs mt-8">Clearing browser data removes local snapshots. Check Downloads to see whether the browser kept the file.</p>' +
-      '<div class="stat-row mt-8"><button class="btn btn-outline btn-sm" id="runBackupNowBtn">Backup Now</button><button class="btn btn-outline btn-sm" id="checkPwaUpdateBtn">Check App Update</button></div>' +
+      (backupHost ? "" : backupControls) +
+      '<div class="stat-row mt-8"><button class="btn btn-outline btn-sm" id="checkPwaUpdateBtn">Check App Update</button></div>' +
       '<div class="toggle-row mt-12"><span>PWA install prompts</span><label class="toggle"><input type="checkbox" id="settingPwaInstallPromptEnabled"' + (settings.pwaInstallPromptEnabled !== false ? " checked" : "") + '><span class="toggle-slider"></span></label></div>' +
       '<div class="toggle-row mt-8"><span>Auto-apply app updates</span><label class="toggle"><input type="checkbox" id="settingPwaUpdateAutoApply"' + (settings.pwaUpdateAutoApply ? " checked" : "") + '><span class="toggle-slider"></span></label></div>' +
       '<button class="btn btn-outline btn-sm mt-8" id="triggerPwaInstallBtn">Install App</button>' +
