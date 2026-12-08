@@ -111,6 +111,7 @@ const WORKOUT_PENDING_KEY = "ft_workout_pending_v1";
 const WORKOUT_DELETIONS_KEY = "ft_workout_deletions_v1";
 const WORKOUT_CHANGES_KEY = "ft_workout_changes_v1";
 const WATER_PENDING_KEY = "ft_water_pending_v1";
+const WATER_REPLAY_BASE_KEY = "ft_water_replay_base_v1";
 const LOG_CHANGE_KEYS = { [KEYS.food]: "ft_food_log_changes_v1", [KEYS.body]: "ft_body_log_changes_v1" };
 const WORKOUT_ENTITY_KEYS = [KEYS.strengthSets, KEYS.cardios, KEYS.workouts];
 const MANAGED_ENTITY_KEYS = [
@@ -121,6 +122,38 @@ const MANAGED_CHANGE_KEYS = Object.fromEntries(MANAGED_ENTITY_KEYS.map(key => [k
 let _entityStoreCache = Object.create(null);
 let _entityDbPromise = null;
 const managedBaseStamps = Object.create(null);
+let waterReplayBase;
+
+function isWaterReplayStamp(value) {
+  return Array.isArray(value) && value.length === 2 &&
+    value.every(part => part === null || (typeof part === "string" && part.length > 0));
+}
+
+function readWaterReplayStamp(values, present) {
+  const receipt = present.has(CLEAR_PREFERENCES_COMMIT_KEY) ? values[CLEAR_PREFERENCES_COMMIT_KEY] : null;
+  const generations = present.has(UNDO_GENERATIONS_KEY) ? values[UNDO_GENERATIONS_KEY] : {};
+  if ((present.has(CLEAR_PREFERENCES_COMMIT_KEY) && (typeof receipt !== "string" || !receipt)) ||
+      !generations || typeof generations !== "object" || Array.isArray(generations)) return null;
+  const generation = Object.hasOwn(generations, KEYS.water) ? generations[KEYS.water]?.generation : null;
+  const stamp = [receipt, generation];
+  return isWaterReplayStamp(stamp) ? stamp : null;
+}
+
+function rememberWaterReplayStamp(stamp) {
+  waterReplayBase = stamp;
+  try { entityFallback.setItem(WATER_REPLAY_BASE_KEY, JSON.stringify(stamp)); }
+  catch { /* The in-memory observation remains valid for this session. */ }
+}
+
+function lastWaterReplayStamp() {
+  if (waterReplayBase !== undefined) return waterReplayBase;
+  try {
+    const saved = JSON.parse(entityFallback.getItem(WATER_REPLAY_BASE_KEY) || "null");
+    return isWaterReplayStamp(saved) ? saved : null;
+  } catch {
+    return null;
+  }
+}
 
 function managedStoreStamp(values, key) {
   const receipt = values[CLEAR_PREFERENCES_COMMIT_KEY];
@@ -155,7 +188,7 @@ function seedEntityCacheFromLocalStorage() {
 }
 
 const entityStorageScript = typeof document === "undefined" ? null : document.currentScript;
-const hasCurrentStorageShell = !entityStorageScript || entityStorageScript.dataset.entityStorage === "2" && entityStorageScript.dataset.entityShell === "27";
+const hasCurrentStorageShell = !entityStorageScript || entityStorageScript.dataset.entityStorage === "2" && entityStorageScript.dataset.entityShell === "28";
 let entityUpgradeError;
 
 function openEntityDb() {
@@ -243,6 +276,7 @@ function loadEntityRecords({ rememberManagedBases = false } = {}) {
         if (rememberManagedBases) {
           const metadata = Object.fromEntries(rows.filter(row => isEntityMetadata(row.key)).map(row => [row.key, row.value]));
           for (const key of MANAGED_ENTITY_KEYS) managedBaseStamps[key] = managedStoreStamp(metadata, key);
+          rememberWaterReplayStamp(readWaterReplayStamp(metadata, new Set(Object.keys(metadata))));
         }
         resolve(rows.filter(row => !isEntityMetadata(row.key)));
       };
@@ -429,6 +463,7 @@ async function changeEntireEntityStore(update, before, after, expectedReceipt) {
     };
     tx.oncomplete = () => {
       _entityStoreCache = Object.assign(Object.create(null), Object.fromEntries(next.map(row => [row.key, row.value])));
+      rememberWaterReplayStamp([receipt, null]);
       for (const key of MANAGED_ENTITY_KEYS) {
         delete _managedFallbackBase[key];
         managedBaseStamps[key] = [receipt, null];
@@ -486,7 +521,8 @@ function appendRowsById(current, incoming) {
 // Read and update the current records in the same transaction, including across tabs.
 function updateEntityRecords(db, keys, update, { changedOnly = false, undoGuard, invalidate = [], replayedUndo, managedReplayBase, readClearReceipt = false } = {}) {
   const managedKeys = keys.filter(key => MANAGED_CHANGE_KEYS[key]);
-  const readKeys = undoGuard || invalidate.length || replayedUndo || managedKeys.length || readClearReceipt
+  const readsWater = keys.includes(KEYS.water);
+  const readKeys = undoGuard || invalidate.length || replayedUndo || managedKeys.length || readClearReceipt || readsWater
     ? [...keys, CLEAR_PREFERENCES_COMMIT_KEY, UNDO_GENERATIONS_KEY] : keys;
   return new Promise((resolve, reject) => {
     const tx = db.transaction(ENTITY_DB_STORE, "readwrite");
@@ -497,6 +533,7 @@ function updateEntityRecords(db, keys, update, { changedOnly = false, undoGuard,
     let failure;
     let result;
     let stamp;
+    let waterStamp;
     const managedStamps = {};
     for (const key of readKeys) {
       const request = store.get(key);
@@ -514,10 +551,11 @@ function updateEntityRecords(db, keys, update, { changedOnly = false, undoGuard,
           if (managedReplayBase && !sameEntityRecords(managedReplayBase, managedStamps[keys[0]])) {
             throw new Error("This dataset was deleted or replaced. Pending offline records are retained.");
           }
+          if (readsWater) waterStamp = readWaterReplayStamp(values, present);
           delete values[CLEAR_PREFERENCES_COMMIT_KEY];
           delete values[UNDO_GENERATIONS_KEY];
           const previous = changedOnly ? { ...values } : null;
-          result = update(values, present, present.has(CLEAR_PREFERENCES_COMMIT_KEY));
+          result = update(values, present, present.has(CLEAR_PREFERENCES_COMMIT_KEY), waterStamp);
           if (undoGuard) stamp = readStamp();
           // Data Studio creates or consumes a pre-Replace snapshot in the same
           // transaction. The primary dataset is affected even when already empty.
@@ -536,6 +574,7 @@ function updateEntityRecords(db, keys, update, { changedOnly = false, undoGuard,
               next[key] = { ...next[key], journalEra };
             }
             for (const key of managedKeys) managedStamps[key][1] = next[key]?.generation || null;
+            if (waterStamp) waterStamp[1] = next[KEYS.water]?.generation ?? null;
             store.put({ key: UNDO_GENERATIONS_KEY, value: next });
           }
           for (const entityKey of keys) {
@@ -551,6 +590,7 @@ function updateEntityRecords(db, keys, update, { changedOnly = false, undoGuard,
     tx.oncomplete = () => {
       if (undoGuard && !undoGuard.stamp) undoGuard.stamp = stamp;
       Object.assign(managedBaseStamps, managedStamps);
+      if (readsWater) rememberWaterReplayStamp(waterStamp);
       resolve({ values, result });
     };
     tx.onabort = () => reject(failure || tx.error || new Error("Record storage transaction aborted"));
@@ -824,7 +864,7 @@ const _managedFallbackBase = Object.create(null);
 
 // Data Studio requires a complete view and one durable transaction. During
 // an IndexedDB outage, ordinary logging still uses its existing fallback.
-async function transactImportRecords(keys, update, { readOnly = false, undoGuard } = {}) {
+async function transactImportRecords(keys, update, { readOnly = false, undoGuard, invalidate = [] } = {}) {
   await entityStoreReady;
   const db = await openEntityDb().catch(() => {
     requireWritableEntityStorage();
@@ -849,7 +889,7 @@ async function transactImportRecords(keys, update, { readOnly = false, undoGuard
       const rows = await loadEntityRecords();
       return update(Object.fromEntries(keys.map(key => [key, rows.find(row => row.key === key)?.value || []])));
     }
-    const { values, result } = await updateEntityRecords(db, keys, update, { changedOnly: true, undoGuard });
+    const { values, result } = await updateEntityRecords(db, keys, update, { changedOnly: true, undoGuard, invalidate });
     Object.assign(_entityStoreCache, values);
     return result;
   };
@@ -891,11 +931,22 @@ async function reconcileRawFallback(db, key) {
 }
 
 function queuedWater(raw) {
-  const rows = JSON.parse(raw || "[]");
+  const saved = JSON.parse(raw || "null");
+  const rows = raw === null ? [] : (Array.isArray(saved) ? saved : saved?.rows);
+  const base = isWaterReplayStamp(saved?.base) ? saved.base : null;
   if (!Array.isArray(rows) || rows.some(row => typeof row?.id !== "string" ||
       typeof row.date !== "string" || !Number.isFinite(row.amount) || row.amount <= 0) ||
       new Set(rows.map(row => row.id)).size !== rows.length) {
     throw new Error("Pending water entries could not be verified. The browser copy is retained.");
+  }
+  return { base, rows };
+}
+
+function verifiedWaterQueue(raw, stamp) {
+  const { base, rows } = queuedWater(raw);
+  // v27 stored bare arrays. They lack evidence tying them to a durable state.
+  if (raw !== null && (!base || !stamp || !sameEntityRecords(base, stamp))) {
+    throw new Error("Pending water entries could predate a deletion or replacement. The browser copy is retained for recovery.");
   }
   return rows;
 }
@@ -913,9 +964,8 @@ function appendWaterRows(current, pending) {
 async function recoverWater(db) {
   const raw = entityFallback.getItem(WATER_PENDING_KEY);
   if (raw === null) return;
-  const pending = queuedWater(raw);
-  const { values } = await updateEntityRecords(db, [KEYS.water], current => {
-    current[KEYS.water] = appendWaterRows(current[KEYS.water], pending);
+  const { values } = await updateEntityRecords(db, [KEYS.water], (current, _present, _hasReceipt, stamp) => {
+    current[KEYS.water] = appendWaterRows(current[KEYS.water], verifiedWaterQueue(raw, stamp));
   });
   _entityStoreCache[KEYS.water] = values[KEYS.water];
   if (entityFallback.getItem(WATER_PENDING_KEY) === raw) entityFallback.removeItem(WATER_PENDING_KEY);
@@ -936,8 +986,11 @@ async function appendWaterEntry(entry) {
       _entityStoreCache[KEYS.water] = values[KEYS.water];
       return "committed";
     }
-    const pending = appendWaterRows(queuedWater(entityFallback.getItem(WATER_PENDING_KEY)), [entry]);
-    entityFallback.setItem(WATER_PENDING_KEY, JSON.stringify(pending));
+    const raw = entityFallback.getItem(WATER_PENDING_KEY);
+    const base = lastWaterReplayStamp();
+    const pending = appendWaterRows(verifiedWaterQueue(raw, base), [entry]);
+    entityFallback.setItem(WATER_PENDING_KEY, JSON.stringify({ base, rows: pending }));
+    if (!base) return "retained";
     _entityStoreCache[KEYS.water] = appendWaterRows(loadData(KEYS.water), pending);
     return "queued";
   });
@@ -1006,7 +1059,7 @@ function hydrateEntityStoreFromIndexedDb() {
         Object.entries(dbMap).map(([key, value]) => [key, cloneStoreValue(value)])
       ));
       try {
-        _entityStoreCache[KEYS.water] = appendWaterRows(loadData(KEYS.water), queuedWater(entityFallback.getItem(WATER_PENDING_KEY)));
+        _entityStoreCache[KEYS.water] = appendWaterRows(loadData(KEYS.water), verifiedWaterQueue(entityFallback.getItem(WATER_PENDING_KEY), lastWaterReplayStamp()));
       } catch { /* Keep the browser copy while showing authoritative water records. */ }
       if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") {
         window.dispatchEvent(new CustomEvent("fitone:entityStoreReady", { detail: { source: "indexeddb" } }));
@@ -1014,7 +1067,7 @@ function hydrateEntityStoreFromIndexedDb() {
     })
     .catch(function () {
       try {
-        _entityStoreCache[KEYS.water] = appendWaterRows(loadData(KEYS.water), queuedWater(entityFallback.getItem(WATER_PENDING_KEY)));
+        _entityStoreCache[KEYS.water] = appendWaterRows(loadData(KEYS.water), verifiedWaterQueue(entityFallback.getItem(WATER_PENDING_KEY), lastWaterReplayStamp()));
       } catch { /* Keep an unreadable water queue intact. */ }
       try { Object.assign(_entityStoreCache, readLocalWorkouts()); } catch { /* retain the seeded cache */ }
       for (const [key, storageKey] of Object.entries(LOG_CHANGE_KEYS)) {

@@ -11,6 +11,8 @@ declare function today(): string;
 declare function writeEntityRecord(key: string, rows: unknown[]): Promise<boolean>;
 
 const baselines = [
+  { version: "fitone-v27", commit: "415b00a56da5bbeefa3504248b115b9522f12038", asset: "src/dataStore.js", url: "src/dataStore.js?v=20261207n", tabs: 4 },
+  { version: "fitone-v11", commit: "28d6f691b0ba141528907ff536dcbc1b5a76cc44", asset: "src/dataStore.js", url: "src/dataStore.js?v=20260410a", tabs: 0 },
   { version: "fitone-v26", commit: "ddcaf5280200e9761bd33faa7e01ff922057e31c", asset: "src/dataStore.js", url: "src/dataStore.js?v=20261207m", tabs: 4 },
   { version: "fitone-v25", commit: "26ea743f7091f7572f4b7a330e4f27d6f0d4d295", asset: "src/dataStore.js", url: "src/dataStore.js?v=20261207l", tabs: 4 },
   { version: "fitone-v24", commit: "7133dc895feac2eb4654133ff62b341fa7efe0a6", asset: "src/dataStore.js", url: "src/dataStore.js?v=20261207k", tabs: 4 },
@@ -115,8 +117,10 @@ for (const baseline of baselines) {
       await waitForCache(baseline.version);
       await expect(page.locator(".tab-btn svg")).toHaveCount(baseline.tabs);
       await expect(page.locator("#app")).toHaveAttribute("data-app-ready", "1");
-      await page.getByRole("tab", { name: "Profile", exact: true }).click();
-      await expect(page.locator("#achievementGallery")).toContainText("Achievements");
+      if (baseline.version !== "fitone-v11") {
+        await page.getByRole("tab", { name: "Profile", exact: true }).click();
+        await expect(page.locator("#achievementGallery")).toContainText("Achievements");
+      }
       if (baseline.version === "fitone-v19") {
         await page.getByRole("tab", { name: "Stats", exact: true }).click();
         await expect(page.locator("#chartTonnage")).toBeVisible();
@@ -141,7 +145,7 @@ for (const baseline of baselines) {
         const registration = await navigator.serviceWorker.ready;
         await registration.update();
       });
-      await waitForCache("fitone-v27");
+      await waitForCache("fitone-v28");
       await context.setOffline(true);
       expect((await page.reload())?.fromServiceWorker()).toBe(true);
       await expect(page.locator("#app")).toHaveAttribute("data-app-ready", "1");
@@ -156,7 +160,7 @@ for (const baseline of baselines) {
       if (baseline.version === "fitone-v19") {
         await expect(page.locator("#weeklyStatsCurrentProtein")).toContainText("33 g");
       }
-      if (["fitone-v20", "fitone-v21", "fitone-v22", "fitone-v23", "fitone-v24", "fitone-v25", "fitone-v26"].includes(baseline.version)) {
+      if (["fitone-v20", "fitone-v21", "fitone-v22", "fitone-v23", "fitone-v24", "fitone-v25", "fitone-v26", "fitone-v27", "fitone-v11"].includes(baseline.version)) {
         await page.evaluate(() => document.getElementById("openDataStudioBtn")?.click());
         await expect(page.locator("#dataImportType")).toBeVisible();
         await page.setInputFiles("#importFile", {

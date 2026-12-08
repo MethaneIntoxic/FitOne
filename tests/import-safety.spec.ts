@@ -1,12 +1,12 @@
 import { execFileSync } from "node:child_process";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page, type BrowserContext } from "@playwright/test";
 
 declare const KEYS: Record<string, string>;
 declare const entityStoreReady: Promise<void>;
 declare function loadEntityRecords(): Promise<{ key: string; value: any[] }[]>;
 declare function writeEntityRecord(key: string, value: unknown): Promise<boolean>;
 declare function openEntityDb(): Promise<IDBDatabase>;
-declare function updateEntityRecords(db: IDBDatabase, keys: string[], update: (rows: Record<string, unknown[]>) => void): Promise<unknown>;
+declare function updateEntityRecords(db: IDBDatabase, keys: string[], update: (rows: Record<string, unknown[]>) => void, options?: { invalidate?: string[] }): Promise<unknown>;
 declare function createBackupSnapshot(options: { download: boolean; reason: string }): Promise<{ local: boolean; requested: boolean }>;
 
 test.use({ viewport: { width: 320, height: 720 }, serviceWorkers: "block" });
@@ -1201,10 +1201,13 @@ test("water queue survives failed recovery and composes with a concurrent append
   await start(page);
   await page.evaluate(() => writeEntityRecord(KEYS.water, [{ date: today(), amount: 250, timestamp: 1 }]));
   await page.evaluate(() => sessionStorage.setItem("water-outage", "1"));
-  expect(await page.evaluate(() => addWater(320))).toBe(true);
+  await page.reload();
+  await ready(page);
+  await page.getByRole("tab", { name: "Today", exact: true }).press("Enter");
+  await page.getByRole("button", { name: "+500ml", exact: true }).click();
   await expect(page.locator(".toast")).toContainText("pending recovery");
   const stored = await page.evaluate(() => localStorage.getItem("ft_storage_v2:ft_water_pending_v1"));
-  const [queued] = JSON.parse(stored!);
+  const [queued] = JSON.parse(stored!).rows;
   await page.evaluate(() => {
     sessionStorage.removeItem("water-outage");
     sessionStorage.setItem("abort-water", "1");
@@ -1222,7 +1225,7 @@ test("water queue survives failed recovery and composes with a concurrent append
   await page.reload();
   await ready(page);
   const water = await rows(page, "water");
-  expect(water.map(row => row.amount).sort((a, b) => a - b)).toEqual([120, 250, 320, 400]);
+  expect(water.map(row => row.amount).sort((a, b) => a - b)).toEqual([120, 250, 400, 500]);
   expect(water.filter(row => row.id === queued.id)).toEqual([queued]);
   expect(await page.evaluate(() => localStorage.getItem("ft_storage_v2:ft_water_pending_v1"))).toBeNull();
 });
@@ -1315,4 +1318,154 @@ test("legacy raw migration preserves its staged copy on failure and verifies it 
   await confirmDeleteAll(page);
   await expect(page.locator(".toast-undo")).toContainText("Active data deleted");
   expect(await rows(page, "water")).toEqual([]);
+});
+
+declare function withLogWriteLock(key: string, work: () => void): Promise<void>;
+declare function clearEntityStore(): Promise<void>;
+
+const pendingWaterKey = "ft_storage_v2:ft_water_pending_v1";
+
+async function openOlderStorageTab(context: BrowserContext, baseURL: string, commit: string) {
+  const tab = await context.newPage();
+  await tab.route("**/*", async route => {
+    const url = new URL(route.request().url());
+    const asset = url.pathname.slice(1) || "index.html";
+    if (url.origin !== new URL(baseURL).origin || (asset !== "index.html" && !asset.endsWith(".js"))) {
+      return route.continue();
+    }
+    const body = execFileSync("git", ["show", commit + ":" + asset]);
+    await route.fulfill({ body, contentType: asset.endsWith(".js") ? "text/javascript" : "text/html" });
+  });
+  await tab.addInitScript(() => {
+    localStorage.setItem("ft_onboarding_complete", "1");
+    localStorage.setItem("ft_onboarding_done", "1");
+  });
+  await tab.goto("/");
+  await expect(tab.locator("#app")).toHaveAttribute("data-app-ready", "1");
+  await tab.evaluate(() => typeof entityStoreReady === "undefined" ? null : entityStoreReady);
+  return tab;
+}
+
+async function queueWaterAcrossBriefOutage(page: Page) {
+  return page.evaluate(async key => {
+    const database = window.indexedDB;
+    const setItem = Storage.prototype.setItem;
+    let outage = true;
+    Object.defineProperty(window, "indexedDB", { configurable: true, get: () => outage ? undefined : database });
+    Storage.prototype.setItem = function (writtenKey, value) {
+      setItem.call(this, writtenKey, value);
+      // Storage returns after the water operation is queued, before derived sync/XP writes.
+      if (writtenKey === key) outage = false;
+    };
+    try {
+      const saved = await addWater(350);
+      await Promise.all([KEYS.syncOps, KEYS.xpProfile].map(key => withLogWriteLock(key, () => {})));
+      return { saved, raw: localStorage.getItem(key) };
+    } finally {
+      Storage.prototype.setItem = setItem;
+      Object.defineProperty(window, "indexedDB", { configurable: true, value: database });
+    }
+  }, pendingWaterKey);
+}
+
+test("water replay retains the queue after a v26 Delete All commits on the same database", async ({ page, context, baseURL }) => {
+  const old = await openOlderStorageTab(context, baseURL!, "ddcaf5280200e9761bd33faa7e01ff922057e31c");
+  await studio(old);
+  await start(page);
+  expect(await old.evaluate(async () => (await openEntityDb()).version)).toBe(2);
+  await page.evaluate(() => writeEntityRecord(KEYS.water, [{ date: today(), amount: 250 }]));
+  const pending = await queueWaterAcrossBriefOutage(page);
+  expect(pending.saved).toBe(true);
+  expect(JSON.parse(pending.raw!).base).toEqual([null, null]);
+  await confirmDeleteAll(old);
+  await expect(old.locator(".toast-undo")).toContainText("All data deleted");
+  expect(await rows(old, "water")).toEqual([]);
+  await page.reload();
+  await ready(page);
+  expect(await rows(page, "water")).toEqual([]);
+  expect(await page.evaluate(key => localStorage.getItem(key), pendingWaterKey)).toBe(pending.raw);
+  await page.getByRole("tab", { name: "Today", exact: true }).press("Enter");
+  await page.getByRole("button", { name: "+250ml", exact: true }).click();
+  await expect(page.locator(".toast")).toContainText("retained for recovery");
+  expect(await rows(page, "water")).toEqual([]);
+});
+
+test("water queue blocks Delete All in another current tab and then recovers exactly once", async ({ page, context }) => {
+  await start(page);
+  const current = await context.newPage();
+  await secondStudio(current);
+  await page.evaluate(() => new Promise<void>(entered => {
+    void navigator.locks.request("fitone-log-ft_water", async () => {
+      await new Promise<void>(release => {
+        (window as Window & { releaseWaterLock?: () => void }).releaseWaterLock = release;
+        entered();
+      });
+    });
+  }));
+  const queued = queueWaterAcrossBriefOutage(page);
+  const waitingOnWater = () => current.evaluate(async () => (await navigator.locks.query()).pending
+    .filter(lock => lock.name === "fitone-log-ft_water").length);
+  await expect.poll(waitingOnWater).toBe(1);
+  await confirmDeleteAll(current);
+  await expect.poll(waitingOnWater).toBe(2);
+  await page.evaluate(() => (window as Window & { releaseWaterLock?: () => void }).releaseWaterLock?.());
+  const pending = await queued;
+  expect(pending.saved).toBe(true);
+  await expect(current.locator(".toast")).toContainText("pending browser records");
+  expect(await rows(current, "water")).toEqual([]);
+  // A pending queue becomes durable only when the current app reconciles it.
+  await page.reload();
+  await ready(page);
+  const [stored] = JSON.parse(pending.raw!).rows;
+  expect(await rows(current, "water")).toEqual([stored]);
+  expect(await page.evaluate(key => localStorage.getItem(key), pendingWaterKey)).toBeNull();
+});
+
+test("water replay retains an unbound v27 queue and a superseded replacement generation", async ({ page }) => {
+  await start(page);
+  const rowsToReplay = [{ id: "old-water", date: "2025-02-18", amount: 350 }];
+  const legacy = JSON.stringify(rowsToReplay);
+  await page.evaluate(({ key, legacy }) => localStorage.setItem(key, legacy), { key: pendingWaterKey, legacy });
+  await page.reload();
+  await ready(page);
+  expect(await rows(page, "water")).toEqual([]);
+  expect(await page.evaluate(key => localStorage.getItem(key), pendingWaterKey)).toBe(legacy);
+
+  // Replay receives a real captured stamp, but the durable water generation has superseded it.
+  await page.evaluate(key => localStorage.removeItem(key), pendingWaterKey);
+  const pending = await queueWaterAcrossBriefOutage(page);
+  await page.evaluate(async () => {
+    const db = await openEntityDb();
+    await updateEntityRecords(db, [KEYS.water], current => {
+      current[KEYS.water] = [{ id: "replacement", amount: 100, date: today() }];
+    }, { invalidate: [KEYS.water] });
+  });
+  await page.reload();
+  await ready(page);
+  expect((await rows(page, "water")).map(row => row.id)).toEqual(["replacement"]);
+  expect(await page.evaluate(key => localStorage.getItem(key), pendingWaterKey)).toBe(pending.raw);
+});
+
+test("published v11 writer holds the database upgrade and cannot clear v2 on reopen", async ({ page, context, baseURL }) => {
+  const published = "28d6f691b0ba141528907ff536dcbc1b5a76cc44";
+  const old = await openOlderStorageTab(context, baseURL!, published);
+  expect(await old.evaluate(async () => (await openEntityDb()).version)).toBe(1);
+  await start(page);
+  expect(await page.evaluate(() => addWater(120))).toBe(false);
+  await expect(page.locator(".toast")).toContainText("Close other FitOne tabs");
+  await old.close();
+  await page.reload();
+  await ready(page);
+  expect(await page.evaluate(async () => (await openEntityDb()).version)).toBe(2);
+  const existing = [{ date: "2025-02-18", amount: 200, timestamp: 1 }];
+  expect(await page.evaluate(existing => writeEntityRecord(KEYS.water, existing), existing)).toBe(true);
+  const pending = await queueWaterAcrossBriefOutage(page);
+  const legacy = await openOlderStorageTab(context, baseURL!, published);
+  expect(await legacy.evaluate(() => openEntityDb().then(() => "opened", error => error.name))).toBe("VersionError");
+  expect(await legacy.evaluate(() => clearEntityStore())).toBe(false);
+  expect(await rows(page, "water")).toEqual(existing);
+  expect(await page.evaluate(key => localStorage.getItem(key), pendingWaterKey)).toBe(pending.raw);
+  await page.reload();
+  await ready(page);
+  expect(await rows(page, "water")).toEqual([...existing, ...JSON.parse(pending.raw!).rows]);
 });

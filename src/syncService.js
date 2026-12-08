@@ -121,7 +121,7 @@ async function applySyncPayload(payload, mode) {
     if (key === KEYS.water && typeof transactImportRecords === "function") {
       if (replace || incoming.length) await transactImportRecords([key], current => {
         current[key] = replace ? incoming : mergeEntityRows(current[key], incoming, true);
-      });
+      }, { invalidate: replace ? [key] : [] });
     } else {
       saveData(key, replace ? incoming : mergeEntityRows(loadData(key), incoming));
     }

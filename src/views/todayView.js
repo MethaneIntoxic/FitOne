@@ -217,6 +217,10 @@ async function addWater(amount) {
     showToast(esc(error.message || "Water could not be saved."), "error");
     return false;
   }
+  if (result === "retained") {
+    showToast("Water entry retained on this device. Its history could not be verified for automatic recovery.", "info");
+    return true;
+  }
   refreshWater();
   refreshWaterInsights();
   if (typeof triggerHaptic === "function") triggerHaptic("light");
