@@ -11,6 +11,7 @@ declare function today(): string;
 declare function writeEntityRecord(key: string, rows: unknown[]): Promise<boolean>;
 
 const baselines = [
+  { version: "fitone-v33", commit: "8df78c68f389c36ef33365673ccfb10a2faa5b8b", asset: "styles/training-log.css", url: "styles/training-log.css?v=20261208e", tabs: 4 },
   { version: "fitone-v32", commit: "e513c521321f85c326d5f45ccf8b9f358a2be74b", asset: "src/views/logView.js", url: "src/views/logView.js?v=20261208e", tabs: 4 },
   { version: "fitone-v29", commit: "95ddbae23b6a54e8dc07dbedac25be4467345b21", asset: "src/views/logView.js", url: "src/views/logView.js?v=20261207n", tabs: 4 },
   { version: "fitone-v28", commit: "a57364b6a030aa25c0316e331f303a4c5ce4e64d", asset: "src/dataStore.js", url: "src/dataStore.js?v=20261207o", tabs: 4 },
@@ -148,7 +149,7 @@ for (const baseline of baselines) {
         const registration = await navigator.serviceWorker.ready;
         await registration.update();
       });
-      await waitForCache("fitone-v33");
+      await waitForCache("fitone-v34");
       await context.setOffline(true);
       expect((await page.reload())?.fromServiceWorker()).toBe(true);
       await expect(page.locator("#app")).toHaveAttribute("data-app-ready", "1");

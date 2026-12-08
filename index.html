@@ -15,7 +15,7 @@
 <link rel="manifest" href="pwa/manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
-  <link rel="stylesheet" href="styles/training-log.css?v=20261208e">
+  <link rel="stylesheet" href="styles/training-log.css?v=20261208g">
 </head>
 <body>
 <a href="#app" class="skip-link">Skip to main content</a>
@@ -49,7 +49,7 @@
       <button type="button" class="header-avatar" id="headerAvatar" title="Profile" aria-label="Open profile settings">
         <svg class="app-icon" aria-hidden="true" focusable="false"><use href="assets/ui-icons.svg#person"></use></svg>
       </button>
-      <h1 class="header-brand">FITONE</h1><span class="training-page-title training-today-title">Today</span><span class="training-page-title training-stats-title">Stats</span>
+      <h1 class="header-brand">FITONE</h1><span class="training-page-title training-today-title">Today<span class="training-wordmark" aria-hidden="true">Fit<span>One</span></span></span><span class="training-page-title training-stats-title">Stats<span class="training-wordmark" aria-hidden="true">Fit<span>One</span></span></span>
     </div>
     <div class="header-right">
       <span class="header-date" id="headerDate"></span>
@@ -363,7 +363,7 @@
       <div class="card" id="workoutFormCard">
         <div class="training-session-bar" data-workout-toolbar>
           <button type="button" class="btn btn-outline training-back" data-action="workoutBack" aria-label="Back to Today"><svg class="app-icon" aria-hidden="true"><use href="assets/ui-icons.svg#arrow_back"></use></svg></button>
-          <h2>Workout</h2>
+          <h2>Workout<span class="training-wordmark" aria-hidden="true">Fit<span>One</span></span></h2>
           <button type="button" class="btn btn-outline" data-action="workoutRest">Rest</button>
           <button type="button" class="btn btn-primary" id="saveWorkoutBtn" data-action="logWorkout" aria-label="Finish and save workout">Finish</button>
         </div>
@@ -381,7 +381,14 @@
         </div>
         <div class="training-section-head training-exercise-title">
           <h3>Exercises</h3>
-          <span id="workoutWeightUnit"></span>
+          <span class="training-load-unit">
+            <svg class="training-load-plate" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" aria-hidden="true" focusable="false">
+              <circle cx="8" cy="8" r="6.5" />
+              <circle cx="8" cy="8" r="1.25" />
+              <path d="M4.4 6v4m7.2-4v4" />
+            </svg>
+            <span id="workoutWeightUnit"></span>
+          </span>
         </div>
         <div id="exerciseRows"></div>
         <div class="training-session-actions">

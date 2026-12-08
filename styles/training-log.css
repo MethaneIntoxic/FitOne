@@ -1,5 +1,15 @@
 /* FitOne training-log proof. Other tabs retain their existing styling. */
-.training-page-title { display: none; }
+.training-page-title, .training-wordmark, .training-load-plate { display: none; }
+
+.training-wordmark {
+  margin-inline-start: 10px;
+  color: var(--log-text);
+  font: 750 .8125rem/1 system-ui, sans-serif;
+  letter-spacing: -.035em;
+  white-space: nowrap;
+}
+.training-wordmark > span { color: var(--log-accent); }
+.training-session-bar .training-wordmark { margin-inline-start: 8px; }
 
 body:has(#panel-today.active, #panel-analytics.active, #panel-log.active #log-workout.active) {
   --log-paper: #faf9f6;
@@ -32,6 +42,7 @@ body:has(#panel-today.active, #panel-analytics.active) :is(.app > .header, .tab-
 body:has(#panel-today.active, #panel-analytics.active) .app > .header {
   padding: 0 16px;
   min-height: max(56px, calc(env(safe-area-inset-top) + 44px));
+  container: training-page-header / inline-size;
   border-block-end: 1px solid var(--log-rule);
 }
 body:has(#panel-today.active, #panel-analytics.active) .header :is(.header-brand, .header-date, .header-avatar) { display: none; }
@@ -40,6 +51,9 @@ body:has(#panel-analytics.active) .training-stats-title {
   display: block;
   font-size: 1.5rem;
   font-weight: 650;
+}
+@container training-page-header (min-width: 17rem) {
+  .training-page-title .training-wordmark { display: inline; }
 }
 body:has(#panel-today.active, #panel-analytics.active) .header-bell {
   color: var(--log-text);
@@ -152,7 +166,7 @@ body:has(#panel-log.active #log-workout.active) :is(.app > .header, .tab-bar, #p
   gap: 8px;
 }
 #panel-today :is(.ring-item, .calorie-progress-label) { text-align: start; }
-#panel-today .ring-value { color: var(--log-text); font-variant-numeric: tabular-nums; }
+#panel-today .ring-value { color: var(--log-text); }
 #panel-today .ring-label { color: var(--log-muted); text-transform: none; letter-spacing: normal; }
 #panel-today .water-ring-row canvas { display: none; }
 #panel-today .water-info { color: var(--log-text); }
@@ -168,6 +182,7 @@ body:has(#panel-log.active #log-workout.active) :is(.app > .header, .tab-bar, #p
   position: absolute; width: 1px; height: 1px; overflow: hidden;
   clip-path: inset(50%); white-space: nowrap;
 }
+#log-workout { container: training-workout / inline-size; }
 .training-session-bar {
   display: flex;
   flex-wrap: wrap;
@@ -181,6 +196,10 @@ body:has(#panel-log.active #log-workout.active) :is(.app > .header, .tab-bar, #p
   z-index: 8;
 }
 .training-session-bar h2 { flex: 1 1 auto; }
+@container training-workout (min-width: 22rem) {
+  .training-session-bar .training-wordmark { display: inline; }
+  .training-load-plate { display: block; }
+}
 #log-workout #workoutFormCard { border: 0; padding-top: 0; }
 #log-workout .training-workout-name { margin: 14px 0 0; }
 #log-workout :is(input:not([type=checkbox]):not([type=hidden]),select,textarea) {
@@ -206,6 +225,8 @@ body:has(#panel-log.active #log-workout.active) :is(.app > .header, .tab-bar, #p
   font-size: .875rem;
 }
 #workoutWeightUnit { color: var(--log-muted); font-size: .875rem; }
+.training-load-unit { display: inline-flex; align-items: center; gap: 4px; color: var(--log-muted); }
+.training-load-plate { margin-block-start: 3px; }
 #log-workout #exerciseRows > .stat-row-dense {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -229,9 +250,11 @@ body:has(#panel-log.active #log-workout.active) :is(.app > .header, .tab-bar, #p
   gap: 8px;
 }
 #log-workout :is(.exercise-name-field, .exercise-values .form-group) { min-width: 0; margin: 0; }
-#log-workout .exercise-values input,
-#panel-analytics .weekly-stats-table td,
-#timerCircleText { font-variant-numeric: tabular-nums; }
+#panel-today :is(.ring-value, #calorieProgressLabel, #waterInfo, #waterPercent),
+#log-workout :is(.exercise-values input, .workout-last-set, #timerCircleText),
+#panel-analytics :is(.weekly-stats-table td, #statsTonnageVal) {
+  font-variant-numeric: lining-nums tabular-nums;
+}
 #log-workout .exercise-last { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px; }
 #log-workout .workout-last-set { gap: 6px; color: var(--log-muted); overflow-wrap: anywhere; }
 #log-workout .exercise-done { justify-self: end; }
