@@ -26,8 +26,11 @@ for (const asset of assets) {
 }
 for (const match of html.matchAll(/<(?:script|link)\b[^>]*(?:src|href)="([^"]+)"/g)) {
   const asset = match[1];
-  if (!/^https?:|^\//.test(asset) && asset !== "icons/icon-192.png") {
+  if (/^https?:|^\//.test(asset)) continue;
+  if (Number(generation) >= 39) {
     assert(assets.includes("./" + asset), asset + " is missing from the shell cache");
+  } else {
+    await (await get(asset)).arrayBuffer();
   }
 }
 const manifest = await (await get("pwa/manifest.webmanifest", /manifest|json/)).json();
