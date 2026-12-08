@@ -861,6 +861,7 @@ function renderAdvancedSettings() {
       '<div class="form-group mt-8"><label>Backup cadence (days)</label><input type="number" id="settingAutoBackupFrequencyDays" min="1" max="30" value="' + Math.max(1, Number(settings.autoBackupFrequencyDays) || 7) + '"></div>' +
       '<div class="text-sm mt-8" id="backupLocalStatus"></div>' +
       '<div class="text-sm mt-8" id="backupDownloadStatus"></div>' +
+      '<p class="text-xs mt-8">Retained water is separate from backups. Review or download it from Today.</p>' +
       '<p class="text-xs mt-8">Clearing browser data removes local snapshots. Check Downloads to see whether the browser kept the file.</p>' +
       '<div class="stat-row mt-8"><button class="btn btn-outline btn-sm" id="runBackupNowBtn">Backup Now</button><button class="btn btn-outline btn-sm" id="checkPwaUpdateBtn">Check App Update</button></div>' +
       '<div class="toggle-row mt-12"><span>PWA install prompts</span><label class="toggle"><input type="checkbox" id="settingPwaInstallPromptEnabled"' + (settings.pwaInstallPromptEnabled !== false ? " checked" : "") + '><span class="toggle-slider"></span></label></div>' +

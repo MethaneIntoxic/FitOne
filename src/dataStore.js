@@ -111,6 +111,7 @@ const WORKOUT_PENDING_KEY = "ft_workout_pending_v1";
 const WORKOUT_DELETIONS_KEY = "ft_workout_deletions_v1";
 const WORKOUT_CHANGES_KEY = "ft_workout_changes_v1";
 const WATER_PENDING_KEY = "ft_water_pending_v1";
+const WATER_RECOVERY_KEY = "ft_water_recovery_v1";
 const WATER_REPLAY_BASE_KEY = "ft_water_replay_base_v1";
 const LOG_CHANGE_KEYS = { [KEYS.food]: "ft_food_log_changes_v1", [KEYS.body]: "ft_body_log_changes_v1" };
 const WORKOUT_ENTITY_KEYS = [KEYS.strengthSets, KEYS.cardios, KEYS.workouts];
@@ -188,7 +189,7 @@ function seedEntityCacheFromLocalStorage() {
 }
 
 const entityStorageScript = typeof document === "undefined" ? null : document.currentScript;
-const hasCurrentStorageShell = !entityStorageScript || entityStorageScript.dataset.entityStorage === "2" && entityStorageScript.dataset.entityShell === "28";
+const hasCurrentStorageShell = !entityStorageScript || entityStorageScript.dataset.entityStorage === "2" && entityStorageScript.dataset.entityShell === "29";
 let entityUpgradeError;
 
 function openEntityDb() {
@@ -930,14 +931,18 @@ async function reconcileRawFallback(db, key) {
   if (entityFallback.getItem(key) === raw) entityFallback.removeItem(key);
 }
 
+class AmbiguousWaterQueue extends Error {}
+
 function queuedWater(raw) {
-  const saved = JSON.parse(raw || "null");
+  let saved;
+  try { saved = JSON.parse(raw || "null"); }
+  catch { throw new AmbiguousWaterQueue("Pending water entries could not be read. The browser copy is retained."); }
   const rows = raw === null ? [] : (Array.isArray(saved) ? saved : saved?.rows);
   const base = isWaterReplayStamp(saved?.base) ? saved.base : null;
   if (!Array.isArray(rows) || rows.some(row => typeof row?.id !== "string" ||
       typeof row.date !== "string" || !Number.isFinite(row.amount) || row.amount <= 0) ||
       new Set(rows.map(row => row.id)).size !== rows.length) {
-    throw new Error("Pending water entries could not be verified. The browser copy is retained.");
+    throw new AmbiguousWaterQueue("Pending water entries could not be verified. The browser copy is retained.");
   }
   return { base, rows };
 }
@@ -946,7 +951,7 @@ function verifiedWaterQueue(raw, stamp) {
   const { base, rows } = queuedWater(raw);
   // v27 stored bare arrays. They lack evidence tying them to a durable state.
   if (raw !== null && (!base || !stamp || !sameEntityRecords(base, stamp))) {
-    throw new Error("Pending water entries could predate a deletion or replacement. The browser copy is retained for recovery.");
+    throw new AmbiguousWaterQueue("Pending water entries could predate a deletion or replacement. The browser copy is retained for recovery.");
   }
   return rows;
 }
@@ -955,18 +960,68 @@ function appendWaterRows(current, pending) {
   const byId = new Map(current.filter(row => row.id != null).map(row => [row.id, row]));
   for (const row of pending) {
     if (byId.has(row.id) && !sameEntityRecords(byId.get(row.id), row)) {
-      throw new Error("A pending water entry conflicts with durable data. Both copies are retained.");
+      throw new AmbiguousWaterQueue("A pending water entry conflicts with durable data. Both copies are retained.");
     }
   }
   return appendRowsById(current, pending);
 }
 
+// Held separately from entity backups, automatic replay and bulk deletion.
+function readWaterRecovery() {
+  const raw = entityFallback.getItem(WATER_RECOVERY_KEY);
+  const copies = raw === null ? [] : JSON.parse(raw);
+  if (!Array.isArray(copies) || copies.some(copy => typeof copy !== "string")) {
+    throw new Error("Retained water copies could not be read.");
+  }
+  return { raw, copies };
+}
+
+function retainWaterQueue(raw, recovery) {
+  try {
+    if (!recovery.copies.includes(raw)) {
+      const next = JSON.stringify([...recovery.copies, raw]);
+      entityFallback.setItem(WATER_RECOVERY_KEY, next);
+      if (entityFallback.getItem(WATER_RECOVERY_KEY) !== next) throw new Error("Copy changed");
+    }
+    if (entityFallback.getItem(WATER_PENDING_KEY) === raw) entityFallback.removeItem(WATER_PENDING_KEY);
+    if (entityFallback.getItem(WATER_PENDING_KEY) !== null) throw new Error("Queue changed");
+  } catch {
+    throw new Error("Could not separate pending water safely. Its browser copy is retained. Try again when browser storage is available.");
+  }
+}
+
+async function dismissWaterRecovery(reviewed) {
+  requireWritableEntityStorage();
+  if (!navigator.locks) throw new Error("This browser cannot safely coordinate water recovery.");
+  await withLogWriteLock(KEYS.water, () => {
+    const current = readWaterRecovery();
+    if (current.raw !== reviewed.raw || current.copies.includes(entityFallback.getItem(WATER_PENDING_KEY))) {
+      throw new Error("The retained water changed or is still pending. Review it again before dismissing.");
+    }
+    entityFallback.removeItem(WATER_RECOVERY_KEY);
+  });
+}
+
 async function recoverWater(db) {
   const raw = entityFallback.getItem(WATER_PENDING_KEY);
   if (raw === null) return;
-  const { values } = await updateEntityRecords(db, [KEYS.water], (current, _present, _hasReceipt, stamp) => {
-    current[KEYS.water] = appendWaterRows(current[KEYS.water], verifiedWaterQueue(raw, stamp));
-  });
+  let recovery;
+  try { recovery = readWaterRecovery(); }
+  catch { throw new Error("Could not verify the water recovery copies. The pending queue is unchanged."); }
+  if (recovery.copies.includes(raw)) {
+    retainWaterQueue(raw, recovery);
+    return;
+  }
+  let values;
+  try {
+    ({ values } = await updateEntityRecords(db, [KEYS.water], (current, _present, _hasReceipt, stamp) => {
+      current[KEYS.water] = appendWaterRows(current[KEYS.water], verifiedWaterQueue(raw, stamp));
+    }));
+  } catch (error) {
+    if (!(error instanceof AmbiguousWaterQueue)) throw error;
+    retainWaterQueue(raw, recovery);
+    return;
+  }
   _entityStoreCache[KEYS.water] = values[KEYS.water];
   if (entityFallback.getItem(WATER_PENDING_KEY) === raw) entityFallback.removeItem(WATER_PENDING_KEY);
 }
@@ -988,12 +1043,21 @@ async function appendWaterEntry(entry) {
     }
     const raw = entityFallback.getItem(WATER_PENDING_KEY);
     const base = lastWaterReplayStamp();
+    if (raw !== null && readWaterRecovery().copies.includes(raw)) {
+      throw new Error("Water recovery needs browser storage. Your retained copy is safe.");
+    }
     const pending = appendWaterRows(verifiedWaterQueue(raw, base), [entry]);
     entityFallback.setItem(WATER_PENDING_KEY, JSON.stringify({ base, rows: pending }));
     if (!base) return "retained";
     _entityStoreCache[KEYS.water] = appendWaterRows(loadData(KEYS.water), pending);
     return "queued";
   });
+}
+
+function visiblePendingWater() {
+  const raw = entityFallback.getItem(WATER_PENDING_KEY);
+  if (raw === null || readWaterRecovery().copies.includes(raw)) return [];
+  return verifiedWaterQueue(raw, lastWaterReplayStamp());
 }
 
 function hydrateEntityStoreFromIndexedDb() {
@@ -1059,7 +1123,7 @@ function hydrateEntityStoreFromIndexedDb() {
         Object.entries(dbMap).map(([key, value]) => [key, cloneStoreValue(value)])
       ));
       try {
-        _entityStoreCache[KEYS.water] = appendWaterRows(loadData(KEYS.water), verifiedWaterQueue(entityFallback.getItem(WATER_PENDING_KEY), lastWaterReplayStamp()));
+        _entityStoreCache[KEYS.water] = appendWaterRows(loadData(KEYS.water), visiblePendingWater());
       } catch { /* Keep the browser copy while showing authoritative water records. */ }
       if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") {
         window.dispatchEvent(new CustomEvent("fitone:entityStoreReady", { detail: { source: "indexeddb" } }));
@@ -1067,7 +1131,7 @@ function hydrateEntityStoreFromIndexedDb() {
     })
     .catch(function () {
       try {
-        _entityStoreCache[KEYS.water] = appendWaterRows(loadData(KEYS.water), verifiedWaterQueue(entityFallback.getItem(WATER_PENDING_KEY), lastWaterReplayStamp()));
+        _entityStoreCache[KEYS.water] = appendWaterRows(loadData(KEYS.water), visiblePendingWater());
       } catch { /* Keep an unreadable water queue intact. */ }
       try { Object.assign(_entityStoreCache, readLocalWorkouts()); } catch { /* retain the seeded cache */ }
       for (const [key, storageKey] of Object.entries(LOG_CHANGE_KEYS)) {

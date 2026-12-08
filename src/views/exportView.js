@@ -1124,7 +1124,7 @@ function clearAllData() {
     showToast("Delete All is available after the app update.", "warning");
     return;
   }
-  showConfirmModal("Delete All Data", "This will erase all fitness data and settings. You will have 5 seconds to undo.", async () => {
+  showConfirmModal("Delete All Data", "This will erase active fitness data and settings. You will have 5 seconds to undo. Any water held for separate review stays in this browser.", async () => {
     let before;
     let cleared;
     let snapshot;
@@ -1148,7 +1148,15 @@ function clearAllData() {
     updateSettings(loadSettings());
     restoreWorkoutDraft(null);
     const refresh = setTimeout(refreshClearedDataViews, 5000);
-    const message = snapshot.legacyRetained ? "Active data deleted. Verified older browser copies are retained." : "All data deleted";
+    let message = "All data deleted";
+    if (snapshot.legacyRetained) message = "Active data deleted. Verified older browser copies are retained.";
+    try {
+      if (typeof readWaterRecovery === "function" && readWaterRecovery().copies.length) {
+        message = "Active data deleted. Retained water stays in this browser.";
+      }
+    } catch {
+      message = "Active data deleted. A retained water copy could not be read.";
+    }
     showUndoToast(message, async () => {
       clearTimeout(refresh);
       try {

@@ -214,11 +214,12 @@ async function addWater(amount) {
     if (typeof appendWaterEntry !== "function") throw new Error("Reload FitOne to use updated water storage.");
     result = await appendWaterEntry({ id: uid(), date: today(), amount, timestamp: Date.now() });
   } catch (error) {
+    refreshWaterRecovery();
     showToast(esc(error.message || "Water could not be saved."), "error");
     return false;
   }
   if (result === "retained") {
-    showToast("Water entry retained on this device. Its history could not be verified for automatic recovery.", "info");
+    showToast("Water entry kept on this device. Reopen FitOne when browser storage returns to review it.", "info");
     return true;
   }
   refreshWater();
@@ -265,7 +266,57 @@ async function addCustomWater() {
   if (await addWater(amount) && input.value === entered) input.value = "";
 }
 
+let reviewedWaterRecovery;
+
+function refreshWaterRecovery() {
+  const details = $("waterRecovery");
+  if (!details || typeof readWaterRecovery !== "function") return;
+  try {
+    reviewedWaterRecovery = readWaterRecovery();
+    details.hidden = !reviewedWaterRecovery.copies.length;
+    const descriptions = reviewedWaterRecovery.copies.flatMap(copy => {
+      try { return queuedWater(copy).rows.map(row => row.date + " · " + row.amount + " ml"); }
+      catch { return ["Unreadable water payload. Download the original copy to inspect it."]; }
+    });
+    $("waterRecoveryEntries").replaceChildren(...descriptions.map(text => {
+      const item = document.createElement("li");
+      item.textContent = text;
+      return item;
+    }));
+  } catch {
+    reviewedWaterRecovery = null;
+    details.hidden = false;
+    $("waterRecoveryEntries").textContent = "The retained water copy could not be read. It is still in this browser.";
+  }
+}
+
+function exportRetainedWater() {
+  if (!reviewedWaterRecovery?.copies.length) return;
+  const result = download("fitone-retained-water-" + today() + ".json", JSON.stringify({
+    type: "fitone-retained-water",
+    originalPayloads: reviewedWaterRecovery.copies,
+  }, null, 2), "application/json");
+  showToast(result.ok ? "Retained water download started." : "Retained water could not be downloaded.", result.ok ? "success" : "error");
+}
+
+function confirmDismissRetainedWater() {
+  const reviewed = reviewedWaterRecovery;
+  if (!reviewed?.copies.length) return;
+  showConfirmModal("Dismiss retained water?", "Remove these browser copies? This does not change your water log. Download a copy first if you want to keep it.", async () => {
+    try {
+      await dismissWaterRecovery(reviewed);
+      refreshWaterRecovery();
+      document.querySelector('[data-section="water"] [data-action="addWater"]')?.focus();
+      showToast("Retained water dismissed.");
+    } catch (error) {
+      refreshWaterRecovery();
+      showToast(esc(error.message), "error");
+    }
+  });
+}
+
 function refreshWater() {
+  refreshWaterRecovery();
   const total = getWaterToday();
   const goal = settings.waterGoal || 2000;
   const pct = total / goal;
@@ -1029,6 +1080,11 @@ function initTodayEvents() {
   const panel = $("panel-today");
   if (!panel) return;
 
+  $("waterRecovery")?.addEventListener("toggle", refreshWaterRecovery);
+  window.addEventListener("storage", event => {
+    if (event.key === "ft_storage_v2:ft_water_recovery_v1") refreshWaterRecovery();
+  });
+
   panel.addEventListener("click", (e) => {
     // data-action buttons
     const target = e.target.closest("[data-action]");
@@ -1037,6 +1093,8 @@ function initTodayEvents() {
       if (action === "goToLog" && _goToLog) _goToLog();
       else if (action === "goToLogWorkout" && _goToLogWorkout) _goToLogWorkout();
       else if (action === "addWater") addWater(parseInt(target.dataset.amount) || 250);
+      else if (action === "exportRetainedWater") exportRetainedWater();
+      else if (action === "dismissRetainedWater") confirmDismissRetainedWater();
       else if (action === "undoWater") undoWater();
       else if (action === "addCustomWater") addCustomWater();
       else if (action === "saveWellness") saveWellness();

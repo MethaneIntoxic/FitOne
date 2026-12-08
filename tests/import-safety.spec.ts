@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { expect, test, type Page, type BrowserContext } from "@playwright/test";
 
@@ -7,6 +8,7 @@ declare function loadEntityRecords(): Promise<{ key: string; value: any[] }[]>;
 declare function writeEntityRecord(key: string, value: unknown): Promise<boolean>;
 declare function openEntityDb(): Promise<IDBDatabase>;
 declare function updateEntityRecords(db: IDBDatabase, keys: string[], update: (rows: Record<string, unknown[]>) => void, options?: { invalidate?: string[] }): Promise<unknown>;
+declare function buildBackupSnapshot(reason: string): unknown;
 declare function createBackupSnapshot(options: { download: boolean; reason: string }): Promise<{ local: boolean; requested: boolean }>;
 
 test.use({ viewport: { width: 320, height: 720 }, serviceWorkers: "block" });
@@ -1324,6 +1326,7 @@ declare function withLogWriteLock(key: string, work: () => void): Promise<void>;
 declare function clearEntityStore(): Promise<void>;
 
 const pendingWaterKey = "ft_storage_v2:ft_water_pending_v1";
+const retainedWaterKey = "ft_storage_v2:ft_water_recovery_v1";
 
 async function openOlderStorageTab(context: BrowserContext, baseURL: string, commit: string) {
   const tab = await context.newPage();
@@ -1383,11 +1386,12 @@ test("water replay retains the queue after a v26 Delete All commits on the same 
   await page.reload();
   await ready(page);
   expect(await rows(page, "water")).toEqual([]);
-  expect(await page.evaluate(key => localStorage.getItem(key), pendingWaterKey)).toBe(pending.raw);
+  expect(await page.evaluate(key => localStorage.getItem(key), pendingWaterKey)).toBeNull();
+  expect(await page.evaluate(key => JSON.parse(localStorage.getItem(key)!), retainedWaterKey)).toEqual([pending.raw]);
   await page.getByRole("tab", { name: "Today", exact: true }).press("Enter");
   await page.getByRole("button", { name: "+250ml", exact: true }).click();
-  await expect(page.locator(".toast")).toContainText("retained for recovery");
-  expect(await rows(page, "water")).toEqual([]);
+  await expect(page.locator("#waterInfo")).toContainText("250 /");
+  expect((await rows(page, "water")).map(row => row.amount)).toEqual([250]);
 });
 
 test("water queue blocks Delete All in another current tab and then recovers exactly once", async ({ page, context }) => {
@@ -1429,10 +1433,10 @@ test("water replay retains an unbound v27 queue and a superseded replacement gen
   await page.reload();
   await ready(page);
   expect(await rows(page, "water")).toEqual([]);
-  expect(await page.evaluate(key => localStorage.getItem(key), pendingWaterKey)).toBe(legacy);
+  expect(await page.evaluate(key => localStorage.getItem(key), pendingWaterKey)).toBeNull();
+  expect(await page.evaluate(key => JSON.parse(localStorage.getItem(key)!), retainedWaterKey)).toEqual([legacy]);
 
   // Replay receives a real captured stamp, but the durable water generation has superseded it.
-  await page.evaluate(key => localStorage.removeItem(key), pendingWaterKey);
   const pending = await queueWaterAcrossBriefOutage(page);
   await page.evaluate(async () => {
     const db = await openEntityDb();
@@ -1443,7 +1447,8 @@ test("water replay retains an unbound v27 queue and a superseded replacement gen
   await page.reload();
   await ready(page);
   expect((await rows(page, "water")).map(row => row.id)).toEqual(["replacement"]);
-  expect(await page.evaluate(key => localStorage.getItem(key), pendingWaterKey)).toBe(pending.raw);
+  expect(await page.evaluate(key => localStorage.getItem(key), pendingWaterKey)).toBeNull();
+  expect(await page.evaluate(key => JSON.parse(localStorage.getItem(key)!), retainedWaterKey)).toEqual([legacy, pending.raw]);
 });
 
 test("published v11 writer holds the database upgrade and cannot clear v2 on reopen", async ({ page, context, baseURL }) => {
@@ -1468,4 +1473,81 @@ test("published v11 writer holds the database upgrade and cannot clear v2 on reo
   await page.reload();
   await ready(page);
   expect(await rows(page, "water")).toEqual([...existing, ...JSON.parse(pending.raw!).rows]);
+});
+
+
+test("water recovery separates a stale current tab log and lets the user review, export and dismiss", async ({ page, context }) => {
+  await start(page);
+  const other = await context.newPage();
+  await secondStudio(other);
+  await confirmDeleteAll(other);
+  await expect(other.locator(".toast-undo")).toContainText("All data deleted");
+  const pending = await queueWaterAcrossBriefOutage(page);
+  expect(JSON.parse(pending.raw!).base).toEqual([null, null]);
+  await page.reload();
+  await ready(page);
+  await page.getByRole("tab", { name: "Today", exact: true }).press("Enter");
+  await page.getByText("Review retained water", { exact: true }).click();
+  await expect(page.locator("#waterRecoveryEntries")).toContainText("350 ml");
+  expect(await rows(page, "water")).toEqual([]);
+  await page.getByRole("button", { name: "+500ml", exact: true }).click();
+  await expect(page.locator("#waterInfo")).toContainText("500 /");
+  const downloadEvent = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download retained water" }).click();
+  const download = await downloadEvent;
+  expect(download.suggestedFilename()).toMatch(/^fitone-retained-water-/);
+  expect(JSON.parse(readFileSync((await download.path())!, "utf8"))).toEqual({
+    type: "fitone-retained-water", originalPayloads: [pending.raw],
+  });
+  expect(await page.evaluate(id => JSON.stringify(buildBackupSnapshot("review")).includes(id), JSON.parse(pending.raw!).rows[0].id)).toBe(false);
+  await studio(page);
+  await expect(page.getByText("Retained water is separate from backups.", { exact: false })).toBeAttached();
+  await page.locator("#deleteAllDataBtn").press("Enter");
+  await expect(page.locator(".confirm-message")).toContainText("water held for separate review stays");
+  await page.locator("#confirmCancel").click();
+  await expect(page.locator(".confirm-overlay")).toHaveCount(0);
+  await confirmDeleteAll(page);
+  await expect(page.locator(".toast-undo")).toContainText("Retained water stays in this browser");
+  expect(await page.evaluate(key => JSON.parse(localStorage.getItem(key)!), retainedWaterKey)).toEqual([pending.raw]);
+  await page.getByRole("tab", { name: "Today", exact: true }).press("Enter");
+  await page.getByRole("button", { name: "Dismiss retained water" }).click();
+  await page.locator("#confirmOk").click();
+  await expect(page.locator("#waterRecovery")).toBeHidden();
+  expect(await page.evaluate(key => localStorage.getItem(key), retainedWaterKey)).toBeNull();
+  expect(await rows(page, "water")).toEqual([]);
+});
+
+test("water recovery preserves a first-outage queue when the recovery copy write fails", async ({ page }) => {
+  await page.addInitScript(({ retained }) => {
+    const database = window.indexedDB;
+    Object.defineProperty(window, "indexedDB", { get: () => sessionStorage.getItem("storage-returned") ? database : undefined });
+    const setItem = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      if (key === retained && sessionStorage.getItem("fail-copy")) throw new DOMException("Recovery full", "QuotaExceededError");
+      setItem.call(this, key, value);
+    };
+  }, { retained: retainedWaterKey });
+  await start(page);
+  await page.getByRole("tab", { name: "Today", exact: true }).press("Enter");
+  await page.getByRole("button", { name: "+250ml", exact: true }).click();
+  await expect(page.locator(".toast")).toContainText("Reopen FitOne");
+  const raw = await page.evaluate(key => localStorage.getItem(key), pendingWaterKey);
+  expect(JSON.parse(raw!).base).toBeNull();
+  await page.evaluate(() => {
+    sessionStorage.setItem("storage-returned", "1");
+    sessionStorage.setItem("fail-copy", "1");
+  });
+  await page.reload();
+  await ready(page);
+  await page.getByRole("button", { name: "+500ml", exact: true }).click();
+  await expect(page.locator(".toast")).toContainText("Could not separate pending water safely");
+  expect(await page.evaluate(key => localStorage.getItem(key), pendingWaterKey)).toBe(raw);
+  expect(await rows(page, "water")).toEqual([]);
+  await page.evaluate(() => sessionStorage.removeItem("fail-copy"));
+  await page.reload();
+  await ready(page);
+  await page.getByRole("button", { name: "+500ml", exact: true }).click();
+  await expect(page.locator("#waterInfo")).toContainText("500 /");
+  expect(await page.evaluate(key => JSON.parse(localStorage.getItem(key)!), retainedWaterKey)).toEqual([raw]);
+  expect((await rows(page, "water")).map(row => row.amount)).toEqual([500]);
 });
