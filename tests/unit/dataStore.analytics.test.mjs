@@ -52,8 +52,8 @@ function createDocumentMock() {
   };
 }
 
-function isoOffset(days) {
-  const d = new Date();
+function isoOffset(days, Calendar = Date) {
+  const d = new Calendar();
   d.setDate(d.getDate() + days);
   return (
     d.getFullYear() +
@@ -64,7 +64,7 @@ function isoOffset(days) {
   );
 }
 
-function loadDataStoreContext() {
+function loadDataStoreContext(Calendar = Date) {
   const fileUrl = new URL("../../src/dataStore.js", import.meta.url);
   const code = fs.readFileSync(fileUrl, "utf8");
   const localStorage = createLocalStorage();
@@ -80,7 +80,7 @@ function loadDataStoreContext() {
     clearTimeout,
     setInterval,
     clearInterval,
-    Date,
+    Date: Calendar,
     Math,
     JSON,
   };
@@ -139,7 +139,16 @@ describe("dataStore analytics and progression helpers", () => {
     expect(score).toBeLessThanOrEqual(100);
   });
 
-  it("applies streak freeze rules across missing days", () => {
+  it.each([
+    [10, 3],
+    [8, 4],
+  ])("applies the weekly freeze limit on December %i", (day, expected) => {
+    class Calendar extends Date {
+      constructor(...args) {
+        super(...(args.length ? args : [2026, 11, day, 12]));
+      }
+    }
+    const ctx = loadDataStoreContext(Calendar);
     const s = ctx.defaultSettings();
     s.streakActiveRule = "any-log";
     s.streakFreezesPerWeek = 1;
@@ -147,14 +156,14 @@ describe("dataStore analytics and progression helpers", () => {
     ctx.updateSettings(s);
 
     ctx.saveData("ft_food", [
-      { id: "f0", date: isoOffset(0), calories: 400 },
-      { id: "f2", date: isoOffset(-2), calories: 500 },
+      { id: "f0", date: isoOffset(0, Calendar), calories: 400 },
+      { id: "f2", date: isoOffset(-2, Calendar), calories: 500 },
     ]);
     ctx.saveData("ft_workouts", []);
     ctx.saveData("ft_body", []);
     ctx.saveData("ft_wellness", []);
 
-    expect(ctx.calculateStreak()).toBe(3);
+    expect(ctx.calculateStreak()).toBe(expected);
   });
 
   it("estimates adaptive TDEE once enough weight and food data exists", () => {

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'fitone-v38';
+const CACHE_NAME = 'fitone-v39';
 const ASSETS = [
   './',
   './index.html',
@@ -30,7 +30,7 @@ const ASSETS = [
   './src/views/activityFeedView.js?v=20261207f',
   './src/views/workoutDetailView.js?v=20261207f',
   './src/views/pulseCenterView.js?v=20261207',
-  './src/views/settingsView.js?v=20261208j',
+  './src/views/settingsView.js?v=20261208l',
   './src/views/protocolsView.js?v=20261207m',
   './src/views/analyticsView.js?v=20261208h',
   './src/views/exportView.js?v=20261208a',
@@ -45,45 +45,85 @@ const ASSETS = [
   './assets/body-outline.svg'
 ];
 
-self.addEventListener('install', event => {
-  event.waitUntil(
-    caches.open(CACHE_NAME)
-      .then(cache => cache.addAll(ASSETS.map(url => new Request(url, { cache: "reload" }))))
-      .then(() => self.skipWaiting())
-  );
-});
+const scope = self.registration.scope;
+const shellUrls = new Set(ASSETS.map(path => new URL(path, scope).href));
+const completionUrl = new URL('./.fitone-shell-complete', scope).href;
+const generation = Number(CACHE_NAME.slice('fitone-v'.length));
+let previousCacheName;
+
+async function installShell() {
+  const cache = await caches.open(CACHE_NAME);
+  try {
+    await cache.addAll([...shellUrls].map(url => new Request(url, { cache: "reload" })));
+    const releaseMarker = 'data-fitone-release="' + generation + '"';
+    for (const entry of ['./', './index.html']) {
+      const html = await cache.match(new URL(entry, scope));
+      if (!(await html.text()).includes(releaseMarker)) throw new Error("FitOne shell generation mismatch");
+    }
+    await cache.put(completionUrl, new Response(CACHE_NAME));
+  } catch (error) {
+    await caches.delete(CACHE_NAME);
+    throw error;
+  }
+  await self.skipWaiting();
+}
+
+async function previousCompleteCache() {
+  const names = (await caches.keys()).filter(name =>
+    /^fitone-v[0-9]+$/.test(name) && Number(name.slice('fitone-v'.length)) < generation
+  ).sort((a, b) => Number(b.slice(8)) - Number(a.slice(8)));
+  for (const name of names) {
+    const cache = await caches.open(name);
+    if (await cache.match(completionUrl)) return name;
+  }
+}
+
+self.addEventListener('install', event => event.waitUntil(installShell()));
 
 self.addEventListener('activate', event => {
-  event.waitUntil(
-    caches.keys().then(keys =>
-      Promise.all(keys.filter(k => k !== CACHE_NAME).map(k => caches.delete(k)))
-    ).then(() => self.clients.claim())
-  );
+  event.waitUntil((async () => {
+    previousCacheName = await previousCompleteCache();
+    const retired = (await caches.keys()).filter(name => /^fitone-v[0-9]+$/.test(name) &&
+      Number(name.slice(8)) < generation && name !== previousCacheName);
+    await Promise.all(retired.map(name => caches.delete(name)));
+    await self.clients.claim();
+  })());
 });
 
 self.addEventListener('fetch', event => {
-  if (event.request.method !== 'GET') return;
+  if (event.request.method !== 'GET' || !event.request.url.startsWith(scope)) return;
   const currentCache = caches.open(CACHE_NAME);
+  const url = new URL(event.request.url);
+  const entry = url.pathname === new URL(scope).pathname || url.pathname === new URL('./index.html', scope).pathname;
+  if (event.request.mode === 'navigate' && entry) {
+    event.respondWith(currentCache.then(cache => cache.match(scope)));
+    return;
+  }
+  if (shellUrls.has(url.href)) {
+    event.respondWith(currentCache.then(cache => cache.match(event.request)));
+    return;
+  }
+  if (['style', 'script', 'worker'].includes(event.request.destination)) {
+    event.respondWith((async () => {
+      previousCacheName ??= await previousCompleteCache();
+      const previous = previousCacheName && await (await caches.open(previousCacheName)).match(event.request);
+      return previous || fetch(event.request);
+    })());
+    return;
+  }
   const refresh = fetch(event.request).then(async response => {
-    if (response.ok) {
-      const cache = await currentCache;
-      await cache.put(event.request, response.clone()).catch(() => {});
-    }
+    if (response.ok) await (await currentCache).put(event.request, response.clone()).catch(() => {});
     return response;
   }).catch(() => null);
-
   event.waitUntil(refresh);
-  event.respondWith(currentCache.then(async cache => {
-    const cached = await cache.match(event.request);
-    return cached || (await refresh) || Response.error();
-  }));
+  event.respondWith(currentCache.then(async cache =>
+    (await cache.match(event.request)) || (await refresh) || Response.error()
+  ));
 });
 
 self.addEventListener('message', event => {
-  if (!event || !event.data) return;
-  if (event.data.type === 'SKIP_WAITING') {
-    self.skipWaiting();
-  }
+  if (event.data?.type === "SKIP_WAITING") self.skipWaiting();
+  if (event.data?.type === "FITONE_RELEASE") event.ports[0]?.postMessage(CACHE_NAME);
 });
 
 self.addEventListener('notificationclick', event => {
@@ -94,7 +134,7 @@ self.addEventListener('notificationclick', event => {
 
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(clients => {
-      const targetUrl = new URL('./', self.location.origin).toString() + route;
+      const targetUrl = scope + route;
       for (const client of clients) {
         if ('focus' in client) {
           client.postMessage({ type: 'OPEN_ROUTE', route: route });

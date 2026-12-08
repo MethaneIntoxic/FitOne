@@ -887,6 +887,10 @@ function renderAdvancedSettings() {
     const webhookQueueSize = typeof loadWebhookQueue === "function" ? loadWebhookQueue().length : 0;
     diagnostics.innerHTML =
       '<div class="card-title">Offline & Storage Diagnostics</div>' +
+      (document.documentElement.dataset.fitoneRelease
+        ? '<p id="fitoneReleaseStatus">App v' + esc(document.documentElement.dataset.fitoneRelease) +
+          (document.documentElement.dataset.fitoneMode === "recovery" ? " · Recovery layout" : "") + '</p>'
+        : "") +
       '<div class="text-sm">Network status: <strong>' + online + "</strong></div>" +
       '<div class="text-sm mt-8">Service worker: <span id="swStatusText">Checking...</span></div>' +
       '<div class="text-sm mt-8">Local data size estimate: <strong>' + localSize + " bytes</strong></div>" +

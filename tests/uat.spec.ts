@@ -1145,7 +1145,7 @@ async function runScenario(page: Page, scenario: UatScenario) {
       return;
     case "UAT-015": {
       const start = Date.now();
-      await expect(page.locator("#panel-today")).toContainText("Daily Calories");
+      await expect(page.locator("#panel-today #macroRings")).toBeVisible();
       await clickMainTab(page, "log");
       await clickMainTab(page, "analytics");
       await clickMainTab(page, "settings");
@@ -1513,7 +1513,7 @@ test.describe("Browser truth critical controls", () => {
   test("browser truth critical controls", async ({ page }, testInfo) => {
     test.skip(!shouldRunLegacyScenariosOnProject(testInfo.project.name), "Browser-truth audit runs only on the primary legacy project.");
 
-    await page.locator("#headerAvatar").click();
+    await page.getByRole("tab", { name: "Profile", exact: true }).click();
     await expect(page.locator("#panel-settings")).toHaveClass(/active/);
     await expect(page.locator("#workoutSettingsResetBtn")).toContainText("REVERT WORKOUT CHANGES");
 
@@ -1547,7 +1547,7 @@ test.describe("Browser truth critical controls", () => {
 
     await clickMainTab(page, "log");
     await clickLogSubTab(page, "log-workout");
-    await page.locator('[data-action="browseExercises"]').click();
+    await page.getByRole("button", { name: "Add exercise", exact: true }).click();
     await expect(page.locator("#exerciseBrowserOverlay")).toBeVisible();
     await expect(page.locator("#exerciseBrowserList .exercise-browser-item").first()).toBeVisible();
     expect(wgerRequests).toHaveLength(0);
