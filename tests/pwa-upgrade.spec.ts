@@ -158,7 +158,20 @@ for (const baseline of baselines) {
         const registration = await navigator.serviceWorker.ready;
         await registration.update();
       });
-      await waitForCache(readFileSync(resolve(root, "sw.js"), "utf8").match(/CACHE_NAME = '(fitone-v\d+)'/)![1]);
+      const release = readFileSync(resolve(root, "sw.js"), "utf8").match(/CACHE_NAME = '(fitone-v\d+)'/)![1];
+      await expect.poll(() => page.evaluate(() => new Promise(resolve => {
+        const worker = navigator.serviceWorker.controller;
+        if (worker?.state !== "activated") return resolve(null);
+        const channel = new MessageChannel();
+        const timer = setTimeout(() => { channel.port1.close(); resolve(null); }, 350);
+        channel.port1.onmessage = event => {
+          clearTimeout(timer);
+          channel.port1.close();
+          resolve(event.data);
+        };
+        worker.postMessage({ type: "FITONE_RELEASE" }, [channel.port2]);
+      })).catch(() => null)).toBe(release);
+      await waitForCache(release);
       await context.setOffline(true);
       expect((await page.reload())?.fromServiceWorker()).toBe(true);
       await expect(page.locator("#app")).toHaveAttribute("data-app-ready", "1");
