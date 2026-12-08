@@ -418,10 +418,17 @@ function focusSoon(elementId, delay) {
   }, Number(delay) || 80);
 }
 
+function focusLogField(id) {
+  const field = $(id);
+  if (!field) return;
+  field.focus({ preventScroll: true });
+  field.scrollIntoView({ block: "center", behavior: "instant" });
+}
+
 function goToLog() {
   activateMainTab("log", { scroll: false });
   activatePanelSubTab("panel-log", "log-food");
-  focusSoon("foodName", 120);
+  focusLogField("foodName");
 }
 
 function goToLogWorkout(protocol, scheduled) {
@@ -435,7 +442,7 @@ function goToLogWorkout(protocol, scheduled) {
 function goToLogBody() {
   activateMainTab("log", { scroll: false });
   activatePanelSubTab("panel-log", "log-body");
-  focusSoon("bodyWeight", 120);
+  focusLogField("bodyWeight");
 }
 
 function goToWorkoutLibrary() {
@@ -881,12 +888,7 @@ function init() {
   bindDirectAction("headerAvatar", openProfileSettings);
   bindDirectAction("igniteSessionBtn", goToLogWorkout);
   bindDirectAction("todayLogFoodBtn", goToLog);
-  bindDirectAction("enterFoodBtn", () => {
-    const name = $("foodName");
-    if (!name) return;
-    name.focus({ preventScroll: true });
-    name.scrollIntoView({ block: "center", behavior: "instant" });
-  });
+  bindDirectAction("enterFoodBtn", () => focusLogField("foodName"));
   bindDirectAction("todayLogWeightBtn", goToLogBody);
   bindDirectAction("viewAllRoutines", goToWorkoutLibrary);
 

@@ -563,7 +563,7 @@ body:has(#panel-log[data-training-log].active > :is(#log-food, #log-body).active
   border-color: var(--proof-ember);
 }
 :is(#panel-log[data-training-log]:has(> #log-food.active, > #log-body.active), #panel-settings[data-training-profile]) :focus-visible {
-  outline: 2px solid var(--proof-ember);
+  outline: 2px solid var(--rollout-focus-color, var(--proof-ember));
   outline-offset: 2px;
 }
 
@@ -614,8 +614,10 @@ body:has(#panel-log[data-training-log].active > :is(#log-food, #log-body).active
   pointer-events: none;
 }
 #panel-log[data-training-log] .repeat-food-heading :is(.card-title, .btn) { color: var(--proof-ivory); }
-#panel-log[data-training-log] .repeat-food-heading .btn { border-color: #a59b90; }
-#panel-log[data-training-log] .repeat-food-heading .btn:focus-visible { outline-color: #fff; }
+#panel-log[data-training-log] .repeat-food-heading .btn {
+  --rollout-focus-color: #fff;
+  border-color: #a59b90;
+}
 #panel-log[data-training-log] :is(.repeat-food-heading, .repeat-food-buttons, .log-date-controls, .food-name-actions-row) { flex-wrap: wrap; }
 #panel-log[data-training-log] #repeatFoodDialog { border-radius: 4px; }
 #panel-log[data-training-log] .rollout-repeat-source { margin-block: 8px; }

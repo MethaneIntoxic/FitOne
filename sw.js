@@ -1,10 +1,10 @@
-const CACHE_NAME = 'fitone-v37';
+const CACHE_NAME = 'fitone-v38';
 const ASSETS = [
   './',
   './index.html',
   './styles/brand-assets.css',
   './styles/main.css?v=20261207h',
-  './styles/training-log.css?v=20261208j',
+  './styles/training-log.css?v=20261208k',
   './src/dataStore.js?v=20261208a',
   './src/syncService.js?v=20261207o',
   './src/wearableIntegration.js?v=20261207',
@@ -22,7 +22,7 @@ const ASSETS = [
   './src/ui.js?v=20261208e',
   './src/onboarding.js?v=20261207',
   './src/planGenerator.js?v=20261207',
-  './src/main.js?v=20261208j',
+  './src/main.js?v=20261208k',
   './src/views/todayView.js?v=20261208e',
   './src/views/logView.js?v=20261208f',
   './src/views/exerciseDetailView.js?v=20261207',
