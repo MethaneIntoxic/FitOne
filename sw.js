@@ -1,10 +1,10 @@
-const CACHE_NAME = 'fitone-v36';
+const CACHE_NAME = 'fitone-v37';
 const ASSETS = [
   './',
   './index.html',
   './styles/brand-assets.css',
   './styles/main.css?v=20261207h',
-  './styles/training-log.css?v=20261208i',
+  './styles/training-log.css?v=20261208j',
   './src/dataStore.js?v=20261208a',
   './src/syncService.js?v=20261207o',
   './src/wearableIntegration.js?v=20261207',
@@ -22,7 +22,7 @@ const ASSETS = [
   './src/ui.js?v=20261208e',
   './src/onboarding.js?v=20261207',
   './src/planGenerator.js?v=20261207',
-  './src/main.js?v=20261208f',
+  './src/main.js?v=20261208j',
   './src/views/todayView.js?v=20261208e',
   './src/views/logView.js?v=20261208f',
   './src/views/exerciseDetailView.js?v=20261207',
@@ -30,7 +30,7 @@ const ASSETS = [
   './src/views/activityFeedView.js?v=20261207f',
   './src/views/workoutDetailView.js?v=20261207f',
   './src/views/pulseCenterView.js?v=20261207',
-  './src/views/settingsView.js?v=20261208e',
+  './src/views/settingsView.js?v=20261208j',
   './src/views/protocolsView.js?v=20261207m',
   './src/views/analyticsView.js?v=20261208h',
   './src/views/exportView.js?v=20261208a',

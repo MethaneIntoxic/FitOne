@@ -11,7 +11,7 @@
 .training-wordmark > span { color: var(--log-accent); }
 .training-session-bar .training-wordmark { margin-inline-start: 8px; }
 
-body:has(#panel-today.active, #panel-analytics.active, #panel-log.active #log-workout.active) {
+body:has(#panel-today.active, #panel-analytics.active, #panel-log.active #log-workout.active, #panel-log[data-training-log].active:has(> #log-food.active, > #log-body.active), #panel-settings[data-training-profile].active) {
   --log-paper: #faf9f6;
   --proof-ink: #211f1b;
   --proof-ivory: #f4f0e8;
@@ -27,7 +27,7 @@ body:has(#panel-today.active, #panel-analytics.active, #panel-log.active #log-wo
   --log-on-accent: var(--log-custom-on-fill, #fff);
   background: var(--log-paper);
 }
-[data-theme]:not([data-theme="light"]) body:has(#panel-today.active, #panel-analytics.active, #panel-log.active #log-workout.active) {
+[data-theme]:not([data-theme="light"]) body:has(#panel-today.active, #panel-analytics.active, #panel-log.active #log-workout.active, #panel-log[data-training-log].active:has(> #log-food.active, > #log-body.active), #panel-settings[data-training-profile].active) {
   --log-paper: #151513;
   --proof-ink: #3b302b;
   --proof-ember: var(--log-custom-accent, #ff7855);
@@ -40,14 +40,14 @@ body:has(#panel-today.active, #panel-analytics.active, #panel-log.active #log-wo
   --log-accent: var(--log-custom-accent, #ff9a76);
   --log-on-accent: var(--log-custom-on-fill, #21130d);
 }
-body:has(#panel-today.active, #panel-analytics.active) :is(.app > .header, .tab-bar) {
+body:has(#panel-today.active, #panel-analytics.active, #panel-log[data-training-log].active:has(> #log-food.active, > #log-body.active), #panel-settings[data-training-profile].active) :is(.app > .header, .tab-bar) {
   background: var(--log-paper);
   color: var(--log-text);
   border-radius: 0;
   box-shadow: none;
   backdrop-filter: none;
 }
-body:has(#panel-today.active, #panel-analytics.active) .app > .header {
+body:has(#panel-today.active, #panel-analytics.active, #panel-log[data-training-log].active:has(> #log-food.active, > #log-body.active), #panel-settings[data-training-profile].active) .app > .header {
   padding: 0 16px;
   min-height: max(56px, calc(env(safe-area-inset-top) + 44px));
   container: training-page-header / inline-size;
@@ -55,7 +55,9 @@ body:has(#panel-today.active, #panel-analytics.active) .app > .header {
 }
 body:has(#panel-today.active, #panel-analytics.active) .header :is(.header-brand, .header-date, .header-avatar) { display: none; }
 body:has(#panel-today.active) .training-today-title,
-body:has(#panel-analytics.active) .training-stats-title {
+body:has(#panel-analytics.active) .training-stats-title,
+body:has(#panel-log[data-training-log].active:has(> #log-food.active, > #log-body.active)) .training-log-title,
+body:has(#panel-settings[data-training-profile].active) .training-profile-title {
   display: block;
   font-size: 1.75rem;
   font-weight: 800;
@@ -65,18 +67,18 @@ body:has(#panel-analytics.active) .training-stats-title {
 @container training-page-header (min-width: 17rem) {
   .training-page-title .training-wordmark { display: inline; }
 }
-body:has(#panel-today.active, #panel-analytics.active) .header-bell {
+body:has(#panel-today.active, #panel-analytics.active, #panel-log[data-training-log].active:has(> #log-food.active, > #log-body.active), #panel-settings[data-training-profile].active) .header-bell {
   color: var(--log-text);
   min-width: 44px;
   min-height: 44px;
 }
 body:has(#panel-today.active, #panel-analytics.active) .bell-badge { display: none; }
-body:has(#panel-today.active, #panel-analytics.active) .tab-bar {
+body:has(#panel-today.active, #panel-analytics.active, #panel-log[data-training-log].active:has(> #log-food.active, > #log-body.active), #panel-settings[data-training-profile].active) .tab-bar {
   border-block-start: 1px solid var(--log-rule);
   padding: 0 8px env(safe-area-inset-bottom);
   min-height: calc(56px + env(safe-area-inset-bottom));
 }
-body:has(#panel-today.active, #panel-analytics.active) .tab-bar .tab-btn {
+body:has(#panel-today.active, #panel-analytics.active, #panel-log[data-training-log].active:has(> #log-food.active, > #log-body.active), #panel-settings[data-training-profile].active) .tab-bar .tab-btn {
   color: var(--log-muted);
   border-radius: 0;
   letter-spacing: normal;
@@ -84,7 +86,7 @@ body:has(#panel-today.active, #panel-analytics.active) .tab-bar .tab-btn {
   overflow-wrap: anywhere;
   text-align: center;
 }
-body:has(#panel-today.active, #panel-analytics.active) .tab-bar .tab-btn.active {
+body:has(#panel-today.active, #panel-analytics.active, #panel-log[data-training-log].active:has(> #log-food.active, > #log-body.active), #panel-settings[data-training-profile].active) .tab-bar .tab-btn.active {
   color: var(--log-accent);
   background: none;
   border-block-start: 2px solid currentColor;
@@ -460,4 +462,234 @@ body:has(#panel-log.active #log-workout.active) :is(.fab, .fab-menu, .fab-backdr
 
 @media (forced-colors: active) {
   body { --proof-mark-content: none; }
+}
+
+/* Log and Profile share the training shell while Workout retains its own toolbar. */
+body:has(#panel-log[data-training-log].active:has(> #log-food.active, > #log-body.active), #panel-settings[data-training-profile].active) .header :is(.header-brand, .header-date),
+body:has(#panel-settings[data-training-profile].active > .profile-quick-actions) :is(.fab, .fab-menu, .fab-backdrop) { display: none; }
+
+body:has(#panel-log[data-training-log].active:has(> #log-food.active, > #log-body.active), #panel-settings[data-training-profile].active) .header-avatar {
+  width: 44px;
+  height: 44px;
+  flex: 0 0 44px;
+  background: var(--log-field);
+  border: 1px solid var(--log-outline);
+  color: var(--log-text);
+}
+body:has(#panel-log[data-training-log].active:has(> #log-food.active, > #log-body.active), #panel-settings[data-training-profile].active) .header-avatar .app-icon {
+  color: var(--log-text);
+}
+
+:is(#panel-log[data-training-log]:has(> #log-food.active, > #log-body.active), #panel-settings[data-training-profile]) {
+  --text: var(--log-text);
+  --text1: var(--log-text);
+  --text2: var(--log-muted);
+  --bg: var(--log-paper);
+  --bg2: var(--log-field);
+  --bg3: var(--log-rule);
+  --surface-low: var(--log-field);
+  --on-surface-variant: var(--log-muted);
+  --border: var(--log-outline);
+  --accent: var(--proof-ember);
+  --accent2: var(--proof-ember);
+  width: 100%;
+  max-width: 520px;
+  margin-inline: auto;
+  padding: 0 16px 16px;
+  background: var(--log-paper);
+  color: var(--log-text);
+  font-family: system-ui, sans-serif;
+  color-scheme: light;
+}
+[data-theme]:not([data-theme="light"]) :is(#panel-log[data-training-log]:has(> #log-food.active, > #log-body.active), #panel-settings[data-training-profile]) {
+  color-scheme: dark;
+}
+
+:is(#panel-log[data-training-log]:has(> #log-food.active, > #log-body.active), #panel-settings[data-training-profile]) :is(.card, .card:hover) {
+  background: transparent;
+  border: 0;
+  border-block-start: 1px solid var(--log-rule);
+  border-radius: 0;
+  box-shadow: none;
+  margin: 0;
+  padding: 16px 0;
+  min-width: 0;
+}
+:is(#panel-log[data-training-log]:has(> #log-food.active, > #log-body.active), #panel-settings[data-training-profile]) :is(.card-title, .section-label, label:not(.toggle), .btn, .sub-tab) {
+  font-family: inherit;
+  text-transform: none;
+  letter-spacing: normal;
+}
+:is(#panel-log[data-training-log]:has(> #log-food.active, > #log-body.active), #panel-settings[data-training-profile]) .card-title {
+  color: var(--log-text);
+  font-size: 1.125rem;
+  line-height: 1.3;
+  font-weight: 750;
+}
+:is(#panel-log[data-training-log]:has(> #log-food.active, > #log-body.active), #panel-settings[data-training-profile]) :is(.section-label, label:not(.toggle)) {
+  color: var(--log-muted);
+  font-size: .875rem;
+}
+:is(#panel-log[data-training-log]:has(> #log-food.active, > #log-body.active), #panel-settings[data-training-profile]) :is(input:not([type=checkbox],[type=hidden],[type=file]), select, textarea) {
+  min-width: 0;
+  max-width: 100%;
+  min-height: 44px;
+  border: 1px solid var(--log-outline);
+  border-radius: 4px;
+  color: var(--log-text);
+  background: var(--log-field);
+  font-size: 1rem;
+}
+:is(#panel-log[data-training-log]:has(> #log-food.active, > #log-body.active), #panel-settings[data-training-profile]) .btn {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 6px 10px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  border-radius: 4px;
+  box-shadow: none;
+  font-size: .875rem;
+  line-height: 1.3;
+}
+:is(#panel-log[data-training-log]:has(> #log-food.active, > #log-body.active), #panel-settings[data-training-profile]) .btn-outline {
+  color: var(--log-text);
+  border: 1px solid var(--log-outline);
+  background: transparent;
+}
+:is(#panel-log[data-training-log]:has(> #log-food.active, > #log-body.active), #panel-settings[data-training-profile]) .btn-primary {
+  color: var(--proof-on-ember);
+  background: var(--proof-ember);
+  border-color: var(--proof-ember);
+}
+:is(#panel-log[data-training-log]:has(> #log-food.active, > #log-body.active), #panel-settings[data-training-profile]) :focus-visible {
+  outline: 2px solid var(--proof-ember);
+  outline-offset: 2px;
+}
+
+#panel-log[data-training-log] > .sub-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  border-block-end: 1px solid var(--log-rule);
+  background: transparent;
+}
+#panel-log[data-training-log] > .sub-tabs .sub-tab {
+  min-height: 44px;
+  flex: 1 1 auto;
+  font-size: .875rem;
+  color: var(--log-muted);
+  white-space: normal;
+  background: transparent;
+  border: 0;
+  border-block-end: 2px solid transparent;
+  border-radius: 0;
+}
+#panel-log[data-training-log] > .sub-tabs .sub-tab.active {
+  color: var(--proof-ember);
+  border-block-end-color: currentColor;
+  font-weight: 750;
+}
+
+:is(#panel-log[data-training-log] :is(#log-food, #log-body), #panel-settings[data-training-profile]) .rollout-band {
+  position: relative;
+  color: var(--proof-ivory);
+  background: var(--proof-ink);
+  padding: 8px 12px;
+}
+:is(#panel-log[data-training-log] :is(#log-food, #log-body), #panel-settings[data-training-profile]) .rollout-band::before {
+  content: var(--proof-mark-content, "");
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 8px;
+  width: 24px;
+  height: 5px;
+  background: var(--proof-ember-on-ink);
+  clip-path: polygon(0 0, 100% 0, 76% 100%, 55% 100%, 45% 48%, 0 48%);
+  pointer-events: none;
+}
+#panel-log[data-training-log] .repeat-food-heading :is(.card-title, .btn) { color: var(--proof-ivory); }
+#panel-log[data-training-log] .repeat-food-heading .btn { border-color: #a59b90; }
+#panel-log[data-training-log] .repeat-food-heading .btn:focus-visible { outline-color: #fff; }
+#panel-log[data-training-log] :is(.repeat-food-heading, .repeat-food-buttons, .log-date-controls, .food-name-actions-row) { flex-wrap: wrap; }
+#panel-log[data-training-log] #repeatFoodDialog { border-radius: 4px; }
+#panel-log[data-training-log] .rollout-repeat-source { margin-block: 8px; }
+#panel-log[data-training-log] .repeat-food-list {
+  max-height: 9rem;
+  margin-block-start: 8px;
+  gap: 0;
+}
+#panel-log[data-training-log] .repeat-food-row { border-block-end: 1px solid var(--log-rule); }
+#panel-log[data-training-log] .repeat-food-choice { border: 0; padding-inline: 4px; }
+#panel-log[data-training-log] .repeat-food-choice span { color: var(--log-muted); font-weight: 400; }
+#panel-log[data-training-log] :is(#bodyFormCard, #foodFormCard) > .stat-row:not(.food-name-actions-row) {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.5rem), 1fr));
+  align-items: start;
+  gap: 8px 12px;
+}
+#panel-log[data-training-log] :is(#foodName, #foodDate, #bodyDate) { scroll-margin-block: 78px 88px; }
+#panel-log[data-training-log] :is(#recentFood, #bodyHistory) .list-item {
+  flex-wrap: wrap;
+  gap: 8px;
+  border-color: var(--log-rule);
+}
+#panel-log[data-training-log] :is(#recentFood, #bodyHistory) :is(.list-item-title, .list-item-sub) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+#panel-log[data-training-log] :is(#recentFood, #bodyHistory) .list-item-right {
+  margin-inline-start: 0;
+  font-variant-numeric: tabular-nums;
+}
+#panel-log[data-training-log] :is(#recentFood, #bodyHistory) :is(.btn-icon, .btn-delete) {
+  width: 44px;
+  height: 44px;
+  color: var(--log-text);
+  border-color: var(--log-outline);
+}
+
+#panel-settings[data-training-profile] #profileIdentityCard {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 8px 12px;
+}
+#panel-settings[data-training-profile] #profileIdentityCard > :is(.card-title, .form-group:last-child) { grid-column: 1 / -1; }
+#panel-settings[data-training-profile] #profileIdentityCard > .form-group { margin: 0; }
+#panel-settings[data-training-profile] .profile-identity-section { padding: 0; align-self: end; }
+#panel-settings[data-training-profile] .profile-avatar-large {
+  width: 48px;
+  height: 48px;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--log-outline);
+}
+#panel-settings[data-training-profile] .profile-avatar-large > .app-icon { font-size: 24px; }
+#panel-settings[data-training-profile] .profile-avatar-edit { width: 18px; height: 18px; }
+#panel-settings[data-training-profile] .profile-avatar-edit .app-icon { width: 12px; height: 12px; }
+#panel-settings[data-training-profile] .profile-data-actions {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+}
+#panel-settings[data-training-profile] .profile-quick-actions { border-block-start: 1px solid var(--log-rule); }
+#panel-settings[data-training-profile] .profile-quick-actions summary {
+  min-height: 44px;
+  padding: 12px 0;
+  cursor: pointer;
+}
+#panel-settings[data-training-profile] .profile-quick-actions .stat-row { flex-wrap: wrap; margin-block-end: 12px; }
+#panel-settings[data-training-profile] .toggle { flex-shrink: 0; }
+#panel-settings[data-training-profile] .toggle input:focus-visible + .toggle-slider {
+  outline: 2px solid var(--proof-ember);
+  outline-offset: 2px;
+}
+#panel-settings[data-training-profile] :is(.toggle-row, .goal-selector, .workout-settings-actions) { flex-wrap: wrap; }
+#panel-settings[data-training-profile] .achievement-badge {
+  border-radius: 4px;
+  background: transparent;
+  border-color: var(--log-rule);
 }
