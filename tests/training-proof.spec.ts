@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 declare const KEYS: Record<string, string>;
 declare const entityStoreReady: Promise<void>;
@@ -213,6 +213,25 @@ test("Auto Lock contains keyboard and pointer actions and returns focus on dismi
   await expect(page.getByRole("button", { name: "Resume workout" })).toBeVisible();
 });
 
+function contrastRatio(foreground: string, background: string) {
+  const luminance = (rgb: string) => {
+    const channels = rgb.match(/\d+/g)!.slice(0, 3).map(channel => Number(channel) / 255);
+    const [r, g, b] = channels.map(c => c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const a = luminance(foreground);
+  const b = luminance(background);
+  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+}
+
+async function textContrast(locator: Locator) {
+  const { color, background } = await locator.evaluate(element => {
+    const css = getComputedStyle(element);
+    return { color: css.color, background: css.backgroundColor };
+  });
+  return contrastRatio(color, background);
+}
+
 test("keeps one visible identity cue and readable focal actions in both themes", async ({ page }) => {
   await seedTraining(page, false);
   const start = page.getByRole("button", { name: "Start planned workout" });
@@ -220,17 +239,6 @@ test("keeps one visible identity cue and readable focal actions in both themes",
   const toolbar = page.locator(".training-session-bar");
   const timer = page.locator("#timerOverlay");
   const hasMark = (element: Element) => getComputedStyle(element, "::before").content !== "none";
-  const contrast = (element: Element) => {
-    const { color, backgroundColor } = getComputedStyle(element);
-    const luminance = (rgb: string) => {
-      const channels = rgb.match(/\d+/g)!.slice(0, 3).map(channel => Number(channel) / 255);
-      const [r, g, b] = channels.map(c => c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
-      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-    };
-    const a = luminance(color);
-    const b = luminance(backgroundColor);
-    return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
-  };
   for (const [darkMode, accentColor] of [[false, "#8B5CF6"], [true, "#8B5CF6"], [true, "#205660"]] as const) {
     await page.evaluate(palette => safeSetItem(KEYS.settings, JSON.stringify({ ...loadSettings(), ...palette })), { darkMode, accentColor });
     await page.reload();
@@ -241,7 +249,7 @@ test("keeps one visible identity cue and readable focal actions in both themes",
     } else {
       await expect(start).not.toHaveCSS("background-color", defaultFill);
     }
-    expect(await start.evaluate(contrast)).toBeGreaterThanOrEqual(4.5);
+    expect(await textContrast(start)).toBeGreaterThanOrEqual(4.5);
     expect(await start.evaluate(hasMark)).toBe(true);
     expect(await page.locator("#igniteSessionBtn").evaluate(hasMark)).toBe(false);
   }
@@ -257,8 +265,49 @@ test("keeps one visible identity cue and readable focal actions in both themes",
   await page.getByRole("button", { name: "Back to Today" }).click();
   await page.getByRole("tab", { name: "Stats", exact: true }).click();
   const currentWeek = page.getByRole("columnheader", { name: /^This week/ });
-  expect(await currentWeek.evaluate(contrast)).toBeGreaterThanOrEqual(4.5);
+  expect(await textContrast(currentWeek)).toBeGreaterThanOrEqual(4.5);
   expect(await currentWeek.evaluate(hasMark)).toBe(true);
   await expect(page.locator("#weeklyStatsCurrentProtein")).toContainText("No food logged");
   await expect(page.locator("#weeklyStatsCurrentProtein .training-week-value")).toHaveCount(0);
+});
+
+test("keeps Finish outlined against the toolbar even with a matching accent", async ({ page }) => {
+  await seedTraining(page, false);
+  await page.getByRole("button", { name: "Start planned workout" }).click();
+  const finish = page.getByRole("button", { name: "Finish and save workout" });
+  const readEdge = () => finish.evaluate(button => {
+    const css = getComputedStyle(button);
+    return {
+      fill: css.backgroundColor,
+      edge: css.borderTopColor,
+      focus: css.outlineColor,
+      toolbar: getComputedStyle(button.closest(".training-session-bar")!).backgroundColor,
+    };
+  });
+  for (const dark of [false, true]) {
+    await page.evaluate(darkMode => {
+      const root = document.documentElement;
+      root.dataset.theme = darkMode ? "" : "light";
+      root.style.removeProperty("--log-custom-accent");
+      root.style.removeProperty("--log-custom-on-fill");
+    }, dark);
+    const normal = await readEdge();
+    expect(normal.fill).not.toEqual(normal.toolbar);
+    expect(contrastRatio(normal.edge, normal.toolbar)).toBeGreaterThanOrEqual(3);
+
+    // Exercise exact equality even when the settings contrast adjustment would lighten the accent.
+    await page.evaluate(toolbar => {
+      document.documentElement.style.setProperty("--log-custom-accent", toolbar);
+      document.documentElement.style.setProperty("--log-custom-on-fill", "#fff");
+    }, normal.toolbar);
+    await expect(finish).toHaveCSS("background-color", normal.toolbar);
+    const custom = await readEdge();
+    expect(contrastRatio(custom.edge, custom.toolbar)).toBeGreaterThanOrEqual(3);
+    await finish.press("Shift+Tab");
+    await page.keyboard.press("Tab");
+    await expect(finish).toBeFocused();
+    await expect(finish).toHaveCSS("outline-color", "rgb(255, 255, 255)");
+    const focused = await readEdge();
+    expect(contrastRatio(focused.focus, focused.toolbar)).toBeGreaterThanOrEqual(3);
+  }
 });

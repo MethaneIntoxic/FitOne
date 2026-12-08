@@ -416,6 +416,7 @@ body:has(#panel-log.active #log-workout.active) :is(.fab, .fab-menu, .fab-backdr
   color: var(--proof-on-ember);
   border-radius: 2px;
 }
+#log-workout #saveWorkoutBtn { border-color: #a59b90; }
 #panel-today .training-session .btn-primary,
 #panel-analytics .weekly-stats-table th:has(> #weeklyStatsCurrentRange) { position: relative; }
 
