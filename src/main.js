@@ -881,7 +881,12 @@ function init() {
   bindDirectAction("headerAvatar", openProfileSettings);
   bindDirectAction("igniteSessionBtn", goToLogWorkout);
   bindDirectAction("todayLogFoodBtn", goToLog);
-  bindDirectAction("enterFoodBtn", () => $("foodName")?.focus());
+  bindDirectAction("enterFoodBtn", () => {
+    const name = $("foodName");
+    if (!name) return;
+    name.focus({ preventScroll: true });
+    name.scrollIntoView({ block: "center", behavior: "instant" });
+  });
   bindDirectAction("todayLogWeightBtn", goToLogBody);
   bindDirectAction("viewAllRoutines", goToWorkoutLibrary);
 

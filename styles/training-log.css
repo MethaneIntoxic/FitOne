@@ -529,6 +529,7 @@ body:has(#panel-log[data-training-log].active > :is(#log-food, #log-body).active
 :is(#panel-log[data-training-log]:has(> #log-food.active, > #log-body.active), #panel-settings[data-training-profile]) :is(.section-label, label:not(.toggle)) {
   color: var(--log-muted);
   font-size: .875rem;
+  overflow-wrap: anywhere;
 }
 :is(#panel-log[data-training-log]:has(> #log-food.active, > #log-body.active), #panel-settings[data-training-profile]) :is(input:not([type=checkbox],[type=hidden],[type=file]), select, textarea) {
   min-width: 0;
