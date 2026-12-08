@@ -532,6 +532,7 @@ async function logStandardWorkout(
 
   const workoutName = options?.workoutName ?? "UAT Standard Strength Session";
   await page.fill("#workoutName", workoutName);
+  if ((await page.locator("#workoutDetails").getAttribute("open")) === null) await page.locator("#workoutDetails summary").click();
   await page.selectOption("#workoutType", options?.type ?? "strength");
   await page.fill("#workoutDuration", "55");
   await page.fill("#workoutCalories", "420");
@@ -1532,8 +1533,8 @@ test.describe("Browser truth critical controls", () => {
     await expect(page.locator("#library-list")).toHaveClass(/active/);
 
     await clickMainTab(page, "today");
-    await page.locator("#fabBtn").click();
-    await page.locator('#fabMenu .fab-option[data-fab-action="quick-food"]').click();
+    await page.locator("#panel-today .training-more summary").click();
+    await page.getByRole("button", { name: "Quick add food" }).click();
     await expect(page.locator("#quickFoodOverlay")).toBeVisible();
     await page.locator("#quickFoodCloseBtn").click();
 

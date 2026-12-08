@@ -85,6 +85,31 @@ function tintHexColor(hex, ratio) {
   ).toUpperCase();
 }
 
+function accentLuminance(hex) {
+  const channels = hex.slice(1).match(/../g).map(channel => {
+    const value = parseInt(channel, 16) / 255;
+    return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+  });
+  return channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722;
+}
+
+function applyTrainingAccent(accent, dark) {
+  const root = document.documentElement.style;
+  const properties = ["--log-custom-accent", "--log-custom-on-fill"];
+  if (accent.toUpperCase() === "#8B5CF6") {
+    properties.forEach(property => root.removeProperty(property));
+    return;
+  }
+  const paper = accentLuminance(dark ? "#151513" : "#FAF9F6");
+  let readable = accent;
+  for (let step = 1; (Math.max(accentLuminance(readable), paper) + 0.05) /
+      (Math.min(accentLuminance(readable), paper) + 0.05) < 4.5; step++) {
+    readable = tintHexColor(accent, step * (dark ? 0.05 : -0.05));
+  }
+  root.setProperty(properties[0], readable);
+  root.setProperty(properties[1], accentLuminance(readable) > 0.179 ? "#000000" : "#FFFFFF");
+}
+
 function applyThemeAndAccent(targetSettings) {
   const s = targetSettings || settings;
   const dark = !!s.darkMode;
@@ -100,6 +125,7 @@ function applyThemeAndAccent(targetSettings) {
   document.documentElement.style.setProperty("--brand-primary-light", accent2);
   document.documentElement.style.setProperty("--brand-primary-soft", accentSoft);
 
+  applyTrainingAccent(accent, dark);
   const tc = document.querySelector('meta[name="theme-color"]');
   if (tc) tc.content = dark ? tintHexColor(accent, -0.35) : accent;
 }

@@ -550,11 +550,14 @@ function drawLineChart(canvas, labels, values, color) {
     ctx.stroke();
   }
 
-  // Gradient fill under line
-  const gradient = ctx.createLinearGradient(0, pad.t, 0, pad.t + cH);
-  gradient.addColorStop(0, color + "33");
-  gradient.addColorStop(1, color + "05");
-  ctx.fillStyle = gradient;
+  if (canvas.closest("[data-training-stats]")) {
+    ctx.fillStyle = color + "18";
+  } else {
+    const gradient = ctx.createLinearGradient(0, pad.t, 0, pad.t + cH);
+    gradient.addColorStop(0, color + "33");
+    gradient.addColorStop(1, color + "05");
+    ctx.fillStyle = gradient;
+  }
   ctx.beginPath();
   linePoints.forEach((pt, i) => {
     if (i === 0) ctx.moveTo(pt.x, pt.y);

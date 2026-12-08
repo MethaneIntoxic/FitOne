@@ -15,6 +15,7 @@
 <link rel="manifest" href="pwa/manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="styles/training-log.css?v=20261208e">
 </head>
 <body>
 <a href="#app" class="skip-link">Skip to main content</a>
@@ -48,7 +49,7 @@
       <button type="button" class="header-avatar" id="headerAvatar" title="Profile" aria-label="Open profile settings">
         <svg class="app-icon" aria-hidden="true" focusable="false"><use href="assets/ui-icons.svg#person"></use></svg>
       </button>
-      <h1 class="header-brand">FITONE</h1>
+      <h1 class="header-brand">FITONE</h1><span class="training-page-title training-today-title">Today</span><span class="training-page-title training-stats-title">Stats</span>
     </div>
     <div class="header-right">
       <span class="header-date" id="headerDate"></span>
@@ -61,44 +62,69 @@
 
   <!-- ========== TAB: TODAY ========== -->
   <div class="tab-panel active dashboard-panel" id="panel-today">
-    <!-- W3.2 Personalized Greeting -->
-    <div class="dashboard-greeting" id="dashboardGreeting" data-section="greeting">
-      <div class="greeting-label">Today</div>
-      <div class="greeting-name" id="greetingName">Welcome, Athlete</div>
-    </div>
-    <!-- W3.4 IGNITE SESSION CTA -->
-    <button class="btn btn-primary btn-block btn-ignite" id="igniteSessionBtn" data-action="igniteSession">
-      <span class="material-symbols-outlined" aria-hidden="true">bolt</span>
-      <span id="startWorkoutLabel">Start workout</span>
-    </button>
+    <p class="training-date" id="trainingTodayDate"></p>
+    <section class="training-session" aria-labelledby="trainingTodayWorkout">
+      <div class="training-section-head">
+        <h2 id="trainingTodayWorkout">Workout</h2>
+        <button type="button" id="viewAllRoutines" class="view-all-link" data-action="viewAllRoutines">Workout library</button>
+      </div>
+      <p id="todayDraftSummary" hidden></p>
+      <div id="nextWorkoutCard"><div id="nextWorkoutContent"></div></div>
+      <button type="button" id="igniteSessionBtn" class="btn btn-primary" data-action="igniteSession">
+        <span id="startWorkoutLabel">Start workout</span>
+      </button>
+    </section>
     <div class="today-log-shortcuts">
-      <button type="button" class="btn btn-outline btn-sm" id="todayLogFoodBtn">Log food</button>
-      <button type="button" class="btn btn-outline btn-sm" id="todayLogWeightBtn">Log weight</button>
+      <button type="button" id="todayLogFoodBtn" class="btn btn-outline">Log food</button>
+      <button type="button" id="todayLogWeightBtn" class="btn btn-outline">Log weight</button>
     </div>
     <div class="card" data-section="calories">
-      <div class="card-title">Daily Calories</div>
-      <div class="macro-rings" id="macroRings"></div>
+      <h2 class="card-title">Nutrition</h2>
+      <div class="macro-rings" id="macroRings" data-layout="compact"></div>
       <div class="calorie-progress"><div class="calorie-progress-bar" id="calorieProgressBar"></div></div>
       <div class="calorie-progress-label" id="calorieProgressLabel"></div>
       <div class="net-cal" id="netCalDisplay"></div>
     </div>
-    <!-- W3.5 Next Workout Preview -->
-    <div class="card next-workout-card" id="nextWorkoutCard" data-section="nextWorkout">
-      <div class="next-workout-header">
-        <span class="card-title">Next Workout</span>
-        <button type="button" class="view-all-link" id="viewAllRoutines" data-action="viewAllRoutines">Workout library</button>
-      </div>
-      <div id="nextWorkoutContent">
-        <div class="empty"><div class="empty-icon">Workout</div><div class="empty-text">Create Your First Routine</div></div>
+    <div class="card" data-section="water">
+      <div class="training-section-head"><h2 class="card-title">Water</h2><button type="button" class="btn btn-outline" data-training-quick="add-water">Add water</button></div>
+      <div class="water-tracker">
+        <div class="water-ring-row">
+          <canvas width="128" height="128" id="waterRing" class="water-ring-canvas"></canvas>
+          <div>
+            <div class="water-info" id="waterInfo">0 / 2000 ml</div>
+            <div class="text-xs" id="waterPercent">0%</div>
+          </div>
+        </div>
+        <div class="water-buttons">
+          <button class="btn btn-outline btn-sm" data-action="addWater" data-amount="250">+250ml</button>
+          <button class="btn btn-outline btn-sm" data-action="addWater" data-amount="500">+500ml</button>
+          <button class="btn btn-outline btn-sm" data-action="addWater" data-amount="750">+750ml</button>
+        </div>
+        <details class="mt-8" id="waterRecovery" hidden>
+          <summary>Review retained water</summary>
+          <p class="text-sm">These entries are kept separately from your log and backups. You can download a copy before dismissing them.</p>
+          <ul id="waterRecoveryEntries" class="text-sm"></ul>
+          <div class="water-buttons">
+            <button type="button" class="btn btn-outline btn-sm" data-action="exportRetainedWater">Download retained water</button>
+            <button type="button" class="btn btn-outline btn-sm" data-action="dismissRetainedWater">Dismiss retained water</button>
+          </div>
+        </details>
       </div>
     </div>
     <div class="card activity-feed-entry" data-section="activityFeed">
       <div class="flex-between mb-8">
-        <span class="card-title u-mb-0">Activity Feed</span>
-        <button class="btn btn-outline btn-sm" data-action="openActivityFeed">OPEN</button>
+        <span class="card-title u-mb-0">Recent activity</span>
+        <button class="btn btn-outline btn-sm" data-action="openActivityFeed">Open</button>
       </div>
       <div class="text-xs u-text2">Recent workouts, meals and milestones.</div>
     </div>
+    <details class="training-more">
+      <summary>More today</summary>
+      <div class="today-lower">
+      <div class="training-secondary">
+        <button type="button" class="btn btn-outline" data-training-quick="quick-food">Quick add food</button>
+        <button type="button" class="btn btn-outline" data-training-quick="quick-bodyweight">Quick add bodyweight</button>
+      </div>
     <div class="card goal-rings-card" id="goalRingsCard" data-section="goalRings">
       <div class="card-title">Daily Goal Rings</div>
       <div class="goal-rings-grid" id="goalRingsGrid"></div>
@@ -128,32 +154,6 @@
         </div>
       </div>
       <div class="sparkline-container"><canvas id="readinessSparkline" height="50"></canvas></div>
-    </div>
-    <div class="card" data-section="water">
-      <div class="card-title">Water Intake</div>
-      <div class="water-tracker">
-        <div class="water-ring-row">
-          <canvas width="128" height="128" id="waterRing" class="water-ring-canvas"></canvas>
-          <div>
-            <div class="water-info" id="waterInfo">0 / 2000 ml</div>
-            <div class="text-xs" id="waterPercent">0%</div>
-          </div>
-        </div>
-        <div class="water-buttons">
-          <button class="btn btn-outline btn-sm" data-action="addWater" data-amount="250">+250ml</button>
-          <button class="btn btn-outline btn-sm" data-action="addWater" data-amount="500">+500ml</button>
-          <button class="btn btn-outline btn-sm" data-action="addWater" data-amount="750">+750ml</button>
-        </div>
-        <details class="mt-8" id="waterRecovery" hidden>
-          <summary>Review retained water</summary>
-          <p class="text-sm">These entries are kept separately from your log and backups. You can download a copy before dismissing them.</p>
-          <ul id="waterRecoveryEntries" class="text-sm"></ul>
-          <div class="water-buttons">
-            <button type="button" class="btn btn-outline btn-sm" data-action="exportRetainedWater">Download retained water</button>
-            <button type="button" class="btn btn-outline btn-sm" data-action="dismissRetainedWater">Dismiss retained water</button>
-          </div>
-        </details>
-      </div>
     </div>
     <div class="card" data-section="food">
       <div class="card-title">Today's Food</div>
@@ -196,6 +196,8 @@
         <button class="btn btn-primary btn-sm" data-action="saveWellness">Save Check-in</button>
       </div>
     </div>
+      </div>
+    </details>
   </div>
 
   <!-- ========== TAB: LOG ========== -->
@@ -352,15 +354,42 @@
 
     <!-- Log Workout -->
     <div class="sub-panel" id="log-workout">
+      <div class="training-rest hidden" id="timerOverlay" role="region" aria-label="Rest timer">
+        <div><span>Rest</span> <time id="timerCircleText">0:00</time></div>
+        <div id="timerNextSet"></div>
+        <details class="training-rest-details"><summary>Details</summary><p id="trainingRestTip"></p><p><span id="timerCal"></span> <span id="timerHR" hidden></span></p></details>
+        <button type="button" class="btn btn-outline" id="skipRestBtn">Skip rest</button>
+      </div>
       <div class="card" id="workoutFormCard">
-        <div class="card-title">Log a workout</div>
-        <div class="stat-row">
+        <div class="training-session-bar" data-workout-toolbar>
+          <button type="button" class="btn btn-outline training-back" data-action="workoutBack" aria-label="Back to Today"><svg class="app-icon" aria-hidden="true"><use href="assets/ui-icons.svg#arrow_back"></use></svg></button>
+          <h2>Workout</h2>
+          <button type="button" class="btn btn-outline" data-action="workoutRest">Rest</button>
+          <button type="button" class="btn btn-primary" id="saveWorkoutBtn" data-action="logWorkout" aria-label="Finish and save workout">Finish</button>
+        </div>
+        <div class="training-workout-name">
           <div class="form-group u-flex-1">
             <label for="workoutName">Workout Name</label>
             <input type="text" id="workoutName" placeholder="e.g., Upper Body" title="workout Name">
             <div class="form-error" id="workoutNameError">Please enter a workout name</div>
           </div>
         </div>
+        <div class="form-group workout-save-date">
+          <label for="workoutDate">Workout date</label>
+          <input type="date" id="workoutDate" required aria-describedby="workoutDateError">
+          <div class="form-error" id="workoutDateError">Choose a valid workout date</div>
+        </div>
+        <div class="training-section-head training-exercise-title">
+          <h3>Exercises</h3>
+          <span id="workoutWeightUnit"></span>
+        </div>
+        <div id="exerciseRows"></div>
+        <div class="training-session-actions">
+          <button type="button" class="btn btn-outline" data-action="chooseWorkoutExercise">Add exercise</button>
+        </div>
+        <details id="workoutDetails" class="training-more">
+          <summary>Workout details</summary>
+          <button type="button" class="btn btn-outline" data-action="addExerciseRow">Enter exercise manually</button>
         <div class="form-group">
           <label for="workoutType">Type</label>
           <select id="workoutType" title="workout Type">
@@ -398,15 +427,6 @@
         </div>
         <input type="hidden" id="workoutRouteData" value="[]" title="workout Route Data">
 
-        <div class="flex-between mb-8 mt-12">
-          <span class="card-title u-mb-0">Exercises <span class="text-xs u-text2" id="workoutWeightUnit"></span></span>
-          <div class="exercise-header-actions">
-            <button class="btn btn-outline btn-sm" data-action="browseExercises">Browse</button>
-            <button class="btn btn-outline btn-sm" data-action="addExerciseRow">+ Add</button>
-          </div>
-        </div>
-        <div id="exerciseRows"></div>
-
         <div class="form-group mt-12">
           <label for="workoutNotes">Notes</label>
           <textarea id="workoutNotes" placeholder="How did it feel?"></textarea>
@@ -417,19 +437,14 @@
             <option value="">None</option>
           </select>
         </div>
-        <div class="form-group workout-save-date">
-          <label for="workoutDate">Workout date</label>
-          <input type="date" id="workoutDate" required aria-describedby="workoutDateError">
-          <div class="form-error" id="workoutDateError">Choose a valid workout date</div>
-        </div>
-        <button type="button" class="btn btn-primary btn-block" id="saveWorkoutBtn" data-action="logWorkout">Save workout</button>
+        </details>
         <div class="workout-draft-actions">
           <span id="workoutDraftStatus" class="text-xs" role="status"></span>
           <button type="button" class="btn btn-outline btn-sm" data-action="discardWorkout" id="discardWorkoutBtn">Discard draft</button>
         </div>
       </div>
-      <div class="card timer-card">
-        <div class="card-title">Rest Timer</div>
+      <details class="training-more timer-card">
+        <summary>Timer presets</summary>
         <div class="timer-display" id="timerDisplay">0:00</div>
         <div class="timer-presets">
           <button class="btn btn-outline btn-sm" data-action="startTimer" data-seconds="30">30s</button>
@@ -438,7 +453,7 @@
           <button class="btn btn-outline btn-sm" data-action="startTimer" data-seconds="120">2m</button>
           <button class="btn btn-outline btn-sm" data-action="stopTimer">Stop</button>
         </div>
-      </div>
+      </details>
       <div class="card">
         <div class="flex-between mb-8">
           <span class="card-title u-mb-0">Recent Workouts</span>
@@ -508,32 +523,32 @@
   </div>
 
   <!-- ========== TAB: ANALYTICS ========== -->
-  <div class="tab-panel stats-panel" id="panel-analytics">
+  <div class="tab-panel stats-panel" id="panel-analytics" data-training-stats>
     <section id="weeklyStats" class="card weekly-stats hidden" aria-labelledby="weeklyStatsTitle">
       <h2 id="weeklyStatsTitle" class="card-title">This week vs last week</h2>
-      <table class="weekly-stats-table" aria-labelledby="weeklyStatsTitle">
-        <thead>
-          <tr>
-            <td></td>
-            <th scope="col">This week <span id="weeklyStatsCurrentRange"></span></th>
-            <th scope="col">Last week <span id="weeklyStatsPreviousRange"></span></th>
+      <table class="weekly-stats-table" aria-labelledby="weeklyStatsTitle" role="table">
+        <thead role="rowgroup">
+          <tr role="row">
+            <td role="cell"></td>
+            <th scope="col" role="columnheader">This week <span id="weeklyStatsCurrentRange"></span></th>
+            <th scope="col" role="columnheader">Last week <span id="weeklyStatsPreviousRange"></span></th>
           </tr>
         </thead>
-        <tbody>
-          <tr>
-            <th scope="row">Sessions completed</th>
-            <td id="weeklyStatsCurrentSessions"></td>
-            <td id="weeklyStatsPreviousSessions"></td>
+        <tbody role="rowgroup">
+          <tr role="row">
+            <th scope="row" role="rowheader">Sessions completed</th>
+            <td role="cell" id="weeklyStatsCurrentSessions"></td>
+            <td role="cell" id="weeklyStatsPreviousSessions"></td>
           </tr>
-          <tr>
-            <th scope="row">Average protein</th>
-            <td id="weeklyStatsCurrentProtein"></td>
-            <td id="weeklyStatsPreviousProtein"></td>
+          <tr role="row">
+            <th scope="row" role="rowheader">Average protein</th>
+            <td role="cell" id="weeklyStatsCurrentProtein"></td>
+            <td role="cell" id="weeklyStatsPreviousProtein"></td>
           </tr>
-          <tr>
-            <th scope="row">Average weight</th>
-            <td id="weeklyStatsCurrentWeight"></td>
-            <td id="weeklyStatsPreviousWeight"></td>
+          <tr role="row">
+            <th scope="row" role="rowheader">Average weight</th>
+            <td role="cell" id="weeklyStatsCurrentWeight"></td>
+            <td role="cell" id="weeklyStatsPreviousWeight"></td>
           </tr>
         </tbody>
       </table>
@@ -551,8 +566,8 @@
     <div class="sub-panel active" id="analytics-performance">
       <div class="flex-between mb-16 stats-header-row">
         <div>
-          <div class="text-xs stats-kicker">PERFORMANCE ANALYTICS</div>
-          <h2 class="stats-title">Stats Hub</h2>
+
+          <h2 class="stats-title">Performance</h2>
         </div>
         <select id="statsTimeRange" class="stats-time-sel" title="stats Time Range">
           <option value="3m">3 Months</option>
@@ -1130,21 +1145,6 @@
   </button>
 </nav>
 
-<!-- W7 Timer Overlay -->
-<div class="timer-overlay hidden" id="timerOverlay">
-  <div class="timer-overlay-header">RECOVERY PHASE</div>
-  <div class="timer-circle-wrap">
-    <canvas width="300" height="300" id="timerCircleCanvas"></canvas>
-    <div class="timer-circle-text" id="timerCircleText">0:00</div>
-  </div>
-  <button class="btn btn-primary btn-block btn-skip-rest" id="skipRestBtn">SKIP REST</button>
-  <div class="timer-next-set" id="timerNextSet"></div>
-  <div class="timer-bottom-stats">
-    <div class="stat-box"><div class="val" id="timerHR">-- BPM</div><div class="lbl">HEART RATE</div></div>
-    <div class="stat-box"><div class="val" id="timerCal">0 KCAL</div><div class="lbl">CALORIES</div></div>
-  </div>
-</div>
-
 <!-- W8 Post-Workout Summary Overlay -->
 <div class="post-workout-overlay hidden" id="postWorkoutOverlay"></div>
 
@@ -1166,22 +1166,22 @@
 <script src="src/shareCard.js?v=20261207"></script>
 <script src="src/workoutIntelligence.js"></script>
 <script src="src/virtualScroller.js?v=20261207"></script>
-<script src="src/ui.js?v=20261207b"></script>
+<script src="src/ui.js?v=20261208e"></script>
 <script src="src/onboarding.js?v=20261207"></script>
-<script src="src/views/todayView.js?v=20261208a"></script>
-<script src="src/views/logView.js?v=20261207n"></script>
+<script src="src/views/todayView.js?v=20261208e"></script>
+<script src="src/views/logView.js?v=20261208e"></script>
 <script src="src/views/exerciseDetailView.js?v=20261207"></script>
 <script src="src/views/deepDiveView.js?v=20261207"></script>
 <script src="src/views/activityFeedView.js?v=20261207f"></script>
 <script src="src/views/workoutDetailView.js?v=20261207f"></script>
 <script src="src/views/pulseCenterView.js?v=20261207"></script>
-<script src="src/views/settingsView.js?v=20261208a"></script>
+<script src="src/views/settingsView.js?v=20261208e"></script>
 <script src="src/planGenerator.js?v=20261207"></script>
 <script src="src/views/protocolsView.js?v=20261207m"></script>
 <script src="src/views/analyticsView.js?v=20261207g"></script>
 <script src="src/views/exportView.js?v=20261208a"></script>
 <script src="src/views/postWorkoutView.js?v=20261207b"></script>
 <script src="src/views/photosView.js?v=20261207m"></script>
-<script type="module" src="src/main.js?v=20261207h"></script>
+<script type="module" src="src/main.js?v=20261208e"></script>
 </body>
 </html>

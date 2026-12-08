@@ -37,4 +37,10 @@
     <circle cx="18" cy="5" r="2" fill="none" stroke="currentColor" stroke-width="2"/>
     <circle cx="18" cy="19" r="2" fill="none" stroke="currentColor" stroke-width="2"/>
   </symbol>
+  <symbol id="close" viewBox="0 0 24 24">
+    <path d="m6 6 12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="swap_vert" viewBox="0 0 24 24">
+    <path d="M8 19V5m-4 4 4-4 4 4m4-4v14m-4-4 4 4 4-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  </symbol>
 </svg>

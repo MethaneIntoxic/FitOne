@@ -272,7 +272,7 @@ function getRestTimerSecondsForExercise(exerciseName) {
   return base;
 }
 
-function triggerAutoRestTimer(row, source) {
+function completeWorkoutRow(row, trigger) {
   if (!row) return;
   const rowId = String(row.id || "");
   const rowIndex = Number(rowId.replace("exrow_", "")) || 0;
@@ -284,32 +284,30 @@ function triggerAutoRestTimer(row, source) {
   const exerciseName = (nameInput && nameInput.value ? String(nameInput.value) : "").trim();
   const sets = Number(setsInput && setsInput.value) || 0;
   const reps = Number(repsInput && repsInput.value) || 0;
-  if (!exerciseName || sets <= 0 || reps <= 0) return;
+  const weight = row.querySelector('[id^="exwt_"]')?.value;
+  if (!exerciseName || sets <= 0 || reps <= 0 ||
+      weight == null || weight === "" || !Number.isFinite(Number(weight)) || Number(weight) < 0) return;
 
   const groupContext = getExerciseGroupContext(row);
   if (groupContext && groupContext.isGrouped && !groupContext.isGroupEnd) {
     if (focusNextExerciseRow(row)) {
-      if (source === "enter") {
-        showToast(groupContext.groupLabel + " linked. Finish the group before resting.", "info");
-      }
+      showToast(groupContext.groupLabel + " linked. Finish the group before resting.", "info");
+      return true;
     }
-    return;
+    return false;
   }
 
   const now = Date.now();
   const lastTs = Number(row.dataset.autoRestTs || 0);
-  if (now - lastTs < 900) return;
+  if (now - lastTs < 900) return true;
   row.dataset.autoRestTs = String(now);
 
   const restSeconds = groupContext && groupContext.isGrouped
     ? (getGroupedRestSeconds(groupContext) || getRestTimerSecondsForExercise(exerciseName))
     : getRestTimerSecondsForExercise(exerciseName);
   const timerRowIndex = groupContext && groupContext.isGrouped ? groupContext.endIndex : rowIndex;
-  startTimer(restSeconds, exerciseName, timerRowIndex);
-
-  if (source === "enter") {
-    focusNextExerciseRow(row);
-  }
+  openFocusedWorkoutRest(restSeconds, exerciseName, timerRowIndex, trigger);
+  return true;
 }
 
 function bindExerciseInputShortcuts(row) {
@@ -323,23 +321,19 @@ function bindExerciseInputShortcuts(row) {
         const next = fields[idx + 1];
         if (next) {
           next.focus();
-        } else {
-          triggerAutoRestTimer(row, "enter");
+        } else if (input.id.startsWith("exsets_")) {
+          completeWorkoutRow(row, input);
         }
       } else if (e.key === "ArrowUp" || e.key === "ArrowDown") {
         const step = input.id.includes("wt_") || input.id.includes("targetwt_") ? 2.5 : 1;
         const sign = e.key === "ArrowUp" ? 1 : -1;
         const val = Number(input.value || 0) + sign * step;
         input.value = String(Math.max(0, Math.round(val * 10) / 10));
+        input.dispatchEvent(new Event("input", { bubbles: true }));
         e.preventDefault();
       }
     });
 
-    input.addEventListener("blur", () => {
-      if (input.id && input.id.indexOf("exwt_") === 0) {
-        triggerAutoRestTimer(row, "blur");
-      }
-    });
   });
 
   let startX = 0;
@@ -494,15 +488,23 @@ function getExerciseRowHtml(index, seed, planned) {
   const linkWithNext = !!ex.linkWithNext;
   const groupType = ex.groupType || "superset";
   return '' +
-    '<button class="btn btn-outline btn-sm dense-col-1 exercise-drag-handle" data-drag-handle aria-label="Drag to reorder" title="Drag to reorder" draggable="false">↕</button>' +
-    '<div class="form-group dense-col-3"><input type="text" placeholder="Exercise name" id="exname_' + index + '" value="' + escAttr(ex.name || "") + '"></div>' +
-    '<button class="btn btn-outline btn-sm dense-col-1" data-browse-row="' + index + '" aria-label="Browse exercises" title="Browse by muscle group" style="font-size:13px;padding:0">LIB</button>' +
-    '<button class="btn btn-outline btn-sm dense-col-1" onclick="if(typeof showExerciseDetailModal === \'function\') showExerciseDetailModal($(\'exname_' + index + '\').value)" aria-label="Exercise info" title="View Details" style="font-size:16px;padding:0"><svg class="app-icon" aria-hidden="true" focusable="false"><use href="assets/ui-icons.svg#info"></use></svg></button>' +
-    '<div class="form-group dense-col-2"><input type="number" placeholder="Sets" id="exsets_' + index + '" value="' + (ex.sets || "") + '"></div>' +
-    '<div class="form-group dense-col-2"><input type="number" placeholder="Reps" id="exreps_' + index + '" value="' + (ex.reps || "") + '"></div>' +
-    '<div class="form-group dense-col-2"><input type="number" placeholder="Wt" id="exwt_' + index + '" value="' + (ex.weight || "") + '"></div>' +
-    '<button class="btn btn-outline btn-sm dense-col-1" data-remove-row aria-label="Remove exercise row">✕</button>' +
-    '<div class="dense-col-12 workout-last-set" id="exprg_' + index + '"></div>' +
+    '<div class="exercise-row-heading">' +
+      '<div class="form-group exercise-name-field"><label class="training-sr-only" for="exname_' + index + '">Exercise</label><input type="text" placeholder="Exercise name" id="exname_' + index + '" value="' + escAttr(ex.name || "") + '"></div>' +
+      '<details class="exercise-row-more"><summary>More<span class="training-sr-only"> exercise options</span></summary><div class="exercise-row-tools">' +
+        '<button type="button" class="btn btn-outline btn-sm exercise-drag-handle" data-drag-handle aria-label="Drag to reorder" title="Drag to reorder" draggable="false"><svg class="app-icon" aria-hidden="true" focusable="false"><use href="assets/ui-icons.svg#swap_vert"></use></svg></button>' +
+        '<button type="button" class="btn btn-outline btn-sm" data-browse-row="' + index + '" aria-label="Browse exercises">Browse</button>' +
+        '<button type="button" class="btn btn-outline btn-sm" data-action="workoutExerciseInfo" data-row-index="' + index + '" aria-label="Exercise info"><svg class="app-icon" aria-hidden="true" focusable="false"><use href="assets/ui-icons.svg#info"></use></svg></button>' +
+        '<button type="button" class="btn btn-outline btn-sm" data-remove-row aria-label="Remove exercise row"><svg class="app-icon" aria-hidden="true" focusable="false"><use href="assets/ui-icons.svg#close"></use></svg></button>' +
+      '</div></details>' +
+    '</div>' +
+    '<div class="exercise-last"><span class="exercise-value-label">Last</span><div class="workout-last-set" id="exprg_' + index + '"></div></div>' +
+    '<div class="exercise-values">' +
+      '<div class="form-group"><label for="exwt_' + index + '">Weight</label><input type="number" inputmode="decimal" id="exwt_' + index + '" value="' + (ex.weight || "") + '"></div>' +
+      '<div class="form-group"><label for="exreps_' + index + '">Reps</label><input type="number" inputmode="numeric" id="exreps_' + index + '" value="' + (ex.reps || "") + '"></div>' +
+      '<div class="form-group"><label for="exsets_' + index + '">Sets</label><input type="number" inputmode="numeric" id="exsets_' + index + '" value="' + (ex.sets || "") + '"></div>' +
+    '<button type="button" class="btn btn-outline exercise-done" data-action="workoutDone" data-row-index="' + index + '" aria-label="Done editing ' + escAttr(ex.name || "exercise") + '">Done</button>' +
+    '</div>' +
+    '<details class="exercise-options"><summary>Setup and grouping</summary>' +
     '<div class="dense-col-12 exercise-guide-slot" id="exguide_' + index + '"></div>' +
     '<div class="dense-col-12 exercise-grouping-row">' +
       '<label class="exercise-group-link" for="exlinknext_' + index + '">' +
@@ -516,7 +518,7 @@ function getExerciseRowHtml(index, seed, planned) {
       (beginnerMode
         ? '<span class="text-xs" style="color:var(--text2)">Beginner mode: advanced targets are hidden</span>'
         : '<button class="btn btn-outline btn-sm exercise-advanced-toggle" data-action="toggle-ex-advanced" aria-expanded="false">Advanced targets & setup</button>') +
-      '<button class="btn btn-primary btn-sm" onclick="startTimer(settings.defaultRestTime || 60, $(\'exname_' + index + '\').value, ' + index + ')" style="border-radius:20px; padding:2px 12px; font-size:11px;">Rest</button>' +
+      '<button type="button" class="btn btn-outline btn-sm" data-action="workoutRest" data-row-index="' + index + '">Rest</button>' +
     '</div>' +
     '<div class="dense-col-12 exercise-advanced' + (beginnerMode ? ' hidden' : ' hidden') + '" id="exadv_' + index + '">' +
       '<div class="stat-row stat-row-dense exercise-advanced-grid">' +
@@ -529,7 +531,7 @@ function getExerciseRowHtml(index, seed, planned) {
         '<div class="form-group dense-col-3"><select id="exsetup_' + index + '">' + getSetupSelectOptions(ex.name || "") + '</select></div>' +
         '<div class="form-group dense-col-6"><input type="text" placeholder="Machine setup notes (seat/pin/grip)" id="exsetupnotes_' + index + '" value="' + escAttr(ex.machineSetupNotes || "") + '"></div>' +
       '</div>' +
-    '</div>';
+    '</div></details>';
 }
 
 function bindExerciseRowAdvancedToggle(row, index) {
@@ -1558,7 +1560,12 @@ function lockPendingWorkoutFields() {
   let pending = false;
   try { pending = !!(typeof entityFallback === "undefined" ? localStorage : entityFallback).getItem(WORKOUT_PENDING_KEY); } catch { /* storage unavailable */ }
   for (const section of $("workoutFormCard").children) {
-    if (section.id !== "saveWorkoutBtn" && !section.classList.contains("workout-draft-actions")) {
+    if (section.hasAttribute("data-workout-toolbar")) {
+      for (const control of section.children) {
+        const canLeaveOrRetry = control.id === "saveWorkoutBtn" || control.dataset.action === "workoutBack";
+        if (!canLeaveOrRetry) control.inert = pending;
+      }
+    } else if (section.id !== "saveWorkoutBtn" && !section.classList.contains("workout-draft-actions")) {
       section.inert = pending;
     }
   }
@@ -1568,6 +1575,14 @@ function lockPendingWorkoutFields() {
 function updateWorkoutDraftUi() {
   const draft = workoutDraft || readWorkoutDraft();
   $("startWorkoutLabel").textContent = draft ? "Resume workout" : "Start workout";
+  const summary = $("todayDraftSummary");
+  if (summary) {
+    const date = draft?.fields.workoutDate;
+    summary.textContent = draft
+      ? (String(draft.fields.workoutName || "").trim() || "Unfinished workout") + (validLogDate(date) ? " · " + fmtDate(date) : "")
+      : "";
+    summary.hidden = !draft;
+  }
   $("discardWorkoutBtn").classList.toggle("hidden", !draft);
   $("workoutWeightUnit").textContent = "Weights in " + (draft?.weightUnit || settings.weightUnit || "kg");
 }
@@ -1642,6 +1657,7 @@ function restoreWorkoutDraft(draft) {
   $("workoutDraftStatus").textContent = lockPendingWorkoutFields()
     ? "Retry Save to finish the pending workout."
     : draft ? "Draft saved on this device" : "";
+  if ($("workoutDetails") && $("workoutType").value === "cardio") $("workoutDetails").open = true;
   updateWorkoutDraftUi();
 }
 
@@ -1717,7 +1733,7 @@ function refreshWorkoutHistory() {
     const knownUnit = unit === "kg" || unit === "lbs";
     const hint = document.createElement("span");
     const values = setsWithValues.map(set => set.weight + (knownUnit ? " " + unit : "") + " × " + set.reps);
-    hint.textContent = "Last (" + fmtDate(session.date) + "): " + values.join(" / ") +
+    hint.textContent = fmtDate(session.date) + " · " + values.join(" / ") +
       (!Array.isArray(exercise.sets) && exercise.sets > 1 ? " · " + exercise.sets + " sets" : "") +
       (knownUnit ? "" : " · unit unrecorded");
     const targetReps = $("extargetreps_" + index).value;
@@ -1745,7 +1761,7 @@ function refreshWorkoutHistory() {
       const suggested = getSuggestedProgression(name, { ...set, weight: convertWorkoutWeight(set.weight, unit, targetUnit) });
       if (suggested) {
         const guidance = document.createElement("span");
-        guidance.className = "text-xs";
+        guidance.className = "text-xs exercise-progression";
         guidance.textContent = "Suggested progression: " + suggested.weight + " " + targetUnit + " × " + suggested.reps;
         slot.append(guidance);
       }
@@ -1966,12 +1982,19 @@ async function logWorkout() {
   if (savingWorkout) return;
   clearFormErrors();
   const name = $("workoutName").value.trim();
-  if (!name) { showFormError("workoutName", "workoutNameError"); return; }
+  if (!name) { showFormError("workoutName", "workoutNameError"); $("workoutName").focus(); return; }
   const dur = parseInt($("workoutDuration").value) || 0;
   const burned = parseInt($("workoutCalories").value) || 0;
   const distanceInput = parseFloat($("workoutDistanceKm") ? $("workoutDistanceKm").value : "") || 0;
   const paceInput = parseFloat($("workoutPaceMinKm") ? $("workoutPaceMinKm").value : "") || 0;
-  if (dur < 0 || burned < 0 || distanceInput < 0 || paceInput < 0) { showToast("Values cannot be negative", "error"); return; }
+  if (dur < 0 || burned < 0 || distanceInput < 0 || paceInput < 0) {
+    if ($("workoutDetails")) $("workoutDetails").open = true;
+    const invalidInput = [ ["workoutDuration", dur], ["workoutCalories", burned],
+      ["workoutDistanceKm", distanceInput], ["workoutPaceMinKm", paceInput] ].find(([, value]) => value < 0);
+    $(invalidInput[0]).focus();
+    showToast("Values cannot be negative", "error");
+    return;
+  }
 
   if (_gpsWatchId != null) {
     stopGpsTracking();
@@ -1980,6 +2003,7 @@ async function logWorkout() {
   const date = $("workoutDate").value;
   if (!validLogDate(date)) {
     showFormError("workoutDate", "workoutDateError");
+    $("workoutDate").focus();
     return;
   }
   captureWorkoutDraft();
@@ -2440,16 +2464,18 @@ function announceCountdownSecond(sec) {
 }
 
 function autoAdvanceToNextExercise(rowIndex) {
-  if (!settings.autoAdvance) return;
+  if (!settings.autoAdvance) return false;
   const current = Number(rowIndex || 0);
-  if (!current) return;
+  if (!current) return false;
   const nextRow = $("exrow_" + (current + 1));
-  if (!nextRow) return;
+  if (!nextRow) return false;
   const nextName = $("exname_" + (current + 1));
   if (nextName) {
     nextName.focus();
     nextName.scrollIntoView({ block: "center", behavior: "smooth" });
+    return true;
   }
+  return false;
 }
 
 function getTimerExerciseContext(nextExName, rowIndex) {
@@ -2495,6 +2521,11 @@ function renderTimerNextSet(nextExName, rowIndex) {
   const nextSetEl = $("timerNextSet");
   if (!nextSetEl) return;
   const context = getTimerExerciseContext(nextExName, rowIndex);
+  if ($("timerOverlay")?.classList.contains("training-rest")) {
+    nextSetEl.textContent = rowIndex ? context.name : "";
+    $("trainingRestTip").textContent = context.tip;
+    return;
+  }
   nextSetEl.innerHTML =
     '<div class="timer-next-head"><span class="timer-next-badge">NEXT SET</span><span class="timer-next-count">' + esc(context.setLabel) + "</span></div>" +
     '<div class="timer-next-name"><span class="material-symbols-outlined" aria-hidden="true">fitness_center</span>' + esc(context.name) + "</div>" +
@@ -2529,7 +2560,7 @@ function startTimer(seconds, nextExName, rowIndex) {
   const overlay = $("timerOverlay");
   if (overlay) {
     overlay.classList.remove("hidden");
-    document.body.classList.add("overlay-open");
+    if (!overlay.classList.contains("training-rest")) document.body.classList.add("overlay-open");
     applyTimerFocusMode(_timerRowIndex);
     renderTimerNextSet(nextExName || ($("workoutName") ? $("workoutName").value : "Next Exercise"), rowIndex);
     updateTimerLiveStats();
@@ -2609,6 +2640,7 @@ function drawTimerCanvas() {
 }
 
 function stopTimer() {
+  workoutRestTrigger = null;
   if (_timerInterval) { clearInterval(_timerInterval); _timerInterval = null; }
   _timerRemaining = 0;
   _timerTotal = 0;
@@ -2620,6 +2652,7 @@ function stopTimer() {
   const overlay = $("timerOverlay");
   if (overlay) {
     overlay.classList.add("hidden");
+    overlay.removeAttribute("aria-modal");
     document.body.classList.remove("overlay-open");
   }
 
@@ -2629,13 +2662,31 @@ function stopTimer() {
   _timerRowIndex = 0;
 }
 
+let workoutRestTrigger = null;
+
+function startManualWorkoutRest(trigger) {
+  const rowIndex = Number(trigger.dataset.rowIndex || 0);
+  openFocusedWorkoutRest(settings.defaultRestTime || 60, $("exname_" + rowIndex)?.value, rowIndex, trigger);
+}
+
+function openFocusedWorkoutRest(seconds, name, rowIndex, trigger) {
+  startTimer(seconds, name, rowIndex);
+  workoutRestTrigger = trigger;
+  const timer = $("timerOverlay");
+  if (timer && !timer.classList.contains("training-rest")) timer.setAttribute("aria-modal", "true");
+  $("skipRestBtn")?.focus();
+}
+
 function skipRest() {
+  const trigger = workoutRestTrigger;
   stopTimer();
+  if (trigger?.isConnected && trigger.getClientRects().length) trigger.focus();
   showToast("Rest skipped. Back to work!", "info");
 }
 
 function finishTimer() {
   const completedRow = _timerRowIndex;
+  const trigger = workoutRestTrigger;
   stopTimer();
   if (typeof triggerHaptic === "function") triggerHaptic("heavy");
   else if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
@@ -2645,7 +2696,7 @@ function finishTimer() {
     window.speechSynthesis.cancel();
     window.speechSynthesis.speak(goUtterance);
   }
-  autoAdvanceToNextExercise(completedRow);
+  if (!autoAdvanceToNextExercise(completedRow) && trigger?.isConnected && trigger.getClientRects().length) trigger.focus();
   showToast("Rest complete! Let's go!", "info");
 }
 
@@ -2781,6 +2832,16 @@ function refreshLog() {
 
 // ========== EVENT DELEGATION ==========
 function initLogEvents() {
+  const viewport = window.visualViewport;
+  if (viewport && $("trainingTodayDate")) {
+    const updateWorkoutViewport = () => {
+      const rootFontSize = parseFloat(getComputedStyle(document.documentElement).fontSize);
+      document.body.classList.toggle("training-viewport-short", viewport.height < rootFontSize * 36);
+    };
+    viewport.addEventListener("resize", updateWorkoutViewport);
+    updateWorkoutViewport();
+  }
+
   const panel = $("panel-log");
   if (!panel) return;
 
@@ -2793,6 +2854,28 @@ function initLogEvents() {
   const exRows = $("exerciseRows");
   exRows.setAttribute("aria-label", "Workout exercise rows");
   const workoutCard = $("workoutFormCard");
+  const details = $("workoutDetails");
+  $("timerOverlay")?.addEventListener("keydown", event => {
+    if (!workoutRestTrigger) return;
+    if (event.key === "Escape") {
+      event.preventDefault();
+      skipRest();
+    } else if (event.key === "Tab" && !event.currentTarget.classList.contains("training-rest")) {
+      event.preventDefault();
+      $("skipRestBtn")?.focus();
+    }
+  });
+  if (details) {
+    const type = $("workoutType");
+    const showCardioDetails = () => { if (type.value === "cardio") details.open = true; };
+    type.addEventListener("change", showCardioDetails);
+    const header = document.querySelector(".app > .header");
+    if (header && typeof ResizeObserver !== "undefined") {
+      new ResizeObserver(() => {
+        workoutCard.style.setProperty("--workout-header-height", header.offsetHeight + "px");
+      }).observe(header);
+    }
+  }
   const changedWorkout = () => {
     captureWorkoutDraft();
     refreshWorkoutHistory();
@@ -2814,6 +2897,7 @@ function initLogEvents() {
   window.addEventListener("storage", event => {
     if (!workoutDraftSupported() || event.key !== WORKOUT_DRAFT_KEY || savingWorkout) return;
     restoreWorkoutDraft(readWorkoutDraft());
+    if ($("panel-today")?.classList.contains("active")) refreshNextWorkout();
     if (!event.newValue) {
       refreshCommittedWorkouts().then(() => {
         refreshToday();
@@ -2837,9 +2921,23 @@ function initLogEvents() {
       else if (action === "logWorkout") logWorkout();
       else if (action === "discardWorkout") discardWorkoutDraft();
       else if (action === "useLastWorkoutSet") useLastWorkoutSet(actionEl);
+      else if (action === "chooseWorkoutExercise") openExerciseBrowserForRow(0);
       else if (action === "browseExercises") openExerciseBrowserForRow(exerciseRowCount || 0);
       else if (action === "addExerciseRow") addExerciseRow();
       else if (action === "logBody") logBody();
+      else if (action === "workoutBack") {
+        activateMainTab("today", { scroll: false });
+        window.scrollTo(0, 0);
+        ($("panel-today")?.querySelector(".btn-primary") || $("igniteSessionBtn"))?.focus();
+      }
+      else if (action === "workoutDone") {
+        const row = $("exrow_" + actionEl.dataset.rowIndex);
+        if (!completeWorkoutRow(row, actionEl)) showToast("Enter weight, reps and sets to finish this entry. Use 0 for bodyweight.", "info");
+      }
+      else if (action === "workoutRest") startManualWorkoutRest(actionEl);
+      else if (action === "workoutExerciseInfo" && typeof showExerciseDetailModal === "function") {
+        showExerciseDetailModal($("exname_" + actionEl.dataset.rowIndex).value);
+      }
       else if (action === "startTimer") startTimer(parseInt(actionEl.dataset.seconds) || 60);
       else if (action === "stopTimer") stopTimer();
       else if (action === "startGpsTracking") startGpsTracking();

@@ -426,7 +426,8 @@ function goToLogWorkout(protocol, scheduled) {
   openWorkoutDraft(protocol, scheduled);
   activateMainTab("log", { scroll: false });
   activatePanelSubTab("panel-log", "log-workout");
-  focusSoon("workoutName", 120);
+  if ($("trainingTodayDate")) $("workoutName")?.focus();
+  else focusSoon("workoutName", 120);
 }
 
 function goToLogBody() {
@@ -708,6 +709,10 @@ function handleFabAction(action) {
   else if (action === "log-body") goToLogBody();
   else if (action === "add-water") addWater(250);
 }
+
+document.querySelectorAll("[data-training-quick]").forEach(button => {
+  button.addEventListener("click", () => handleFabAction(button.dataset.trainingQuick));
+});
 
 // FAB events
 const fabBtnEl = $("fabBtn");

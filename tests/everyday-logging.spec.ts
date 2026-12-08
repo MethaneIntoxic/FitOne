@@ -236,7 +236,7 @@ test("local fallback meal batch survives quota rejection and migrates once on da
   }
 });
 
-test("Body and FAB quick logs retain chosen dates and entry units on a narrow screen", async ({ page }) => {
+test("Body and Today quick logs retain chosen dates and entry units on a narrow screen", async ({ page }) => {
   const { current, yesterday } = await dates(page);
   await page.setViewportSize({ width: 320, height: 620 });
   await page.getByRole("tab", { name: "Log", exact: true }).click();
@@ -251,16 +251,15 @@ test("Body and FAB quick logs retain chosen dates and entry units on a narrow sc
 
   await page.evaluate(() => updateSettings({ ...settings, weightUnit: "lbs" }));
   await page.getByRole("tab", { name: "Today", exact: true }).click();
-  await page.locator("#fabBtn").click();
-  await page.locator('[data-fab-action="quick-bodyweight"]').click();
+  await page.locator("#panel-today .training-more summary").click();
+  await page.getByRole("button", { name: "Quick add bodyweight" }).click();
   await expect(page.getByLabel("Weight (lbs)", { exact: true })).toBeVisible();
   await expect(page.locator("#quickBodyDate")).toHaveValue(yesterday);
   await page.locator("#quickBodyWeight").fill("160.2");
   await page.locator("#quickBodyDate").fill(current);
   await page.locator("#quickBodyForm button[type=submit]").press("Enter");
   await expect(page.locator("#quickBodyOverlay")).toBeHidden();
-  await page.locator("#fabBtn").click();
-  await page.locator('[data-fab-action="quick-food"]').click();
+  await page.getByRole("button", { name: "Quick add food" }).click();
   await page.locator("#quickFoodName").fill("Evening snack");
   await page.locator("#quickFoodCalories").fill("100");
   await page.locator("#quickFoodYesterday").click();
@@ -487,6 +486,7 @@ test("food history edits, repeats, deletes and undoes the exact typed ID", async
   await page.getByRole("button", { name: "Update Food" }).click();
   await verify([expect.objectContaining({ id: "0", date: current })]);
   await page.getByRole("tab", { name: "Today", exact: true }).click();
+  await page.locator("#panel-today .training-more summary").click();
   await page.locator("#todayFood").getByRole("button", { name: "Delete String oats" }).click();
   await confirmDelete("String oats");
   await expect.poll(async () => (await stored(page, "food")).map(row => row.id)).toEqual(["keep", 0]);

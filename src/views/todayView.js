@@ -665,7 +665,7 @@ function reorderTodayCards() {
   } else {
     order = ["readiness", "workouts", "calories", "goalRings", "water", "food", "streak", "stats", "insights", "wellness"];
   }
-  const cards = panel.querySelectorAll("[data-section]");
+  const cards = panel.querySelectorAll(panel.querySelector(".today-lower") ? ".today-lower > [data-section]" : "[data-section]");
   cards.forEach((card) => {
     const section = card.getAttribute("data-section");
     const idx = order.indexOf(section);
@@ -769,7 +769,7 @@ function refreshToday() {
     .map(
       (r) => `
     <div class="ring-item">
-      <canvas width="128" height="128" id="ring_${r.label}"></canvas>
+      ${$("macroRings").dataset.layout === "compact" ? "" : '<canvas width="128" height="128" id="ring_' + r.label + '"></canvas>'}
       <div class="ring-value">${r.val}${r.unit || ""}</div>
       <div class="ring-label">${r.label} (${r.goal}${r.unit || ""})</div>
     </div>
@@ -790,9 +790,11 @@ function refreshToday() {
   const calPct = Math.min((totals.cal / settings.calorieGoal) * 100, 100);
   $("calorieProgressBar").style.width = calPct + "%";
   if (totals.cal > settings.calorieGoal) {
-    $("calorieProgressBar").style.background = "linear-gradient(90deg, var(--red), #ff7043)";
+    $("calorieProgressBar").style.background = $("macroRings").dataset.layout === "compact"
+      ? "var(--red)" : "linear-gradient(90deg, var(--red), #ff7043)";
   } else {
-    $("calorieProgressBar").style.background = "linear-gradient(90deg, var(--accent), var(--accent2))";
+    $("calorieProgressBar").style.background = $("macroRings").dataset.layout === "compact"
+      ? "var(--log-accent)" : "linear-gradient(90deg, var(--accent), var(--accent2))";
   }
   const remaining = settings.calorieGoal - totals.cal;
   $("calorieProgressLabel").textContent = remaining >= 0 ? remaining + " calories remaining" : Math.abs(remaining) + " calories over goal";
@@ -918,6 +920,8 @@ function refreshHeaderAvatar() {
 
 // ========== W3.2 PERSONALIZED GREETING ==========
 function refreshGreeting() {
+  const date = $("trainingTodayDate");
+  if (date) date.textContent = new Intl.DateTimeFormat(undefined, { weekday: "long", month: "long", day: "numeric" }).format(new Date());
   const el = $("greetingName");
   if (!el) return;
   const name = settings.displayName || "Athlete";
@@ -930,28 +934,45 @@ function refreshNextWorkout() {
   if (!content) return;
   const protocols = loadData(KEYS.protocols).concat(window.STARTER_ROUTINES || []);
   const workouts = loadData(KEYS.workouts);
-  const scheduled = loadData(KEYS.dayPlans).filter(Boolean).map(plan => ({
+  const upcoming = loadData(KEYS.dayPlans).filter(Boolean).map(plan => ({
     id: plan.id,
     date: normalizePlanDate(plan.date || plan.dayDate || plan.scheduledDate || plan.day),
     protocol: protocols.find(protocol => protocol.id === (plan.protocolId || plan.routineId)),
   })).filter(plan => plan.protocol && validWorkoutDate(plan.date) && plan.date >= today())
     .sort((a, b) => a.date.localeCompare(b.date))
-    .find(plan => !workouts.some(workout =>
+    .filter(plan => !workouts.some(workout =>
       workout.protocolId === plan.protocol.id &&
       (workout.dayPlanId ? workout.dayPlanId === (plan.id || "dayplan|" + plan.date) && workout.scheduledDate === plan.date : workout.date === plan.date)
     ));
+  const draft = typeof readWorkoutDraft === "function" ? readWorkoutDraft() : null;
+  const matchesDraft = plan => draft?.scheduled?.id === (plan.id || "dayplan|" + plan.date) &&
+    draft.scheduled.date === plan.date && draft.fields.workoutProtocol === plan.protocol.id;
+  const scheduled = upcoming.find(plan => !matchesDraft(plan)) || upcoming[0];
+  const trainingShell = !!$("trainingTodayDate");
+  if (trainingShell) {
+    const emptyStart = $("igniteSessionBtn");
+    const nextWorkoutCard = $("nextWorkoutCard");
+    if (draft && emptyStart.previousElementSibling === nextWorkoutCard) nextWorkoutCard.before(emptyStart);
+    if (!draft && emptyStart.nextElementSibling === nextWorkoutCard) nextWorkoutCard.after(emptyStart);
+    const plannedPrimary = scheduled && !draft;
+    emptyStart.classList.toggle("btn-primary", !plannedPrimary);
+    emptyStart.classList.toggle("btn-outline", !!plannedPrimary);
+    $("startWorkoutLabel").textContent = draft ? "Resume workout" : plannedPrimary ? "Start empty workout" : "Start workout";
+  }
   $("viewAllRoutines").textContent = scheduled ? "Workout library" : "Choose a routine";
   if (!scheduled) {
     content.innerHTML = '<p class="routine-empty">No workout scheduled.</p>';
     return;
   }
+  const action = matchesDraft(scheduled) ? "" :
+    '<button type="button" class="btn ' + (trainingShell && !draft ? 'btn-primary' : 'btn-outline') + ' workout-schedule-start" data-action="startProtocol" data-protocol-id="' +
+    escAttr(scheduled.protocol.id) + '" data-plan-id="' + escAttr(scheduled.id || "dayplan|" + scheduled.date) +
+    '" data-scheduled-date="' + escAttr(scheduled.date) + '">' + ($("todayDraftSummary") ? "Start planned workout" : "Start") + "</button>";
   content.innerHTML =
     '<div class="next-workout-body next-workout-grid"><div>' +
     '<div class="next-workout-name">' + esc(scheduled.protocol.name) + '</div>' +
     '<div class="next-workout-meta">' + esc(fmtDate(scheduled.date)) + '</div></div>' +
-    '<button type="button" class="btn btn-outline btn-sm workout-schedule-start" data-action="startProtocol" data-protocol-id="' +
-    escAttr(scheduled.protocol.id) + '" data-plan-id="' + escAttr(scheduled.id || "dayplan|" + scheduled.date) +
-    '" data-scheduled-date="' + escAttr(scheduled.date) + '">Start</button></div>';
+    action + "</div>";
 }
 
 // ========== W3.6 BOTTOM STATS ==========

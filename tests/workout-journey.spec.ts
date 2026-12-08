@@ -20,6 +20,22 @@ async function openFitOne(page: Page) {
   await page.evaluate(() => entityStoreReady);
 }
 
+async function openWorkoutDetails(page: Page) {
+  const details = page.locator("#workoutDetails");
+  if ((await details.getAttribute("open")) === null) await details.locator("summary").click();
+}
+
+async function returnToToday(page: Page) {
+  const back = page.getByRole("button", { name: "Back to Today" });
+  if (await back.isVisible()) await back.click();
+  else await page.getByRole("tab", { name: "Today", exact: true }).click();
+}
+
+async function openMoreToday(page: Page) {
+  const details = page.locator("#panel-today .training-more");
+  if ((await details.getAttribute("open")) === null) await details.locator("summary").click();
+}
+
 test("starts a planned workout, applies comparable targets, resumes offline and commits once", async ({ page, context }) => {
   await openFitOne(page);
   const dates = await page.evaluate(() => {
@@ -39,7 +55,7 @@ test("starts a planned workout, applies comparable targets, resumes offline and 
   });
   await page.reload();
   await expect(page.locator("#nextWorkoutContent")).toContainText("Smith session");
-  await page.locator("#nextWorkoutContent").getByRole("button", { name: "Start", exact: true }).press("Enter");
+  await page.locator("#nextWorkoutContent").getByRole("button", { name: "Start planned workout", exact: true }).press("Enter");
   await expect(page.locator("#workoutName")).toHaveValue("Smith session");
   await page.locator("#workoutDate").fill(dates.yesterday);
   await expect(page.locator("#exprg_1")).toContainText("110 lbs × 8");
@@ -50,12 +66,14 @@ test("starts a planned workout, applies comparable targets, resumes offline and 
   await expect(page.locator("#exreps_1")).toHaveValue("");
   await page.locator("#exwt_1").fill("50");
   await page.locator("#exreps_1").fill("8");
+  await openWorkoutDetails(page);
   await page.locator("#workoutNotes").fill("Keep my notes");
+  await openWorkoutDetails(page);
   await page.locator('[data-action="addExerciseRow"]').click();
   await page.locator("#exname_2").fill("Accessory lift");
   await expect(page.locator("#workoutDraftStatus")).toContainText("Draft saved");
 
-  await page.getByRole("tab", { name: "Today", exact: true }).click();
+  await page.getByRole("button", { name: "Back to Today" }).click();
   await expect(page.getByRole("button", { name: "Resume workout" })).toBeInViewport();
   await page.waitForFunction(() => !!navigator.serviceWorker.controller);
   const mirror = await context.newPage();
@@ -86,7 +104,7 @@ test("starts a planned workout, applies comparable targets, resumes offline and 
   })]);
   expect(saved.sets).toHaveLength(2);
   expect(saved.sets.every(row => row.workout_id === saved.workouts[0].id)).toBe(true);
-  await page.getByRole("tab", { name: "Today", exact: true }).click();
+  await returnToToday(page);
   await expect(page.getByRole("button", { name: "Start workout" })).toBeVisible();
   await expect(page.locator("#nextWorkoutContent")).toContainText("No workout scheduled");
 });
@@ -105,6 +123,7 @@ test("keeps a date error and retries a partial local-storage save using the same
   await openFitOne(page);
   await page.getByRole("button", { name: "Start workout" }).click();
   await page.locator("#workoutName").fill("Fallback ride");
+  await openWorkoutDetails(page);
   await page.locator("#workoutType").selectOption("cardio");
   await page.locator("#workoutDuration").fill("25");
   await page.locator('[data-action="addExerciseRow"]').click();
@@ -120,8 +139,10 @@ test("keeps a date error and retries a partial local-storage save using the same
   await expect(page.locator("#workoutDraftStatus")).toContainText("could not be saved");
   expect(await page.evaluate(() => loadData(KEYS.workouts))).toHaveLength(0);
   const draftId = await page.evaluate(() => JSON.parse(localStorage.getItem("ft_workout_draft_v1")!).id);
+  await page.getByRole("button", { name: "Back to Today" }).click();
+  await expect(page.getByRole("button", { name: "Resume workout" })).toBeVisible();
   await page.reload();
-  await page.getByRole("tab", { name: "Today", exact: true }).click();
+  await returnToToday(page);
   await page.getByRole("button", { name: "Resume workout" }).click();
   await expect(page.locator("#workoutName")).toHaveValue("Fallback ride");
   await page.evaluate(() => localStorage.removeItem("review-fail-write"));
@@ -142,17 +163,17 @@ test("Today shortcuts open their forms and discarding clears the unfinished draf
   await openFitOne(page);
   await page.getByRole("button", { name: "Log food", exact: true }).first().press("Enter");
   await expect(page.locator("#foodName")).toBeFocused();
-  await page.getByRole("tab", { name: "Today", exact: true }).click();
+  await returnToToday(page);
   await page.getByRole("button", { name: "Log weight", exact: true }).press("Enter");
   await expect(page.locator("#bodyWeight")).toBeFocused();
-  await page.getByRole("tab", { name: "Today", exact: true }).click();
+  await returnToToday(page);
   await page.getByRole("button", { name: "Start workout" }).click();
   await page.locator("#workoutName").fill("Discard this workout");
   await page.getByRole("button", { name: "Discard draft" }).click();
   await expect(page.locator("#confirmCancel")).toBeFocused();
   await page.locator("#confirmOk").click();
   await expect(page.locator("#workoutName")).toHaveValue("");
-  await page.getByRole("tab", { name: "Today", exact: true }).click();
+  await returnToToday(page);
   await expect(page.getByRole("button", { name: "Start workout" })).toBeVisible();
 });
 
@@ -171,6 +192,7 @@ test("legacy weight requires a unit choice and targets remain separate from actu
   }));
   expect(records).toContainEqual(expect.objectContaining({ type: "WEIGHT PR", value: 120 }));
   await page.getByRole("button", { name: "Start workout" }).click();
+  await openWorkoutDetails(page);
   await page.locator('[data-action="addExerciseRow"]').click();
   await page.locator("#exname_1").fill("Smith bench");
   await page.locator("#exname_1").press("Tab");
@@ -191,7 +213,7 @@ declare function refreshCommittedWorkouts(): Promise<void>;
 declare function checkWorkoutForPRs(exercises: unknown[], date: string, exclude: string, unit: string): unknown[];
 
 async function startNamedWorkout(page: Page, name: string) {
-  await page.getByRole("tab", { name: "Today", exact: true }).press("Enter");
+  await returnToToday(page);
   await page.getByRole("button", { name: "Start workout", exact: true }).press("Enter");
   await expect(page.locator("#workoutName")).toBeFocused();
   await page.locator("#workoutName").fill(name);
@@ -231,6 +253,7 @@ test("recovers a confirmed fallback save when IndexedDB returns, even after a fa
   await page.reload();
   await page.evaluate(() => entityStoreReady);
   await startNamedWorkout(page, "Outage ride");
+  await openWorkoutDetails(page);
   await page.locator("#workoutType").selectOption("cardio");
   await page.locator("#workoutDuration").fill("10");
   await page.locator("#saveWorkoutBtn").press("Enter");
@@ -259,8 +282,10 @@ test("confirming an old workout deletion preserves another tab's save and suppor
   await startNamedWorkout(page, "Old session");
   await page.locator("#saveWorkoutBtn").press("Enter");
   await expectDurableWorkouts(page, ["Old session"]);
+  await page.locator("#pwDoneBtn").click();
   const mirror = await context.newPage();
   await openFitOne(mirror);
+  await openMoreToday(mirror);
   await mirror.locator("#panel-today [data-delete-workout]").press("Enter");
   await expect(mirror.locator(".confirm-message")).toContainText("Old session");
   await startNamedWorkout(page, "New session");
@@ -331,19 +356,21 @@ test("deleted history is removed when returning to a draft and rechecked before 
     await refreshCommittedWorkouts();
   });
   await startNamedWorkout(page, "Draft");
+  await openWorkoutDetails(page);
   await page.locator('[data-action="addExerciseRow"]').press("Enter");
   await page.locator("#exname_1").fill("Smith bench");
   await page.locator("#exname_1").press("Tab");
   await expect(page.locator("#exprg_1")).toContainText("55 kg × 9");
   const mirror = await context.newPage();
   await openFitOne(mirror);
+  await openMoreToday(mirror);
   await todayWorkoutDelete(mirror, "history").press("Enter");
   await mirror.locator("#confirmOk").press("Enter");
   await expectDurableWorkouts(mirror, []);
   await page.getByRole("button", { name: "Use last", exact: true }).press("Enter");
   await expect(page.locator("#exprg_1")).toContainText("No comparable set history");
   await expect(page.locator("#extargetwt_1")).toHaveValue("");
-  await page.getByRole("tab", { name: "Today", exact: true }).press("Enter");
+  await page.getByRole("button", { name: "Back to Today" }).press("Enter");
   await page.getByRole("button", { name: "Resume workout" }).press("Enter");
   await expect(page.locator("#exprg_1")).toContainText("No comparable set history");
 });
@@ -361,6 +388,7 @@ test("an aborted IndexedDB workout write leaves no linked rows and retry writes 
   });
   await openFitOne(page);
   await startNamedWorkout(page, "Atomic ride");
+  await openWorkoutDetails(page);
   await page.locator("#workoutType").selectOption("cardio");
   await page.locator("#workoutDuration").fill("25");
   await page.locator('[data-action="addExerciseRow"]').press("Enter");
@@ -394,8 +422,10 @@ test("a failed fallback delete preserves the only copy through reload and Indexe
   await startNamedWorkout(page, "Only fallback copy");
   await page.locator("#saveWorkoutBtn").press("Enter");
   await expect.poll(() => page.evaluate(() => localStorage.getItem("ft_storage_v2:ft_workouts"))).toContain("Only fallback copy");
-  await page.getByRole("tab", { name: "Today", exact: true }).press("Enter");
+  await page.locator("#pwDoneBtn").click();
+  await returnToToday(page);
   const id = await page.evaluate(() => loadData(KEYS.workouts)[0].id);
+  await openMoreToday(page);
   await todayWorkoutDelete(page, id).press("Enter");
   // Fail the old implementation's second write and the fixed version's only write.
   await page.evaluate(() => {
@@ -414,6 +444,7 @@ test("a failed fallback delete preserves the only copy through reload and Indexe
   ])).toEqual([null, null]);
   await page.reload();
   await page.evaluate(() => entityStoreReady);
+  await openMoreToday(page);
   await expect(todayWorkoutDelete(page, id)).toBeVisible();
   // Also recover from the orphan deletion marker the previous build could leave.
   await page.evaluate(id => {
@@ -463,18 +494,21 @@ test("fallback Delete and Undo survive write failures and interrupted reconcilia
     await page.locator("#saveWorkoutBtn").press("Enter");
     await expect.poll(() => page.evaluate(() => localStorage.getItem("ft_storage_v2:ft_workouts"))).toContain(name);
     await expect.poll(() => page.evaluate(() => localStorage.getItem("ft_workout_draft_v1"))).toBeNull();
+    await page.locator("#pwDoneBtn").click();
   }
   await page.reload();
   await page.evaluate(() => entityStoreReady);
-  await page.getByRole("tab", { name: "Today", exact: true }).press("Enter");
+  await returnToToday(page);
   const id = await page.evaluate(() => loadData(KEYS.workouts)[0].id);
   const removeWorkout = async () => {
+    await openMoreToday(page);
     await todayWorkoutDelete(page, id).press("Enter");
     await page.locator("#confirmOk").click();
     await expect(todayWorkoutDelete(page, id)).toHaveCount(0);
   };
   const undo = page.locator(".toast-undo").getByRole("button", { name: "Undo" });
   await page.evaluate(() => localStorage.setItem("test-fail-change", "1"));
+  await openMoreToday(page);
   await todayWorkoutDelete(page, id).press("Enter");
   await page.locator("#confirmOk").click();
   await expect(page.getByText("Workout could not be deleted.", { exact: true })).toBeVisible();
@@ -522,7 +556,8 @@ test("fallback Delete and Undo survive write failures and interrupted reconcilia
   await expect.poll(() => page.evaluate(() => localStorage.getItem("ft_workout_draft_v1"))).toBeNull();
   await page.reload();
   await page.evaluate(() => entityStoreReady);
-  await page.getByRole("tab", { name: "Today", exact: true }).press("Enter");
+  await returnToToday(page);
+  await openMoreToday(page);
   await page.locator("#panel-today [data-delete-workout]").press("Enter");
   await page.locator("#confirmOk").click();
   await expect(page.locator("#panel-today [data-delete-workout]")).toHaveCount(0);
@@ -575,7 +610,8 @@ test("workout history and activity feed keep typed detail, delete and undo targe
   await expect(page.locator("#confirmOk")).toHaveCount(0);
   await page.locator(".toast-undo").getByRole("button", { name: "Undo" }).click();
   await expectDurableWorkouts(page, ["Numeric workout", "String workout", "Unrelated workout"]);
-  await page.getByRole("tab", { name: "Today", exact: true }).click();
+  await returnToToday(page);
+  await openMoreToday(page);
   await todayWorkoutDelete(page, "0").click();
   await expect(page.locator(".confirm-message")).toContainText("String workout");
   await page.locator("#confirmOk").click();

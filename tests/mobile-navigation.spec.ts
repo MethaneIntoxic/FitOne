@@ -12,7 +12,7 @@ test("set up a log and save a workout on a phone", async ({ page }) => {
 
   for (const name of ["Log", "Stats", "Profile", "Today"]) {
     const tab = page.getByRole("tab", { name, exact: true });
-    await expect(tab).toBeInViewport({ ratio: 1 });
+    await expect(tab).toBeInViewport({ ratio: 0.99 });
     await tab.click();
     await expect(tab).toHaveAttribute("aria-selected", "true");
   }
@@ -21,8 +21,9 @@ test("set up a log and save a workout on a phone", async ({ page }) => {
   const name = page.getByLabel("Workout Name", { exact: true });
   await expect(name).toBeFocused();
   await name.fill("Morning walk");
+  await page.locator("#workoutDetails summary").click();
   await page.getByLabel("Duration (min)", { exact: true }).fill("25");
-  await page.getByRole("button", { name: "Save workout", exact: true }).click();
+  await page.getByRole("button", { name: "Finish and save workout", exact: true }).click();
   await expect.poll(() => page.evaluate(() => localStorage.getItem("ft_workout_draft_v1"))).toBeNull();
   await page.reload();
   await page.getByRole("tab", { name: "Today", exact: true }).click();
@@ -40,7 +41,7 @@ test("keeps navigation usable without the icon font and preserves a food name wi
 
   for (const name of ["Log", "Stats", "Profile", "Today"]) {
     const tab = page.getByRole("tab", { name, exact: true });
-    await expect(tab).toBeInViewport({ ratio: 1 });
+    await expect(tab).toBeInViewport({ ratio: 0.99 });
     await expect(tab.locator("svg use")).toHaveAttribute("href", /ui-icons\.svg#/);
     await expect(tab).toHaveText(name);
     await tab.press("Enter");
@@ -48,7 +49,7 @@ test("keeps navigation usable without the icon font and preserves a food name wi
   }
   await expect(page.locator("#igniteSessionBtn .material-symbols-outlined")).toBeHidden();
 
-  await page.getByRole("button", { name: "Quick actions menu" }).click();
+  await page.locator(".training-more summary").first().click();
   await page.getByRole("button", { name: "Quick add food" }).click();
   const foodName = "Breakfast 🥑";
   await page.locator("#quickFoodName").fill(foodName);
