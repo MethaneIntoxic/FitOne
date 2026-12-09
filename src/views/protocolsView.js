@@ -852,7 +852,7 @@ function getRoutineById(id) {
   return routine || null;
 }
 
-function openRoutineDetail(id) {
+function openRoutineDetail(id, opener = document.activeElement) {
   const routine = getRoutineById(id);
   if (!routine) return;
 
@@ -899,7 +899,7 @@ function openRoutineDetail(id) {
       const exBtn = e.target.closest("[data-open-exercise-detail]");
       if (exBtn) {
         const exName = exBtn.dataset.openExerciseDetail;
-        if (typeof showExerciseDetailModal === "function") showExerciseDetailModal(exName);
+        if (typeof showExerciseDetailModal === "function") showExerciseDetailModal(exName, opener);
         return;
       }
       const startBtn = e.target.closest("[data-start-routine]");

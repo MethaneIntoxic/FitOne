@@ -382,7 +382,7 @@
       btn.addEventListener("click", function () {
         const nextRange = btn.getAttribute("data-dd-range") || "3m";
         if (nextRange === state.range) return;
-        window.showDeepDiveModal(state.exerciseName, { range: nextRange, series: state.series });
+        window.showDeepDiveModal(state.exerciseName, { range: nextRange, series: state.series, opener: state.opener });
       });
     });
 
@@ -413,12 +413,17 @@
 
     const state = {
       exerciseName: clean,
+      opener: opts.opener,
       range: range,
       sessions: sessions,
       series: Object.assign({ est1rm: true, peak: true, volume: true }, opts.series || {}),
     };
 
     $("modalContainer").innerHTML = renderDeepDiveShell(clean, sessions, state);
+    if (state.opener) {
+      const overlay = $("deepDiveOverlay");
+      manageModalFocus(overlay.querySelector("[role=dialog]"), state.opener, $("deepDiveBack"));
+    }
     bindDeepDiveHandlers(state);
   };
 })();
