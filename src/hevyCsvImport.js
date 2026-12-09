@@ -83,6 +83,13 @@ const HevyCsv = (() => {
     return { wall, offsetMinutes, local: date.toISOString().slice(0, 19) };
   }
 
+  function makeFormatter(zone) {
+    return zone ? new Intl.DateTimeFormat("en-GB", {
+      timeZone: zone, year: "numeric", month: "numeric", day: "numeric", hour: "numeric",
+      minute: "numeric", second: "numeric", hourCycle: "h23",
+    }) : null;
+  }
+
   function resolveTime(time, formatter) {
     if (time.offsetMinutes !== null) return time.wall - time.offsetMinutes * 60000;
     if (!formatter) throw new Error("Confirm the source timezone for times without an offset.");
@@ -122,6 +129,43 @@ const HevyCsv = (() => {
     return [...new Uint8Array(digest)].map(value => value.toString(16).padStart(2, "0")).join("");
   }
 
+  // Match a complete recurrence of structured blocks, including set positions.
+  // Equal loads at new positions and an isolated repeated exercise are valid.
+  function repeatsWholeSession(blocks) {
+    if (blocks.length < 2) return false;
+    const signatures = blocks.map(block => JSON.stringify(block));
+    const prefix = new Uint32Array(blocks.length);
+    for (let i = 1; i < blocks.length; i++) {
+      let matched = prefix[i - 1];
+      while (matched && signatures[matched] !== signatures[i]) matched = prefix[matched - 1];
+      if (signatures[matched] === signatures[i]) matched++;
+      prefix[i] = matched;
+    }
+    const length = blocks.length - prefix[blocks.length - 1];
+    return length < blocks.length && blocks.length % length === 0;
+  }
+
+  async function buildRecord(source, zone, timestamp, end) {
+    const digest = await fingerprint(source);
+    const id = "import-hevy-v1-" + digest;
+    const exercises = source.blocks.map((block, blockIndex) => ({
+      name: block.name, notes: block.notes, supersetId: block.superset,
+      isAssistedBodyweight: ["Pull Up (Assisted)", "Pull Up (Assisted; Machine)", "Dip (Assisted)"].includes(block.name),
+      sets: block.sets.map(([sourceIndex, type, weight, reps, distance, durationSeconds, rpe], setIndex) => ({
+        id: id + ":" + blockIndex + ":" + setIndex, sourceIndex, type,
+        weight: weight === null ? null : weight * (source.weightUnit === "lbs" ? 0.45359237 : 1),
+        reps, rpe, distanceKm: distance === null ? null : distance * (source.distanceUnit === "mi" ? 1.609344 : 1),
+        durationSeconds,
+      })),
+    }));
+    return {
+      id, timestamp, date: source.start.slice(0, 10), name: source.title, type: "other",
+      duration: end === null ? null : (end - timestamp) / 60000, weightUnit: "kg",
+      notes: source.notes, exercises, importSource: { kind: "hevy-csv", version: 1, fingerprint: digest,
+        sessionKey: JSON.stringify([source.start, source.startOffset, source.title]), zone: zone || null, endTimestamp: end, source },
+    };
+  }
+
   async function parse(text, { zone = "" } = {}) {
     const rows = csv(text);
     const header = rows.shift();
@@ -136,10 +180,7 @@ const HevyCsv = (() => {
     }
     const weightUnit = headers.includes("weight_lbs") ? "lbs" : headers.includes("weight_kg") ? "kg" : null;
     const distanceUnit = headers.includes("distance_miles") ? "mi" : headers.includes("distance_km") ? "km" : null;
-    const formatter = zone ? new Intl.DateTimeFormat("en-GB", {
-      timeZone: zone, year: "numeric", month: "numeric", day: "numeric", hour: "numeric",
-      minute: "numeric", second: "numeric", hourCycle: "h23",
-    }) : null;
+    const formatter = makeFormatter(zone);
     const groups = new Map();
     let lastKey;
     for (const { line, fields } of rows) {
@@ -203,24 +244,10 @@ const HevyCsv = (() => {
           end: group.end?.local ?? null, endOffset: group.end?.offsetMinutes ?? null,
           notes: group.notes, weightUnit, distanceUnit, blocks: group.blocks,
         };
-        const digest = await fingerprint(source);
-        const id = "import-hevy-v1-" + digest;
-        const exercises = group.blocks.map((block, blockIndex) => ({
-          name: block.name, notes: block.notes, supersetId: block.superset,
-          isAssistedBodyweight: ["Pull Up (Assisted)", "Pull Up (Assisted; Machine)", "Dip (Assisted)"].includes(block.name),
-          sets: block.sets.map(([sourceIndex, type, weight, reps, distance, durationSeconds, rpe], setIndex) => ({
-            id: id + ":" + blockIndex + ":" + setIndex, sourceIndex, type,
-            weight: weight === null ? null : weight * (weightUnit === "lbs" ? 0.45359237 : 1),
-            reps, rpe, distanceKm: distance === null ? null : distance * (distanceUnit === "mi" ? 1.609344 : 1),
-            durationSeconds,
-          })),
-        }));
-        group.record = {
-          id, timestamp, date: group.start.local.slice(0, 10), name: group.title, type: "other",
-          duration: end === null ? null : (end - timestamp) / 60000, weightUnit: "kg",
-          notes: group.notes, exercises, importSource: { kind: "hevy-csv", version: 1, fingerprint: digest,
-            sessionKey: group.key, zone: zone || null, endTimestamp: end, source },
-        };
+        if (repeatsWholeSession(source.blocks)) {
+          throw new Error("Repeated session blocks are ambiguous. Review the original Hevy export before importing this workout.");
+        }
+        group.record = await buildRecord(source, zone, timestamp, end);
       } catch (error) { group.errors.push({ line: group.rows[0], reason: error.message }); }
     }));
     for (const group of groups.values()) {
@@ -256,39 +283,70 @@ const HevyCsv = (() => {
   }
 
   async function rebuildBackup(record) {
-    const provenance = record.importSource;
-    if (!isHevy(record) || !provenance.source || !Array.isArray(provenance.source.blocks)) {
-      throw new Error("Incomplete Hevy workout backup.");
-    }
-    const source = provenance.source;
-    const colWeight = source.weightUnit === "lbs" ? "weight_lbs" : "weight_kg";
-    const colDistance = source.distanceUnit === "mi" ? "distance_miles" : "distance_km";
-    const fields = [...REQUIRED, "end_time", "description", "exercise_notes", "superset_id", "reps", "duration_seconds", "rpe"];
-    if (source.weightUnit) fields.push(colWeight);
-    if (source.distanceUnit) fields.push(colDistance);
-    const time = (local, offset) => {
-      if (!local || offset === null) return local;
-      if (!Number.isInteger(offset)) throw new Error("Invalid Hevy backup offset.");
-      const abs = Math.abs(offset);
-      const pad = n => String(n).padStart(2, "0");
-      return local + (offset < 0 ? "-" : "+") + pad(Math.floor(abs / 60)) + ":" + pad(abs % 60);
+    const provenance = record?.importSource;
+    const source = provenance?.source;
+    const invalid = () => { throw new Error("Invalid Hevy workout backup."); };
+    if (!isHevy(record) || !source || !Array.isArray(source.blocks) ||
+        !source.blocks.length || source.blocks.length > MAX_ROWS) invalid();
+
+    // The CSV cap applies to an external file. Here the source is already
+    // structured, so bound its fields, total text, and number of sets directly.
+    let textLength = 0, setCount = 0;
+    const text = (value, limit, required = false) => {
+      if (typeof value !== "string" || value.length > limit ||
+          /[\u0000\uFFFD\r]/.test(value) || (required && !value.trim())) invalid();
+      textLength += value.length;
+      if (textLength > MAX_BYTES) invalid();
+      return value;
     };
-    const lines = [fields.join(",")];
-    for (const block of source.blocks) {
-      if (!block || !Array.isArray(block.sets)) throw new Error("Invalid Hevy backup exercises.");
-      for (const [index, type, weight, reps, distance, duration, rpe] of block.sets) {
-        const row = {
-          title: source.title, start_time: time(source.start, source.startOffset),
-          end_time: time(source.end, source.endOffset), description: source.notes, exercise_title: block.name,
-          exercise_notes: block.notes, superset_id: block.superset, set_index: index, set_type: type,
-          reps, duration_seconds: duration, rpe, [colWeight]: weight, [colDistance]: distance,
-        };
-        lines.push(fields.map(key => '"' + String(row[key] ?? "").replaceAll('"', '""') + '"').join(","));
-      }
-    }
-    const result = await parse(lines.join("\n"), { zone: provenance.zone || "" });
-    if (result.candidates.length !== 1 || result.invalid.length) throw new Error("Invalid Hevy workout backup.");
-    return result.candidates[0];
+    const measure = (value, integer = false, min = 0, max = 1e9) => {
+      if (value === null) return null;
+      if (!Number.isFinite(value) || value < min || value > max ||
+          (integer && !Number.isSafeInteger(value))) invalid();
+      return value;
+    };
+    const time = (local, offset) => {
+      const parsed = parseTime(text(local, 19, true));
+      if (parsed.local !== local || (offset !== null &&
+          (!Number.isInteger(offset) || Math.abs(offset) > 1439))) invalid();
+      return { ...parsed, offsetMinutes: offset };
+    };
+    const title = text(source.title, 300, true);
+    const start = time(source.start, source.startOffset);
+    const end = source.end === null && source.endOffset === null ? null : time(source.end, source.endOffset);
+    const notes = text(source.notes, 16384);
+    const { weightUnit, distanceUnit } = source;
+    if (![null, "kg", "lbs"].includes(weightUnit) || ![null, "km", "mi"].includes(distanceUnit)) invalid();
+    const zone = provenance.zone === null ? null : text(provenance.zone, 255, true);
+    const formatter = makeFormatter(zone);
+    const timestamp = resolveTime(start, formatter);
+    const endTimestamp = end ? resolveTime(end, formatter) : null;
+    if (endTimestamp !== null && endTimestamp < timestamp) invalid();
+
+    const blocks = source.blocks.map(block => {
+      if (!block || !Array.isArray(block.sets) || !block.sets.length) invalid();
+      setCount += block.sets.length;
+      if (setCount > MAX_ROWS) invalid();
+      const name = text(block.name, 300, true);
+      const blockNotes = text(block.notes, 16384);
+      const superset = measure(block.superset, true);
+      let previous = -1;
+      const sets = block.sets.map(set => {
+        if (!Array.isArray(set) || set.length !== 7) invalid();
+        const [index, type, weight, reps, distance, seconds, rpe] = set;
+        if (measure(index, true) === null || index <= previous || !TYPES.has(type) ||
+            (!weightUnit && weight !== null) || (!distanceUnit && distance !== null)) invalid();
+        previous = index;
+        if (!(measure(reps, true) > 0 || measure(seconds) > 0 || measure(distance) > 0)) invalid();
+        return [index, type, measure(weight), measure(reps, true), measure(distance), measure(seconds), measure(rpe, false, 6, 10)];
+      });
+      return { name, notes: blockNotes, superset, sets };
+    });
+    return buildRecord({
+      title, start: start.local, startOffset: start.offsetMinutes,
+      end: end?.local ?? null, endOffset: end?.offsetMinutes ?? null,
+      notes, weightUnit, distanceUnit, blocks,
+    }, zone, timestamp, endTimestamp);
   }
 
   function knownExternalLoad(exercise) {
