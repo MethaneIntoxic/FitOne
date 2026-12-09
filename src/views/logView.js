@@ -2763,7 +2763,7 @@ function buildRecentWorkoutItemHtml(w) {
     '<span class="list-item-sub">' + fmtDate(w.date) + ' · ' + esc(w.type) + ' · ' + (w.duration || 0) + ' min' +
     (time ? ' · ' + esc(time) : '') + ' · ' + (w.caloriesBurned || 0) + ' cal</span>' +
     '</button><button type="button" class="btn-delete" data-delete-workout="' + targetId +
-    '" aria-label="Delete ' + escAttr(w.name || "workout") + '"><svg class="app-icon" aria-hidden="true" focusable="false"><use href="assets/ui-icons.svg#close"></use></svg></button>' +
+    '" aria-label="Delete ' + escAttr(w.name || "workout") + '"><svg class="app-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m6 6 12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>' +
     '<div class="workout-history-preview">' + setPreview + targetHints + '</div></div>';
 }
 

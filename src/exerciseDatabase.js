@@ -563,7 +563,7 @@ window.showExerciseBrowserModal = function (rowIndex) {
       '<div class="modal exercise-browser-modal" role="dialog" aria-label="Exercise browser">' +
         '<div class="modal-title">' +
           '<span>Exercise Browser</span>' +
-          '<button class="modal-close" id="exerciseBrowserClose" aria-label="Close"><svg class="app-icon" aria-hidden="true" focusable="false"><use href="assets/ui-icons.svg#close"></use></svg></button>' +
+          '<button class="modal-close" id="exerciseBrowserClose" aria-label="Close"><svg class="app-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m6 6 12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>' +
         '</div>' +
         '<div class="text-xs mb-8 exercise-browser-hint">Pick a muscle group, then insert an exercise into the current row.</div>' +
         '<div class="exercise-browser-toolbar">' +
