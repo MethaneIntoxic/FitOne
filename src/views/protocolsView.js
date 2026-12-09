@@ -585,9 +585,8 @@ function renderProtocolBuilderEmptyState() {
     const empty = document.createElement("div");
     empty.className = "proto-empty-state";
     empty.innerHTML =
-      '' +
       '<h4 class="proto-empty-title">No exercises yet</h4>' +
-      '<p class="proto-empty-desc">Design a precision workout template tailored for peak performance. Start by adding your first exercise below.</p>';
+      '<p class="proto-empty-desc">Add exercises to build this routine.</p>';
     container.appendChild(empty);
     return;
   }

@@ -11,7 +11,7 @@
 .training-wordmark > span { color: var(--log-accent); }
 .training-session-bar .training-wordmark { margin-inline-start: 8px; }
 
-body:has(#panel-today.active, #panel-analytics.active, #panel-log.active #log-workout.active, #panel-log[data-training-log].active > :is(#log-food, #log-body).active, #panel-settings[data-training-profile].active, #panel-protocols.active, #workoutDetailOverlay, #postWorkoutOverlay:not(.hidden), .workout-owned-guide) {
+body:has(#panel-today.active, #panel-analytics.active, #panel-log.active #log-workout.active, #panel-log[data-training-log].active > :is(#log-food, #log-body).active, #panel-settings[data-training-profile].active, #panel-protocols.active, #workoutDetailOverlay, #postWorkoutOverlay:not(.hidden), #prModalOverlay, .workout-owned-guide) {
   --log-paper: #faf9f6;
   --proof-ink: #211f1b;
   --proof-ivory: #f4f0e8;
@@ -27,7 +27,7 @@ body:has(#panel-today.active, #panel-analytics.active, #panel-log.active #log-wo
   --log-on-accent: var(--log-custom-on-fill, #fff);
   background: var(--log-paper);
 }
-[data-theme]:not([data-theme="light"]) body:has(#panel-today.active, #panel-analytics.active, #panel-log.active #log-workout.active, #panel-log[data-training-log].active > :is(#log-food, #log-body).active, #panel-settings[data-training-profile].active, #panel-protocols.active, #workoutDetailOverlay, #postWorkoutOverlay:not(.hidden), .workout-owned-guide) {
+[data-theme]:not([data-theme="light"]) body:has(#panel-today.active, #panel-analytics.active, #panel-log.active #log-workout.active, #panel-log[data-training-log].active > :is(#log-food, #log-body).active, #panel-settings[data-training-profile].active, #panel-protocols.active, #workoutDetailOverlay, #postWorkoutOverlay:not(.hidden), #prModalOverlay, .workout-owned-guide) {
   --log-paper: #151513;
   --proof-ink: #3b302b;
   --proof-ember: var(--log-custom-accent, #ff7855);
@@ -713,7 +713,7 @@ body:has(#panel-log[data-training-log].active > :is(#log-food, #log-body).active
 }
 
 /* The workout journey shares the logger's palette, including overlays outside the panel. */
-:is(#panel-protocols, #exerciseBrowserOverlay, #routineDetailOverlay, #protoModalOverlay,
+:is(#panel-protocols, #exerciseBrowserOverlay, #routineDetailOverlay, #protoModalOverlay, #prModalOverlay,
     .workout-owned-guide, #postWorkoutOverlay, #workoutDetailOverlay) {
   --text: var(--log-text);
   --text1: var(--log-text);
@@ -734,7 +734,7 @@ body:has(#panel-log[data-training-log].active > :is(#log-food, #log-body).active
   color: var(--log-text);
   font-family: system-ui, sans-serif;
 }
-:is(#panel-protocols, #exerciseBrowserOverlay, #routineDetailOverlay, #protoModalOverlay,
+:is(#panel-protocols, #exerciseBrowserOverlay, #routineDetailOverlay, #protoModalOverlay, #prModalOverlay,
     .workout-owned-guide, #postWorkoutOverlay, #workoutDetailOverlay)
   :is(h2, h3, .modal-title, .card-title, .section-label, .pw-section-title, .workout-detail-section-title) {
   color: var(--log-text);
@@ -743,7 +743,7 @@ body:has(#panel-log[data-training-log].active > :is(#log-food, #log-body).active
   letter-spacing: normal;
   overflow-wrap: anywhere;
 }
-:is(#panel-protocols, #exerciseBrowserOverlay, #routineDetailOverlay, #protoModalOverlay,
+:is(#panel-protocols, #exerciseBrowserOverlay, #routineDetailOverlay, #protoModalOverlay, #prModalOverlay,
     .workout-owned-guide, #postWorkoutOverlay, #workoutDetailOverlay)
   :is(.btn, .sub-tab, .filter-chip, .exercise-detail-start-btn, .exercise-detail-secondary-btn) {
   min-width: 0;
@@ -760,20 +760,20 @@ body:has(#panel-log[data-training-log].active > :is(#log-food, #log-body).active
   white-space: normal;
   overflow-wrap: anywhere;
 }
-:is(#panel-protocols, #exerciseBrowserOverlay, #routineDetailOverlay, #protoModalOverlay,
+:is(#panel-protocols, #exerciseBrowserOverlay, #routineDetailOverlay, #protoModalOverlay, #prModalOverlay,
     .workout-owned-guide, #postWorkoutOverlay, #workoutDetailOverlay)
   :is(.btn-primary, .sub-tab.active, .filter-chip.active, .exercise-detail-start-btn) {
   background: var(--proof-ember);
   color: var(--proof-on-ember);
 }
-:is(#panel-protocols, #exerciseBrowserOverlay, #routineDetailOverlay, #protoModalOverlay,
+:is(#panel-protocols, #exerciseBrowserOverlay, #routineDetailOverlay, #protoModalOverlay, #prModalOverlay,
     .workout-owned-guide, #postWorkoutOverlay, #workoutDetailOverlay) :focus-visible,
 #log-workout :is(.workout-history-open, .workout-history-row .btn-delete):focus-visible {
   outline: 2px solid var(--log-text);
   outline-offset: 2px;
   box-shadow: 0 0 0 2px var(--log-paper);
 }
-:is(#panel-protocols, #exerciseBrowserOverlay, #routineDetailOverlay, #protoModalOverlay,
+:is(#panel-protocols, #exerciseBrowserOverlay, #routineDetailOverlay, #protoModalOverlay, #prModalOverlay,
     .workout-owned-guide) :is(input:not([type=checkbox]):not([type=hidden]), select, textarea) {
   min-height: 44px;
   min-width: 0;
@@ -785,7 +785,7 @@ body:has(#panel-log[data-training-log].active > :is(#log-food, #log-body).active
   padding: 8px;
   font: 1rem/1.25 system-ui, sans-serif;
 }
-:is(#panel-protocols, #exerciseBrowserOverlay, #routineDetailOverlay, #protoModalOverlay,
+:is(#panel-protocols, #exerciseBrowserOverlay, #routineDetailOverlay, #protoModalOverlay, #prModalOverlay,
     .workout-owned-guide, #postWorkoutOverlay, #workoutDetailOverlay)
   :is(label, .card-title, .section-label, .periodized-plan-summary-meta span, .routine-detail-meta span,
       .workout-detail-user, .workout-detail-stat .lbl, .workout-detail-ex-head .tag, .exercise-detail-title,
@@ -896,11 +896,11 @@ body:has(#panel-protocols.active) .header-brand {
 #panel-protocols label[for=searchExercises] { display: block; margin-bottom: 4px; }
 
 /* Workout-owned dialogs remain legible when invoked from another screen. */
-:is(#exerciseBrowserOverlay, #routineDetailOverlay, #protoModalOverlay, .workout-owned-guide, #workoutDetailOverlay) {
+:is(#exerciseBrowserOverlay, #routineDetailOverlay, #protoModalOverlay, #prModalOverlay, .workout-owned-guide, #workoutDetailOverlay) {
   background: rgb(26 23 20 / 55%);
   backdrop-filter: none;
 }
-:is(#exerciseBrowserOverlay, #routineDetailOverlay, #protoModalOverlay) .modal {
+:is(#exerciseBrowserOverlay, #routineDetailOverlay, #protoModalOverlay, #prModalOverlay) .modal {
   background: var(--log-paper);
   color: var(--log-text);
   padding: 16px;
@@ -1043,4 +1043,39 @@ body:has(#panel-log.active #log-workout.active, #panel-protocols.active) .confir
 @media (max-width: 359px), (max-height: 570px) {
   #postWorkoutOverlay .pw-actions, #workoutDetailOverlay .workout-detail-header,
   .workout-owned-guide .exercise-detail-header { position: static; }
+}
+
+#exerciseBrowserOverlay .exercise-group-chip.active { color: var(--proof-on-ember); }
+#exerciseBrowserOverlay .exercise-browser-actions { flex-wrap: wrap; }
+#protoModalOverlay :is(.proto-title-label, .proto-modal-kicker, .proto-modules-title,
+  .proto-empty-title, .proto-module-name) {
+  color: var(--log-text);
+  font-family: system-ui, sans-serif;
+  letter-spacing: normal;
+  text-transform: none;
+}
+#workoutDetailOverlay .workout-detail-summary {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 126px), 1fr));
+}
+#workoutDetailOverlay .workout-detail-notes blockquote {
+  background: none;
+  border-color: var(--log-outline);
+  border-radius: 0;
+  color: var(--log-text);
+}
+#prModalOverlay { background: rgb(26 23 20 / 55%); backdrop-filter: none; }
+#prModalOverlay .modal-close {
+  min-width: 44px;
+  min-height: 44px;
+  border: 1px solid var(--log-outline);
+  border-radius: 4px;
+  color: var(--log-text);
+}
+#prModalOverlay .pr-item {
+  background: none;
+  border: 0;
+  border-block-end: 1px solid var(--log-rule);
+  border-radius: 0;
+  color: var(--log-text);
+  padding: 8px 0;
 }

@@ -117,7 +117,7 @@ function showPostWorkoutSummary(workoutData, prsFromLog) {
   if (muscleFocus.length > 0) {
     html += '<div class="pw-section">';
     html +=
-      '<div class="pw-section-title">FOCUS</div>';
+      '<div class="pw-section-title">Muscle focus</div>';
     html += '<div class="pw-focus-subtitle">Intensity map by muscle group</div>';
     html += '<div class="pw-muscle-bars">';
     muscleFocus.slice(0, 5).forEach(function (m) {
@@ -134,7 +134,7 @@ function showPostWorkoutSummary(workoutData, prsFromLog) {
   if (exercises.length > 0) {
     html += '<div class="pw-section">';
     html +=
-      '<div class="pw-section-title">WORK LOG</div>';
+      '<div class="pw-section-title">Workout log</div>';
     exercises.forEach(function (ex) {
       const sets = ex.sets || [];
       if (sets.length === 0) return;
