@@ -73,27 +73,23 @@ test("routine fields stay labelled after typing in both themes", async ({ page }
     localStorage.setItem("ft_onboarding_done", "1");
   });
   await page.goto("/");
-  await expect(page.locator("#app")).toHaveAttribute("data-app-ready", "1");
-  await page.locator("#viewAllRoutines").press("Enter");
-  await page.locator('[data-subtab=protocols-list]').press("Enter");
-  await page.locator('[data-action=showProtocolModal]').press("Enter");
-  const editor = page.getByRole("dialog", { name: "New Protocol" });
-  await editor.getByRole("button", { name: "+ Add" }).press("Enter");
-  for (const [label, value] of [["Routine Title", "Upper body"], ["Description", "Fixture"],
-    ["Exercise", "Bench"], ["Sets", "3"], ["Reps", "8"], ["Weight", "42"], ["RPE", "7"]]) {
-    const input = editor.getByLabel(label, { exact: true });
-    await input.fill(value);
-    await expect(input).toHaveValue(value);
-    await expect.poll(() => input.evaluate(element =>
-      !!(element as HTMLInputElement).labels?.[0]?.getClientRects().length)).toBe(true);
-  }
-  await editor.getByLabel("Routine Title").clear();
-  await editor.getByLabel("Description").clear();
-  for (const theme of ["light", ""]) {
-    const ratios = await editor.evaluate((modal, value) => {
-      document.documentElement.dataset.theme = value;
-      function luminance(color: string) {
-        const channels = color.match(/[\d.]+/g)!.slice(0, 3).map(Number);
+  const app = page.locator("#app");
+  await expect(app).toHaveAttribute("data-app-ready", "1");
+  for (const dark of [false, true]) {
+    await page.evaluate(darkMode => {
+      const settings = localStorage.getItem("ft_settings");
+      localStorage.setItem("ft_settings", JSON.stringify({ ...JSON.parse(settings || "{}"), darkMode }));
+    }, dark);
+    await page.reload();
+    await expect(app).toHaveAttribute("data-app-ready", "1");
+    await expect(page.locator("html")).toHaveAttribute("data-theme", dark ? "" : "light");
+    await page.locator("#viewAllRoutines").press("Enter");
+    await page.locator('[data-subtab=protocols-list]').press("Enter");
+    await page.locator('[data-action=showProtocolModal]').press("Enter");
+    const editor = page.getByRole("dialog", { name: "New Protocol" });
+    await expect(editor).toBeVisible();
+    const ratios = await editor.evaluate(modal => {
+      function luminance(channels: number[]) {
         return channels.map(channel => channel / 255)
           .map(channel => channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4)
           .reduce((sum, channel, index) => sum + channel * [0.2126, 0.7152, 0.0722][index], 0);
@@ -101,12 +97,24 @@ test("routine fields stay labelled after typing in both themes", async ({ page }
       return ["#protoName", "#protoDesc"].map(selector => {
         const field = modal.querySelector(selector)!;
         const placeholder = getComputedStyle(field, "::placeholder");
-        const bg = luminance(getComputedStyle(field).backgroundColor);
-        const fg = luminance(placeholder.color);
+        const ink = placeholder.color.match(/[\d.]+/g)!.map(Number);
+        const paper = getComputedStyle(field).backgroundColor.match(/[\d.]+/g)!.slice(0, 3).map(Number);
+        const alpha = (ink[3] ?? 1) * Number(placeholder.opacity);
+        const bg = luminance(paper);
+        const fg = luminance(paper.map((channel, index) => ink[index] * alpha + channel * (1 - alpha)));
         return (Math.max(bg, fg) + 0.05) / (Math.min(bg, fg) + 0.05);
       });
-    }, theme);
+    });
     for (const ratio of ratios) expect(ratio).toBeGreaterThanOrEqual(4.5);
+    await editor.getByRole("button", { name: "+ Add" }).press("Enter");
+    for (const [label, value] of [["Routine Title", "Upper body"], ["Description", "Fixture"],
+      ["Exercise", "Bench"], ["Sets", "3"], ["Reps", "8"], ["Weight", "42"], ["RPE", "7"]]) {
+      const input = editor.getByLabel(label, { exact: true });
+      await input.fill(value);
+      await expect(input).toHaveValue(value);
+      await expect.poll(() => input.evaluate(element =>
+        !!(element as HTMLInputElement).labels?.[0]?.getClientRects().length)).toBe(true);
+    }
+    await expect.poll(() => editor.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
   }
-  await expect.poll(() => editor.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
 });
