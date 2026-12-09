@@ -1098,6 +1098,9 @@ async function restoreImportRecovery() {
   try {
     const [snapshot] = await transactImportRecords([KEYS.importRecovery], current => current[KEYS.importRecovery], { readOnly: true });
     if (snapshot?.id !== requestedId) throw new Error("The recovery snapshot changed. Review the latest snapshot.");
+    if (typeof HevyCsv !== "undefined" && snapshot.before[KEYS.workouts]?.some(HevyCsv.isHevy)) {
+      await requireHevyCompatibleTabs();
+    }
     await transactImportRecords([...snapshot.keys, KEYS.importRecovery], current => {
       if (current[KEYS.importRecovery][0]?.id !== requestedId) throw new Error("The recovery snapshot changed. Review the latest snapshot.");
       for (const key of snapshot.keys) {
