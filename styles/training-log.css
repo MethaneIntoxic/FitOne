@@ -1122,3 +1122,13 @@ body:has(#panel-protocols.active) .fab-option-label {
   background: none;
 }
 .workout-owned-guide .exercise-detail-muscle-bar { background: var(--log-rule); }
+
+.workout-owned-guide .exercise-detail-protocol summary {
+  min-height: 44px;
+  color: var(--log-text);
+  letter-spacing: normal;
+  text-transform: none;
+  padding-inline: 0;
+}
+.workout-owned-guide .exercise-detail-protocol summary .hint { color: var(--log-muted); }
+.workout-owned-guide .exercise-detail-protocol-step h4 { color: var(--log-text); }

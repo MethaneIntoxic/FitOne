@@ -368,7 +368,9 @@ function drawPerformanceMetric(canvas, sessions, metric) {
     return s.date || "Session";
   });
   const values = sessions.map((s) => Number(s[config.key]) || 0);
-  drawLineChart(canvas, labels, values, "#8B5CF6");
+  const chartColor = canvas.closest(".workout-owned-guide")
+    ? getComputedStyle(canvas).getPropertyValue("--log-accent").trim() : "#8B5CF6";
+  drawLineChart(canvas, labels, values, chartColor);
 }
 
 function attachPerformanceChartHandlers(sessions) {
