@@ -66,6 +66,28 @@ test("picker contains focus, skips unavailable controls, and restores the opener
   await close.press("Enter");
   await expect(add).toBeFocused();
   await expect(page.locator(".confirm-overlay")).toHaveCount(0);
+
+  await add.press("Enter");
+  await search.fill("Barbell Bench Press");
+  await picker.getByRole("button", { name: "Use", exact: true }).first().press("Enter");
+  const row = page.locator("#exerciseRows > *").last();
+  await row.locator(".exercise-row-more summary").press("Enter");
+  const info = row.getByRole("button", { name: "Exercise info", exact: true });
+  await info.press("Enter");
+  const guideBack = guide.getByRole("button", { name: "Back" });
+  await expect(guideBack).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(guide.getByRole("button", { name: "Start workout with this lift" })).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(guideBack).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(info).toBeFocused();
+  await info.press("Enter");
+  await guide.getByRole("button", { name: "Open deep dive metrics" }).press("Enter");
+  const metrics = page.getByRole("dialog", { name: "Deep Dive Metric" });
+  await expect(metrics.getByRole("button", { name: "Back" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(info).toBeFocused();
 });
 
 test("routine fields stay labelled after typing in both themes", async ({ page }) => {
