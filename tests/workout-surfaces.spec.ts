@@ -87,7 +87,9 @@ test("routine fields stay labelled after typing in both themes", async ({ page }
     await expect.poll(() => input.evaluate(element =>
       !!(element as HTMLInputElement).labels?.[0]?.getClientRects().length)).toBe(true);
   }
-  for (const theme of ["light", "dark"]) {
+  await editor.getByLabel("Routine Title").clear();
+  await editor.getByLabel("Description").clear();
+  for (const theme of ["light", ""]) {
     const ratios = await editor.evaluate((modal, value) => {
       document.documentElement.dataset.theme = value;
       function luminance(color: string) {

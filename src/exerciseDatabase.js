@@ -482,7 +482,7 @@ function createExerciseAutocomplete(inputId, rowIndex) {
           const btn = e.target.closest('.exercise-info-btn');
           const exName = btn.getAttribute('data-ex-name');
           if (typeof showExerciseDetailModal === 'function') {
-            showExerciseDetailModal(exName, opener);
+            showExerciseDetailModal(exName);
           }
           return;
         }
@@ -669,7 +669,7 @@ window.showExerciseBrowserModal = function (rowIndex, opener = document.activeEl
       if (infoBtn) {
         const exName = infoBtn.getAttribute('data-exercise-info');
         if (exName && typeof showExerciseDetailModal === 'function') {
-          showExerciseDetailModal(exName);
+          showExerciseDetailModal(exName, opener);
         }
         return;
       }
