@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 
-test.use({ viewport: { width: 320, height: 568 } });
+// Keep first-install worker navigation from interrupting keyboard assertions.
+test.use({ viewport: { width: 320, height: 568 }, serviceWorkers: "block" });
 
 test("featured routine starts under CSP and opens a readable exercise picker", async ({ page }) => {
   await page.addInitScript(() => {
