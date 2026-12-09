@@ -1079,3 +1079,19 @@ body:has(#panel-log.active #log-workout.active, #panel-protocols.active) .confir
   color: var(--log-text);
   padding: 8px 0;
 }
+
+body:has(#panel-protocols.active) .header-brand {
+  -webkit-text-fill-color: var(--log-text);
+  font-weight: 800;
+}
+body:has(#panel-protocols.active) :is(.header-date, .header-avatar, .header-bell) { color: var(--log-muted); }
+body:has(#panel-protocols.active) :is(.fab, .fab-option-btn) {
+  background: var(--proof-ink);
+  color: var(--proof-ivory);
+  border: 1px solid var(--log-outline);
+  box-shadow: none;
+}
+body:has(#panel-protocols.active) .fab-option-label {
+  background: var(--log-paper);
+  color: var(--log-text);
+}

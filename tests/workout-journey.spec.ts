@@ -5,6 +5,7 @@ declare const entityStoreReady: Promise<void>;
 declare function today(): string;
 declare function localDateStr(date: Date): string;
 declare function detectWorkoutPRs(workout: unknown): Array<{ type: string; value: number }>;
+declare function writeEntityRecord(key: string, rows: unknown[]): Promise<boolean>;
 declare function saveData(key: string, rows: unknown[]): void;
 declare function loadData(key: string): Array<{ id: string; workout_id?: string; type?: string }>;
 
@@ -38,19 +39,19 @@ async function openMoreToday(page: Page) {
 
 test("starts a planned workout, applies comparable targets, resumes offline and commits once", async ({ page, context }) => {
   await openFitOne(page);
-  const dates = await page.evaluate(() => {
+  const dates = await page.evaluate(async () => {
     const yesterday = new Date();
     yesterday.setDate(yesterday.getDate() - 1);
     const previous = new Date(yesterday);
     previous.setDate(previous.getDate() - 1);
     const scheduled = today();
     const protocol = { id: "smith", name: "Smith session", exercises: [{ name: "Smith bench", sets: 3 }] };
-    saveData(KEYS.protocols, [protocol]);
-    saveData(KEYS.dayPlans, [{ id: "plan-one", date: scheduled, protocolId: protocol.id }]);
-    saveData(KEYS.workouts, [
+    if (!await writeEntityRecord(KEYS.protocols, [protocol])) throw new Error("Could not seed protocol");
+    if (!await writeEntityRecord(KEYS.dayPlans, [{ id: "plan-one", date: scheduled, protocolId: protocol.id }])) throw new Error("Could not seed scheduled workout");
+    if (!await writeEntityRecord(KEYS.workouts, [
       { id: "smith-history", date: localDateStr(previous), weightUnit: "lbs", exercises: [{ name: "Smith bench", sets: 3, weight: 110, reps: 8 }] },
       { id: "barbell-history", date: localDateStr(yesterday), weightUnit: "kg", exercises: [{ name: "Barbell bench", sets: 1, weight: 80, reps: 12 }] },
-    ]);
+    ])) throw new Error("Could not seed workout history");
     return { yesterday: localDateStr(yesterday), scheduled };
   });
   await page.reload();
