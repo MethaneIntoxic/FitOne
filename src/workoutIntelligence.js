@@ -13,7 +13,7 @@ function calculateWeeklyVolume(weeksBack) {
   const startStr = localDateStr(weekStart);
   const endStr = localDateStr(weekEnd);
 
-  const workouts = loadData(KEYS.workouts).filter(w => w.date >= startStr && w.date < endStr);
+  const workouts = loadData(KEYS.workouts).filter(workout => typeof HevyCsv === "undefined" || !HevyCsv.isHevy(workout)).filter(w => w.date >= startStr && w.date < endStr);
   const volume = {};
   const frequency = {};
 
@@ -192,7 +192,7 @@ function suggestRestAfterSet(exerciseName) {
 
 // ========== FATIGUE MONITOR ==========
 function calculateFatigueScore() {
-  const workouts = loadData(KEYS.workouts);
+  const workouts = loadData(KEYS.workouts).filter(workout => typeof HevyCsv === "undefined" || !HevyCsv.isHevy(workout));
   const now = new Date();
   const last7 = [];
   for (let i = 0; i < 7; i++) {

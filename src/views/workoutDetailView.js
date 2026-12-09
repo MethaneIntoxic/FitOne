@@ -96,19 +96,39 @@
   function renderSummaryStats(workout) {
     const duration = asNum(workout.duration);
     const calories = asNum(workout.caloriesBurned);
-    const volume = workoutVolume(workout);
+    const imported = typeof HevyCsv !== "undefined" && HevyCsv.isHevy(workout);
+    const volume = imported ? HevyCsv.volumeKg(workout) : workoutVolume(workout);
 
     return (
       '<section class="workout-detail-summary">' +
-      '<div class="workout-detail-stat"><div class="val">' + duration + '</div><div class="lbl">DURATION (MIN)</div></div>' +
+      '<div class="workout-detail-stat"><div class="val">' + (imported && workout.duration == null ? '—' : duration) + '</div><div class="lbl">DURATION (MIN)</div></div>' +
       '<div class="workout-detail-stat"><div class="val">' + Math.round(volume).toLocaleString() + '</div><div class="lbl">VOLUME (KG)</div></div>' +
       '<div class="workout-detail-stat"><div class="val">—</div><div class="lbl">AVG HEART</div></div>' +
-      '<div class="workout-detail-stat"><div class="val">' + calories + '</div><div class="lbl">CALORIES (KCAL)</div></div>' +
+      '<div class="workout-detail-stat"><div class="val">' + (imported ? '—' : calories) + '</div><div class="lbl">CALORIES (KCAL)</div></div>' +
       '</section>'
     );
   }
 
+  function renderHevyBreakdown(workout) {
+    const value = (number, unit = "") => number == null ? "—" : esc(String(Number(number.toFixed(4)))) + unit;
+    return '<section class="workout-detail-breakdown"><div class="workout-detail-section-title">Hevy workout sets</div>' +
+      '<p>Source: ' + esc(workout.importSource.source.start) + ' · ' +
+      esc(workout.importSource.zone || "source UTC offset") + '</p>' +
+      '<p>Volume includes only recognized external loads. Imported sets are excluded from PR and progression guidance.</p>' +
+      workout.exercises.map(exercise => '<article class="workout-detail-ex-card"><h3>' + esc(exercise.name) + '</h3>' +
+        (exercise.notes ? '<p>' + esc(exercise.notes) + '</p>' : '') +
+        (exercise.supersetId == null ? '' : '<p>Superset ' + esc(String(exercise.supersetId)) + '</p>') +
+        '<table class="workout-detail-table"><thead><tr><th scope="col">Set</th><th scope="col">Recorded values</th></tr></thead><tbody>' +
+        exercise.sets.map((set, index) => '<tr><th scope="row">' + (index + 1) + '</th><td>' +
+          esc(set.type) + ' · ' + value(set.weight, exercise.isAssistedBodyweight ? ' kg assistance' : ' kg') +
+          ' · ' + value(set.reps, ' reps') + ' · RPE ' + value(set.rpe) +
+          (set.durationSeconds == null ? '' : ' · ' + value(set.durationSeconds, ' s')) +
+          (set.distanceKm == null ? '' : ' · ' + value(set.distanceKm, ' km')) + '</td></tr>').join('') +
+        '</tbody></table></article>').join('') + '</section>';
+  }
+
   function renderBreakdown(workout) {
+    if (typeof HevyCsv !== "undefined" && HevyCsv.isHevy(workout)) return renderHevyBreakdown(workout);
     const unit = String((settings && settings.weightUnit) || "kg").toUpperCase();
     return (
       '<section class="workout-detail-breakdown">' +
@@ -224,7 +244,9 @@
     const share = $("workoutDetailShare");
     if (share) {
       share.addEventListener("click", function () {
-        if (typeof showShareCardModal === "function") {
+        if (typeof HevyCsv !== "undefined" && HevyCsv.isHevy(workout)) {
+          showToast("Use Workouts JSON to share these individual sets.", "info");
+        } else if (typeof showShareCardModal === "function") {
           showShareCardModal(workout, []);
         } else {
           showToast("Share module loading.", "info");

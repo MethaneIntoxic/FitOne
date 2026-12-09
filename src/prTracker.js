@@ -94,7 +94,7 @@ function checkExerciseForPRs(exerciseName, sets, reps, weight, date, excludeWork
   if (!exerciseName || !weight || weight <= 0) return [];
   const name = exerciseName.toLowerCase().trim();
   const newPRs = [];
-  const workouts = loadData(KEYS.workouts);
+  const workouts = loadData(KEYS.workouts).filter(workout => typeof HevyCsv === "undefined" || !HevyCsv.isHevy(workout));
   const history = [];
   workouts.forEach(w => {
     if (excludeWorkoutId && w.id === excludeWorkoutId) return;
@@ -203,7 +203,7 @@ function celebratePRs(prList) {
 function getLastSessionForExercise(exerciseName) {
   if (!exerciseName) return null;
   const name = exerciseName.toLowerCase().trim();
-  const workouts = loadData(KEYS.workouts).sort((a,b)=>(b.timestamp||0)-(a.timestamp||0));
+  const workouts = loadData(KEYS.workouts).filter(workout => typeof HevyCsv === "undefined" || !HevyCsv.isHevy(workout)).sort((a,b)=>(b.timestamp||0)-(a.timestamp||0));
   for (const w of workouts) {
     const ex = (w.exercises||[]).find(e=>(e.name||'').toLowerCase().trim()===name);
     if (ex) return { date:w.date, sets:ex.sets||0, reps:ex.reps||0, weight:ex.weight||0, rpe:ex.rpe||null, est1RM:getEstimated1RM(ex.weight||0,ex.reps||0) };

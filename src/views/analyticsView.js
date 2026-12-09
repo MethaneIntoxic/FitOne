@@ -1516,6 +1516,7 @@ function collectExercise1RMTrends(workouts, daysBack) {
   const byExercise = {};
 
   (workouts || []).forEach(function (workout) {
+    if (typeof HevyCsv !== "undefined" && HevyCsv.isHevy(workout)) return;
     const ts = Number(workout && workout.timestamp) || Date.parse(String((workout && workout.date) || "") + "T12:00:00");
     if (!Number.isFinite(ts) || ts < cutoff) return;
 

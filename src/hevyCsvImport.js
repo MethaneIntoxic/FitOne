@@ -255,5 +255,55 @@ const HevyCsv = (() => {
     return record?.importSource?.kind === "hevy-csv" && record.importSource.version === 1;
   }
 
-  return { parse, classify, isHevy, MAX_BYTES };
+  async function rebuildBackup(record) {
+    const provenance = record.importSource;
+    if (!isHevy(record) || !provenance.source || !Array.isArray(provenance.source.blocks)) {
+      throw new Error("Incomplete Hevy workout backup.");
+    }
+    const source = provenance.source;
+    const colWeight = source.weightUnit === "lbs" ? "weight_lbs" : "weight_kg";
+    const colDistance = source.distanceUnit === "mi" ? "distance_miles" : "distance_km";
+    const fields = [...REQUIRED, "end_time", "description", "exercise_notes", "superset_id", "reps", "duration_seconds", "rpe"];
+    if (source.weightUnit) fields.push(colWeight);
+    if (source.distanceUnit) fields.push(colDistance);
+    const time = (local, offset) => {
+      if (!local || offset === null) return local;
+      if (!Number.isInteger(offset)) throw new Error("Invalid Hevy backup offset.");
+      const abs = Math.abs(offset);
+      const pad = n => String(n).padStart(2, "0");
+      return local + (offset < 0 ? "-" : "+") + pad(Math.floor(abs / 60)) + ":" + pad(abs % 60);
+    };
+    const lines = [fields.join(",")];
+    for (const block of source.blocks) {
+      if (!block || !Array.isArray(block.sets)) throw new Error("Invalid Hevy backup exercises.");
+      for (const [index, type, weight, reps, distance, duration, rpe] of block.sets) {
+        const row = {
+          title: source.title, start_time: time(source.start, source.startOffset),
+          end_time: time(source.end, source.endOffset), description: source.notes, exercise_title: block.name,
+          exercise_notes: block.notes, superset_id: block.superset, set_index: index, set_type: type,
+          reps, duration_seconds: duration, rpe, [colWeight]: weight, [colDistance]: distance,
+        };
+        lines.push(fields.map(key => '"' + String(row[key] ?? "").replaceAll('"', '""') + '"').join(","));
+      }
+    }
+    const result = await parse(lines.join("\n"), { zone: provenance.zone || "" });
+    if (result.candidates.length !== 1 || result.invalid.length) throw new Error("Invalid Hevy workout backup.");
+    return result.candidates[0];
+  }
+
+  function knownExternalLoad(exercise) {
+    return ["Barbell Bench Press", "Bench Press (Barbell)", "Leg Press (Machine)",
+      "Crunch (Weighted)", "Seated Shoulder Press (Machine)"].includes(exercise.name);
+  }
+
+  function volumeKg(workout) {
+    return workout.exercises.filter(knownExternalLoad).reduce((sum, exercise) =>
+      sum + exercise.sets.reduce((volume, set) => volume + (set.weight ?? 0) * (set.reps ?? 0), 0), 0);
+  }
+
+  function isReservedId(id) {
+    return typeof id === "string" && /^import-hevy-v1-[0-9a-f]{64}$/.test(id);
+  }
+
+  return { parse, classify, isHevy, isReservedId, rebuildBackup, volumeKg, MAX_BYTES };
 })();

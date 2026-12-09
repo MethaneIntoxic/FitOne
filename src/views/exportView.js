@@ -97,13 +97,26 @@ function parseCsv(text) {
   };
 }
 
-function normalizeExportPayload() {
+function normalizeExportPayload({ hevyReport = false } = {}) {
   const workouts = loadData(KEYS.workouts);
   const body = loadData(KEYS.body);
   const protocols = loadData(KEYS.protocols);
   const food = loadData(KEYS.food);
   const strengthSetsFromWorkouts = [];
   workouts.forEach((w) => {
+    if (typeof HevyCsv !== "undefined" && HevyCsv.isHevy(w)) {
+      if (hevyReport) {
+        let setIndex = 0;
+        for (const exercise of w.exercises) {
+          for (const set of exercise.sets) strengthSetsFromWorkouts.push({
+            id: set.id, timestamp: w.timestamp, date: w.date, workout_id: w.id, exercise_name: exercise.name,
+            set_index: ++setIndex, reps: set.reps, weight_kg: set.weight,
+            is_assisted_bodyweight: exercise.isAssistedBodyweight ? "true" : "",
+          });
+        }
+      }
+      return;
+    }
     (w.exercises || []).forEach((ex, idx) => {
       strengthSetsFromWorkouts.push({
         id: ex.id ?? ("export-set-" + JSON.stringify([w.id, idx])),
@@ -123,7 +136,10 @@ function normalizeExportPayload() {
     });
   });
   return {
-    workouts: workouts.map((w) => ({
+    workouts: workouts.map((w) => typeof HevyCsv !== "undefined" && HevyCsv.isHevy(w) ? {
+      ...w, duration_min: w.duration, protocol_id: w.protocolId ?? "", weight_unit: w.weightUnit,
+      calories_burned: w.caloriesBurned ?? "",
+    } : ({
       id: w.id,
       timestamp: w.timestamp ?? Date.now(),
       date: w.date,
@@ -370,7 +386,7 @@ function detectActivityImportSource(headers, filename) {
 }
 
 function exportAllCsvFiles() {
-  const entities = normalizeExportPayload();
+  const entities = normalizeExportPayload({ hevyReport: true });
   const results = Object.keys(DATA_SCHEMAS).map((entity) => {
     const headers = DATA_SCHEMAS[entity];
     const rows = entities[entity] || [];
@@ -595,6 +611,20 @@ async function mapEntityImportRow(raw, entity, mapping, json, capturedAt) {
   }
   if (entity === "measurements" && !["weight", "body_fat", "bodyFat", "waist", "chest", "arms", "legs"].some(field => importValue(row[field]))) {
     throw new Error("Missing a body measurement");
+  }
+  if (typeof HevyCsv !== "undefined") {
+    if (entity === "workouts" && (HevyCsv.isReservedId(row.id) || row.importSource?.kind === "hevy-csv")) {
+      if (!json) throw new Error("Hevy workout CSV summaries cannot be restored. Use a Workouts JSON backup.");
+      const rebuilt = await HevyCsv.rebuildBackup(row);
+      const fields = ["id", "timestamp", "date", "name", "type", "duration", "weightUnit", "notes", "exercises", "importSource"];
+      if (!Object.hasOwn(row, "duration")) row.duration = row.duration_min ?? null;
+      if (!row.weightUnit) row.weightUnit = row.weight_unit;
+      if (!fields.every(key => sameImportRecords(row[key], rebuilt[key]))) throw new Error("Hevy backup details do not match its source.");
+      return { rows: { [KEYS.workouts]: rebuilt }, typedId: true, typedWorkoutLink: true };
+    }
+    if (["strength_sets", "cardios"].includes(entity) && HevyCsv.isReservedId(row.workout_id)) {
+      throw new Error("Hevy report rows are not restore records. Import the Workouts JSON backup.");
+    }
   }
   if (entity === "workouts") {
     row.type = row.type || "strength";
@@ -998,6 +1028,8 @@ async function commitSelectedImport(channel) {
   const replace = preview.mode === "replace";
   const version = _previewVersion[channel];
   try {
+    if (typeof HevyCsv !== "undefined" && preview.keys.includes(KEYS.workouts) &&
+      preview.after[KEYS.workouts].some(HevyCsv.isHevy)) await requireHevyCompatibleTabs();
     const keys = replace ? [...preview.keys, KEYS.importRecovery] : preview.keys;
     await transactImportRecords(keys, current => {
       if (version !== _previewVersion[channel]) throw new Error("The mapping or import mode changed. Review the new preview.");

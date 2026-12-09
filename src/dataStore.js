@@ -1949,6 +1949,7 @@ function getRecentActivity(limit) {
 }
 
 function getWorkoutVolume(workout) {
+  if (typeof HevyCsv !== "undefined" && HevyCsv.isHevy(workout)) return HevyCsv.volumeKg(workout);
   return (workout && workout.exercises ? workout.exercises : []).reduce(function (sum, ex) {
     if (Array.isArray(ex.sets) && ex.sets.length) {
       return sum + ex.sets.reduce(function (setSum, set) {
