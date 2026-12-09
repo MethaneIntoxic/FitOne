@@ -535,9 +535,9 @@ function showProtocolModal() {
     '<div class="modal-title"><span class="proto-modal-kicker">Routine editor</span><button class="modal-close" id="protoModalClose" aria-label="Close modal"><svg class="app-icon" aria-hidden="true" focusable="false"><use href="assets/ui-icons.svg#close"></use></svg></button></div>' +
     '<div class="proto-title-field">' +
     '<label class="proto-title-label" for="protoName">Routine Title</label>' +
-    '<input class="proto-title-input" type="text" id="protoName" placeholder="UNTITLED SEQUENCE">' +
+    '<input class="proto-title-input" type="text" id="protoName" placeholder="e.g. Upper body">' +
     '</div>' +
-    '<div class="form-group"><label>Description</label><textarea id="protoDesc" placeholder="Describe this workout..."></textarea></div>' +
+    '<div class="form-group"><label for="protoDesc">Description</label><textarea id="protoDesc" placeholder="Describe this workout..."></textarea></div>' +
     '<div class="flex-between mb-8 mt-12"><span class="card-title" style="margin-bottom:0">Exercises</span><button class="btn btn-outline btn-sm" id="protoAddEx">+ Add</button></div>' +
     '<div id="protoExercises"></div>' +
     '<div id="protoSuggestedModules"></div>' +
@@ -653,12 +653,12 @@ function addProtoExercise() {
   row.className = "stat-row stat-row-dense mb-8";
   row.id = "pex_" + n;
   row.innerHTML =
-    '<div class="form-group dense-col-6"><input type="text" placeholder="Exercise" id="pexname_' + n + '"></div>' +
-    '<div class="form-group dense-col-2"><input type="number" placeholder="Sets" id="pexsets_' + n + '"></div>' +
-    '<div class="form-group dense-col-2"><input type="number" placeholder="Reps" id="pexreps_' + n + '"></div>' +
-      '<div class="form-group dense-col-2"><input type="number" placeholder="Wt" id="pexwt_' + n + '"></div>' +
-      '<div class="form-group dense-col-2"><input type="number" placeholder="RPE" id="pexrpe_' + n + '"></div>' +
-      '<button class="btn btn-outline btn-sm dense-col-2" data-remove-row>✕</button>';
+    '<div class="form-group dense-col-6"><label for="pexname_' + n + '">Exercise</label><input type="text" id="pexname_' + n + '"></div>' +
+    '<div class="form-group dense-col-2"><label for="pexsets_' + n + '">Sets</label><input type="number" id="pexsets_' + n + '"></div>' +
+    '<div class="form-group dense-col-2"><label for="pexreps_' + n + '">Reps</label><input type="number" id="pexreps_' + n + '"></div>' +
+      '<div class="form-group dense-col-2"><label for="pexwt_' + n + '">Weight</label><input type="number" id="pexwt_' + n + '"></div>' +
+      '<div class="form-group dense-col-2"><label for="pexrpe_' + n + '">RPE</label><input type="number" id="pexrpe_' + n + '"></div>' +
+      '<button type="button" class="btn btn-outline btn-sm dense-col-2" data-remove-row aria-label="Remove exercise">✕</button>';
   $("protoExercises").appendChild(row);
   row.querySelector("[data-remove-row]").addEventListener("click", () => {
     row.remove();

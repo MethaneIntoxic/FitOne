@@ -1132,3 +1132,22 @@ body:has(#panel-protocols.active) .fab-option-label {
 }
 .workout-owned-guide .exercise-detail-protocol summary .hint { color: var(--log-muted); }
 .workout-owned-guide .exercise-detail-protocol-step h4 { color: var(--log-text); }
+
+#protoModalOverlay :is(input, textarea)::placeholder {
+  color: var(--log-muted);
+  opacity: 1;
+  font-style: normal;
+}
+#protoModalOverlay #protoExercises > .stat-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: end;
+  gap: 8px;
+}
+#protoModalOverlay #protoExercises > .stat-row > * {
+  grid-column: auto;
+  min-width: 0;
+  margin: 0;
+}
+#protoModalOverlay #protoExercises > .stat-row > :first-child { grid-column: 1 / -1; }
+#protoModalOverlay #protoExercises label { display: block; margin-bottom: 4px; overflow-wrap: anywhere; }
