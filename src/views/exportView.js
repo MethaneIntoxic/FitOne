@@ -578,6 +578,17 @@ const IMPORT_REQUIRED_NAMES = {
 
 async function mapEntityImportRow(raw, entity, mapping, json, capturedAt) {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new Error("Expected an object or a complete CSV row");
+  if (json && entity === "workouts" && typeof HevyCsv !== "undefined" &&
+      (HevyCsv.isReservedId(raw.id) || raw.importSource?.kind === "hevy-csv")) {
+    // Provenance-backed history is a complete typed record. Generic column
+    // mapping would drop empty source fields or reinterpret its measurements.
+    const rebuilt = await HevyCsv.rebuildBackup(raw);
+    const fields = ["id", "timestamp", "date", "name", "type", "duration", "weightUnit", "notes", "exercises", "importSource"];
+    if (!fields.every(key => sameImportRecords(raw[key], rebuilt[key]))) {
+      throw new Error("Hevy backup details do not match its source.");
+    }
+    return { rows: { [KEYS.workouts]: rebuilt }, typedId: true, typedWorkoutLink: true };
+  }
   const row = json ? { ...raw } : {};
   let typedId = json;
   let typedWorkoutLink = json;
@@ -614,13 +625,7 @@ async function mapEntityImportRow(raw, entity, mapping, json, capturedAt) {
   }
   if (typeof HevyCsv !== "undefined") {
     if (entity === "workouts" && (HevyCsv.isReservedId(row.id) || row.importSource?.kind === "hevy-csv")) {
-      if (!json) throw new Error("Hevy workout CSV summaries cannot be restored. Use a Workouts JSON backup.");
-      const rebuilt = await HevyCsv.rebuildBackup(row);
-      const fields = ["id", "timestamp", "date", "name", "type", "duration", "weightUnit", "notes", "exercises", "importSource"];
-      if (!Object.hasOwn(row, "duration")) row.duration = row.duration_min ?? null;
-      if (!row.weightUnit) row.weightUnit = row.weight_unit;
-      if (!fields.every(key => sameImportRecords(row[key], rebuilt[key]))) throw new Error("Hevy backup details do not match its source.");
-      return { rows: { [KEYS.workouts]: rebuilt }, typedId: true, typedWorkoutLink: true };
+      throw new Error("Hevy workout CSV summaries cannot be restored. Use a Workouts JSON backup.");
     }
     if (["strength_sets", "cardios"].includes(entity) && HevyCsv.isReservedId(row.workout_id)) {
       throw new Error("Hevy report rows are not restore records. Import the Workouts JSON backup.");

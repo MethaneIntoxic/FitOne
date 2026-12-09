@@ -10,9 +10,7 @@ function initHevyImport() {
   const cases = $("hevyImportCases");
   let generation = 0, selected = null, preview = null, busy = false;
   const separate = new Set();
-  zone.value = Intl.DateTimeFormat().resolvedOptions().timeZone || "";
-  zone.placeholder = zone.value || "Europe/London";
-  zone.value = "";
+  zone.placeholder = Intl.DateTimeFormat().resolvedOptions().timeZone || "Europe/London";
 
   function clearPreview() {
     generation++;
@@ -53,14 +51,22 @@ function initHevyImport() {
         describe(record.name + " · " + record.importSource.source.start + " · " +
           (record.importSource.source.startOffset === null ? record.importSource.zone : "source offset") + " · " +
           record.exercises.length + " exercises");
+        const exercise = record.importSource.source.blocks[0];
+        const measurements = exercise.sets.slice(0, 4).map(([, type, weight, reps, distance, seconds, rpe]) =>
+          [type, weight == null ? "" : weight + " " + record.importSource.source.weightUnit,
+            reps == null ? "" : reps + " reps", distance == null ? "" : distance + " " + record.importSource.source.distanceUnit,
+            seconds == null ? "" : seconds + " s", rpe == null ? "" : "RPE " + rpe].filter(Boolean).join(" · "));
+        describe(exercise.name + ": " + measurements.join(" / "));
+
       }
       for (const { title, errors } of parsed.invalid.slice(0, 8)) {
         describe(title + " · line " + errors[0].line + " · " + errors[0].reason);
       }
-      for (const record of plan.possible.slice(0, 20)) {
+      for (const record of [...plan.possible, ...plan.ready.filter(item => separate.has(item.id))].slice(0, 20)) {
         const label = document.createElement("label");
         const checkbox = document.createElement("input");
         checkbox.type = "checkbox";
+        checkbox.checked = separate.has(record.id);
         checkbox.addEventListener("change", () => {
           if (checkbox.checked) separate.add(record.id);
           else separate.delete(record.id);

@@ -5,6 +5,7 @@ const file = readFileSync("tests/fixtures/hevy-public-example.csv");
 
 declare const KEYS: Record<string, string>;
 declare const entityStoreReady: Promise<void>;
+declare function loadEntityRecords(): Promise<{ key: string; value: Record<string, unknown>[] }[]>;
 declare function loadData(key: string): Record<string, unknown>[];
 declare function buildBackupSnapshot(reason: string): unknown;
 declare function writeEntityRecord(key: string, value: unknown): Promise<boolean>;
@@ -29,7 +30,7 @@ async function setup(page: Page) {
   await studio(page);
 }
 
-const workouts = (page: Page) => page.evaluate(() => loadData(KEYS.workouts));
+const workouts = (page: Page) => page.evaluate(async () => (await loadEntityRecords()).find(row => row.key === KEYS.workouts)?.value || []);
 
 async function preview(page: Page, buffer = file) {
   await page.locator("#hevyImportFile").setInputFiles({ name: "workout_data.csv", mimeType: "text/csv", buffer });
@@ -67,6 +68,9 @@ test("imports the public four-set sample once, reads exact history, restores Wor
   await page.locator("#commitImportBtn").press("Enter");
   await expect(page.locator("#importSummary")).toContainText("Imported 1 record");
   expect(await workouts(page)).toEqual(original);
+  await preview(page);
+  await expect(page.locator("#hevyImportSummary")).toContainText("1 exact duplicates");
+  await expect(page.locator("#hevyImportConfirm")).toBeDisabled();
 });
 
 test("Hevy confirm stops on intervening records and preview cancellation does not write", async ({ page }) => {
