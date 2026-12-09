@@ -594,14 +594,14 @@ test("workout history and activity feed keep typed detail, delete and undo targe
   await page.evaluate(() => entityStoreReady);
   await page.locator('[data-action="openActivityFeed"]').click();
   await page.locator("#activityFeedOverlay").getByRole("button", { name: /Numeric workout completed/ }).click();
-  await expect(page.locator("#workoutDetailOverlay h2")).toHaveText("NUMERIC WORKOUT");
+  await expect(page.locator("#workoutDetailOverlay h2")).toHaveText("Numeric workout");
   await page.locator("#workoutDetailBack").click();
   await page.getByRole("tab", { name: "Log", exact: true }).click();
   await page.locator('[data-subtab="log-workout"]').click();
   const recent = (name: string) => page.locator("#recentWorkouts .list-item").filter({ hasText: name });
   for (const name of ["Numeric workout", "String workout"]) {
     await recent(name).locator(".list-item-title").click();
-    await expect(page.locator("#workoutDetailOverlay h2")).toHaveText(name.toUpperCase());
+    await expect(page.locator("#workoutDetailOverlay h2")).toHaveText(name);
     await page.locator("#workoutDetailBack").click();
   }
   await recent("Numeric workout").locator("[data-delete-workout]").click();
