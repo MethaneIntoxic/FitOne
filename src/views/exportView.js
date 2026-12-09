@@ -97,6 +97,11 @@ function parseCsv(text) {
   };
 }
 
+// CSV is a spreadsheet report. Keep formula-like imported text in JSON only.
+function hevyReportText(value) {
+  return /^[\s\u0000-\u001f]*[=+\-@＝＋－＠]|^[\t\r\n]/u.test(value) ? "" : value;
+}
+
 function normalizeExportPayload({ hevyReport = false } = {}) {
   const workouts = loadData(KEYS.workouts);
   const body = loadData(KEYS.body);
@@ -109,7 +114,8 @@ function normalizeExportPayload({ hevyReport = false } = {}) {
         let setIndex = 0;
         for (const exercise of w.exercises) {
           for (const set of exercise.sets) strengthSetsFromWorkouts.push({
-            id: set.id, timestamp: w.timestamp, date: w.date, workout_id: w.id, exercise_name: exercise.name,
+            id: set.id, timestamp: w.timestamp, date: w.date, workout_id: w.id,
+            exercise_name: hevyReportText(exercise.name),
             set_index: ++setIndex, reps: set.reps, weight_kg: set.weight,
             is_assisted_bodyweight: exercise.isAssistedBodyweight ? "true" : "",
           });
@@ -139,6 +145,7 @@ function normalizeExportPayload({ hevyReport = false } = {}) {
     workouts: workouts.map((w) => typeof HevyCsv !== "undefined" && HevyCsv.isHevy(w) ? {
       ...w, duration_min: w.duration, protocol_id: w.protocolId ?? "", weight_unit: w.weightUnit,
       calories_burned: w.caloriesBurned ?? "",
+      ...(hevyReport ? { name: hevyReportText(w.name), notes: hevyReportText(w.notes) } : {}),
     } : ({
       id: w.id,
       timestamp: w.timestamp ?? Date.now(),

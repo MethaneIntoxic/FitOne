@@ -87,3 +87,30 @@ test("Hevy confirm stops on intervening records and preview cancellation does no
   await expect(page.locator("#hevyImportConfirm")).toBeDisabled();
   expect((await workouts(page)).map(item => item.id)).toEqual([0, "0"]);
 });
+
+test("Hevy spreadsheet reports omit formula-like text that Workouts JSON preserves", async ({ page }) => {
+  await setup(page);
+  const source = file.toString().replaceAll("Morning workout", "=Sample title")
+    .replaceAll('08:37","",', '08:37","+Sample notes",')
+    .replace("Pull Up (Assisted)", "@Sample exercise");
+  await preview(page, Buffer.from(source));
+  await page.locator("#hevyImportConfirm").press("Enter");
+  await expect(page.locator("#hevyImportSummary")).toContainText("Imported 1 workouts");
+  await page.evaluate(() => {
+    const blobs: Promise<string>[] = [];
+    Object.assign(window, { reportBlobs: blobs });
+    const createObjectURL = URL.createObjectURL.bind(URL);
+    URL.createObjectURL = (blob) => {
+      if (blob instanceof Blob && blob.type.startsWith("text/csv")) blobs.push(blob.text());
+      return createObjectURL(blob);
+    };
+  });
+  await page.locator("#exportGlobalCsvBtn").press("Enter");
+  const reports = (await page.evaluate(() => Promise.all((window as Window & { reportBlobs?: Promise<string>[] }).reportBlobs || []))).join("\n");
+  expect(reports).toContain("Leg Press (Machine)");
+  expect(reports).not.toMatch(/[=+@]Sample/);
+  const backup = JSON.stringify(await page.evaluate(() => buildBackupSnapshot("test")));
+  expect(backup).toContain("=Sample title");
+  expect(backup).toContain("+Sample notes");
+  expect(backup).toContain("@Sample exercise");
+});
