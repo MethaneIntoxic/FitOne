@@ -11,7 +11,7 @@
 .training-wordmark > span { color: var(--log-accent); }
 .training-session-bar .training-wordmark { margin-inline-start: 8px; }
 
-body:has(#panel-today.active, #panel-analytics.active, #panel-log.active #log-workout.active, #panel-log[data-training-log].active > :is(#log-food, #log-body).active, #panel-settings[data-training-profile].active) {
+body:has(#panel-today.active, #panel-analytics.active, #panel-log.active #log-workout.active, #panel-log[data-training-log].active > :is(#log-food, #log-body).active, #panel-settings[data-training-profile].active, #panel-protocols.active, #workoutDetailOverlay, #postWorkoutOverlay:not(.hidden), .workout-owned-guide) {
   --log-paper: #faf9f6;
   --proof-ink: #211f1b;
   --proof-ivory: #f4f0e8;
@@ -27,7 +27,7 @@ body:has(#panel-today.active, #panel-analytics.active, #panel-log.active #log-wo
   --log-on-accent: var(--log-custom-on-fill, #fff);
   background: var(--log-paper);
 }
-[data-theme]:not([data-theme="light"]) body:has(#panel-today.active, #panel-analytics.active, #panel-log.active #log-workout.active, #panel-log[data-training-log].active > :is(#log-food, #log-body).active, #panel-settings[data-training-profile].active) {
+[data-theme]:not([data-theme="light"]) body:has(#panel-today.active, #panel-analytics.active, #panel-log.active #log-workout.active, #panel-log[data-training-log].active > :is(#log-food, #log-body).active, #panel-settings[data-training-profile].active, #panel-protocols.active, #workoutDetailOverlay, #postWorkoutOverlay:not(.hidden), .workout-owned-guide) {
   --log-paper: #151513;
   --proof-ink: #3b302b;
   --proof-ember: var(--log-custom-accent, #ff7855);
@@ -710,4 +710,337 @@ body:has(#panel-log[data-training-log].active > :is(#log-food, #log-body).active
 #panel-settings[data-training-profile] #profileBackupActions .text-xs {
   color: var(--log-muted);
   font-size: .8125rem;
+}
+
+/* The workout journey shares the logger's palette, including overlays outside the panel. */
+:is(#panel-protocols, #exerciseBrowserOverlay, #routineDetailOverlay, #protoModalOverlay,
+    .workout-owned-guide, #postWorkoutOverlay, #workoutDetailOverlay) {
+  --text: var(--log-text);
+  --text1: var(--log-text);
+  --text2: var(--log-muted);
+  --text3: var(--log-muted);
+  --accent: var(--log-accent);
+  --accent2: var(--log-accent);
+  --bg: var(--log-paper);
+  --bg2: var(--log-field);
+  --bg3: var(--log-field);
+  --border: var(--log-rule);
+  --surface-void: var(--log-paper);
+  --surface-lowest: var(--log-paper);
+  --surface-low: var(--log-field);
+  --surface-mid: var(--log-field);
+  --surface-high: var(--log-field);
+  --gradient-primary: var(--proof-ember);
+  color: var(--log-text);
+  font-family: system-ui, sans-serif;
+}
+:is(#panel-protocols, #exerciseBrowserOverlay, #routineDetailOverlay, #protoModalOverlay,
+    .workout-owned-guide, #postWorkoutOverlay, #workoutDetailOverlay)
+  :is(h2, h3, .modal-title, .card-title, .section-label, .pw-section-title, .workout-detail-section-title) {
+  color: var(--log-text);
+  font: 750 1.125rem/1.25 system-ui, sans-serif;
+  text-transform: none;
+  letter-spacing: normal;
+  overflow-wrap: anywhere;
+}
+:is(#panel-protocols, #exerciseBrowserOverlay, #routineDetailOverlay, #protoModalOverlay,
+    .workout-owned-guide, #postWorkoutOverlay, #workoutDetailOverlay)
+  :is(.btn, .sub-tab, .filter-chip, .exercise-detail-start-btn, .exercise-detail-secondary-btn) {
+  min-width: 0;
+  min-height: 44px;
+  padding: 8px 12px;
+  background: var(--log-field);
+  color: var(--log-text);
+  border: 1px solid var(--log-outline);
+  border-radius: 4px;
+  box-shadow: none;
+  font: 650 .875rem/1.2 system-ui, sans-serif;
+  text-transform: none;
+  letter-spacing: normal;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+:is(#panel-protocols, #exerciseBrowserOverlay, #routineDetailOverlay, #protoModalOverlay,
+    .workout-owned-guide, #postWorkoutOverlay, #workoutDetailOverlay)
+  :is(.btn-primary, .sub-tab.active, .filter-chip.active, .exercise-detail-start-btn) {
+  background: var(--proof-ember);
+  color: var(--proof-on-ember);
+}
+:is(#panel-protocols, #exerciseBrowserOverlay, #routineDetailOverlay, #protoModalOverlay,
+    .workout-owned-guide, #postWorkoutOverlay, #workoutDetailOverlay) :focus-visible,
+#log-workout :is(.workout-history-open, .workout-history-row .btn-delete):focus-visible {
+  outline: 2px solid var(--log-text);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--log-paper);
+}
+:is(#panel-protocols, #exerciseBrowserOverlay, #routineDetailOverlay, #protoModalOverlay,
+    .workout-owned-guide) :is(input:not([type=checkbox]):not([type=hidden]), select, textarea) {
+  min-height: 44px;
+  min-width: 0;
+  max-width: 100%;
+  background: var(--log-field);
+  color: var(--log-text);
+  border: 1px solid var(--log-outline);
+  border-radius: 4px;
+  padding: 8px;
+  font: 1rem/1.25 system-ui, sans-serif;
+}
+:is(#panel-protocols, #exerciseBrowserOverlay, #routineDetailOverlay, #protoModalOverlay,
+    .workout-owned-guide, #postWorkoutOverlay, #workoutDetailOverlay)
+  :is(label, .card-title, .section-label, .periodized-plan-summary-meta span, .routine-detail-meta span,
+      .workout-detail-user, .workout-detail-stat .lbl, .workout-detail-ex-head .tag, .exercise-detail-title,
+      .exercise-detail-badge, .exercise-detail-stat-circle .label, .pw-pr-type, .pw-set-badge, th) {
+  text-transform: none;
+  letter-spacing: normal;
+}
+
+/* Session workspace and history. */
+#log-workout #exerciseRows:not(:empty) + .workout-empty-exercises { display: none; }
+#log-workout .workout-empty-exercises { margin: 12px 0 4px; color: var(--log-muted); }
+#log-workout .training-session-actions { margin: 8px 0 16px; }
+#log-workout :is(#workoutDetails, #shortcutHelp, .workout-history) { margin-block: 12px; }
+#log-workout #workoutDetails[open] > summary { margin-bottom: 8px; }
+#log-workout #workoutDetails > .stat-row,
+#log-workout .exercise-advanced .exercise-advanced-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 136px), 1fr));
+  gap: 8px;
+  align-items: end;
+}
+#log-workout :is(#workoutDetails > .stat-row, .exercise-advanced-grid) > * { grid-column: auto; min-width: 0; }
+#log-workout :is(.exercise-grouping-row, .exercise-advanced-toggle-wrap, .timer-presets) { flex-wrap: wrap; gap: 8px; }
+#log-workout :is(.exercise-advanced-grid, .exercise-grouping-row) input[type=checkbox] { accent-color: var(--log-accent); }
+#log-workout .exercise-row-tools { padding: 4px 0 8px; }
+#log-workout #shortcutHelp { color: var(--log-muted); background: none; padding: 4px 0; border-color: var(--log-rule); }
+#log-workout #shortcutHelp summary { min-height: 44px; padding: 10px 0; }
+#log-workout .workout-history { border: 0; border-block-start: 1px solid var(--log-rule); padding: 12px 0 0; }
+#log-workout .workout-history label { display: block; margin: 10px 0 4px; }
+#recentWorkouts .workout-history-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 8px;
+  align-items: start;
+  border-block-end: 1px solid var(--log-rule);
+  padding-block: 8px;
+}
+#recentWorkouts .workout-history-open {
+  min-height: 44px;
+  border: 0;
+  padding: 4px 0;
+  background: transparent;
+  color: var(--log-text);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+#recentWorkouts .workout-history-open :is(.list-item-title, .list-item-sub) { display: block; }
+#recentWorkouts .workout-history-preview { font-size: .875rem; overflow-wrap: anywhere; }
+#recentWorkouts .btn-delete { min-width: 44px; min-height: 44px; border: 1px solid var(--log-outline); color: var(--log-text); background: none; }
+
+/* Routine choice and editing. */
+body:has(#panel-protocols.active) :is(.app > .header, .tab-bar) {
+  background: var(--log-paper);
+  color: var(--log-text);
+  border-color: var(--log-rule);
+  box-shadow: none;
+}
+body:has(#panel-protocols.active) .header-brand {
+  color: var(--log-text);
+  background: none;
+  font-family: system-ui, sans-serif;
+  letter-spacing: normal;
+}
+#panel-protocols { background: var(--log-paper); padding-inline: 16px; }
+#panel-protocols :is(.sub-tabs, #libraryFilters) { display: flex; flex-wrap: wrap; gap: 6px; background: none; padding: 4px 0; margin-bottom: 14px; border-radius: 0; }
+#panel-protocols :is(.card, .plan-week-card, .periodized-plan-summary, .planner-row) {
+  background: none;
+  border: 0;
+  border-radius: 0;
+  border-block-end: 1px solid var(--log-rule);
+  box-shadow: none;
+}
+#panel-protocols :is(.card, .planner-row) { padding: 12px 0; }
+#panel-protocols :is(.planner-row-fields, .periodized-plan-grid) { grid-template-columns: repeat(auto-fit, minmax(min(100%, 138px), 1fr)); }
+#panel-protocols .featured-routine-card {
+  background: var(--proof-ink);
+  color: var(--proof-ivory);
+  padding: 14px;
+  margin-bottom: 16px;
+  gap: 8px;
+  border-radius: 0;
+  box-shadow: none;
+}
+#panel-protocols .featured-routine-card::before { content: none; }
+#panel-protocols .featured-routine-name { color: inherit; font-size: 1.35rem; }
+#panel-protocols .featured-routine-metadata { color: inherit; flex-wrap: wrap; gap: 8px; }
+#panel-protocols .featured-routine-card .btn { align-self: start; }
+#panel-protocols .routine-list-grid { gap: 0; }
+#panel-protocols .routine-card {
+  min-height: 44px;
+  width: 100%;
+  background: none;
+  border: 0;
+  border-block-end: 1px solid var(--log-rule);
+  border-radius: 0;
+  padding: 12px 0;
+  font: inherit;
+  text-align: start;
+  transform: none;
+}
+#panel-protocols .routine-info > span { display: block; white-space: normal; overflow-wrap: anywhere; }
+#panel-protocols .routine-name { color: var(--log-text); }
+#panel-protocols :is(.routine-desc, .routine-tags) { color: var(--log-muted); font-size: .875rem; margin-top: 4px; }
+#panel-protocols :is(.protocol-card-head, .protocol-card-actions, .featured-routine-metadata) { flex-wrap: wrap; }
+#panel-protocols #searchExercises { padding-inline-start: 8px; }
+#panel-protocols label[for=searchExercises] { display: block; margin-bottom: 4px; }
+
+/* Workout-owned dialogs remain legible when invoked from another screen. */
+:is(#exerciseBrowserOverlay, #routineDetailOverlay, #protoModalOverlay, .workout-owned-guide, #workoutDetailOverlay) {
+  background: rgb(26 23 20 / 55%);
+  backdrop-filter: none;
+}
+:is(#exerciseBrowserOverlay, #routineDetailOverlay, #protoModalOverlay) .modal {
+  background: var(--log-paper);
+  color: var(--log-text);
+  padding: 16px;
+  border: 0;
+  border-radius: 4px 4px 0 0;
+  box-shadow: none;
+  max-height: 91dvh;
+  overflow-y: auto;
+}
+:is(#exerciseBrowserOverlay, #protoModalOverlay) .modal-close,
+:is(#routineDetailOverlay, .workout-owned-guide, #workoutDetailOverlay)
+  :is(.routine-detail-back, .exercise-detail-back, .workout-detail-back, .workout-detail-share) {
+  min-width: 44px;
+  min-height: 44px;
+  border: 1px solid var(--log-outline);
+  border-radius: 4px;
+  color: var(--log-text);
+  background: var(--log-field);
+}
+#exerciseBrowserOverlay .exercise-browser-groups { gap: 6px; }
+#exerciseBrowserOverlay .exercise-browser-groups button {
+  min-height: 44px;
+  padding: 6px 8px;
+  border-radius: 4px;
+  box-shadow: none;
+  font: 650 .875rem/1.2 system-ui, sans-serif;
+}
+#exerciseBrowserOverlay :is(.exercise-browser-list, .exercise-browser-actions) { min-width: 0; }
+#exerciseBrowserOverlay .exercise-browser-item,
+#routineDetailOverlay .routine-detail-ex-item,
+#protoModalOverlay :is(.proto-empty-state, .proto-module-card, .proto-exercise-row) {
+  background: none;
+  color: var(--log-text);
+  border: 0;
+  border-block-end: 1px solid var(--log-rule);
+  border-radius: 0;
+  padding: 10px 0;
+  box-shadow: none;
+}
+#exerciseBrowserOverlay .exercise-browser-item-name { color: var(--log-text); overflow-wrap: anywhere; }
+#exerciseBrowserOverlay :is(.exercise-browser-item-meta, .exercise-browser-hint), #routineDetailOverlay .routine-detail-desc { color: var(--log-muted); }
+#routineDetailOverlay .routine-detail-ex-item { min-height: 44px; gap: 8px; }
+#routineDetailOverlay .routine-detail-meta span { background: none; color: var(--log-muted); padding: 0; }
+#protoModalOverlay :is(.modal-drag-handle, .proto-module-order) { display: none; }
+#protoModalOverlay .proto-title-input { font-style: normal; text-transform: none; }
+
+:is(.workout-owned-guide, #workoutDetailOverlay) :is(.exercise-detail-panel, .workout-detail-panel),
+#postWorkoutOverlay {
+  background: var(--log-paper);
+  color: var(--log-text);
+}
+:is(.workout-owned-guide, #workoutDetailOverlay) :is(.exercise-detail-header, .workout-detail-header) {
+  padding: max(8px, env(safe-area-inset-top)) 16px 8px;
+  background: var(--proof-ink);
+  border-color: var(--log-rule);
+  color: var(--proof-ivory);
+}
+:is(.workout-owned-guide, #workoutDetailOverlay) :is(.exercise-detail-body, .workout-detail-body) { padding: 16px; }
+:is(.workout-owned-guide, #workoutDetailOverlay) :is(.exercise-detail-name, .workout-detail-body h2) {
+  font: 800 clamp(1.4rem, 5vw, 2rem)/1.15 system-ui, sans-serif;
+}
+:is(.workout-owned-guide, #workoutDetailOverlay) :is(.exercise-detail-stat-circle, .workout-detail-stat,
+  .workout-detail-ex-card, .workout-detail-notes, .exercise-detail-muscle-map,
+  .exercise-detail-protocol, .exercise-detail-performance, .exercise-detail-silhouette-wrap) {
+  background: none;
+  color: var(--log-text);
+  border: 0;
+  border-block-start: 1px solid var(--log-rule);
+  border-radius: 0;
+  padding: 12px 0;
+  box-shadow: none;
+}
+.workout-owned-guide :is(.exercise-detail-title, .exercise-detail-header .exercise-detail-title) { color: var(--proof-ivory); }
+.workout-owned-guide .exercise-detail-badge { background: none; color: var(--log-muted); padding: 0; }
+.workout-owned-guide :is(.value, .exercise-detail-description, .exercise-detail-muscle-head) { color: var(--log-text); }
+.workout-owned-guide :is(.exercise-detail-muscle-bar span, .exercise-detail-muscle-bar div) { background: var(--log-accent); }
+#workoutDetailOverlay :is(.workout-detail-intensity, .workout-detail-progress), #postWorkoutOverlay .pw-muscle-bar-track { background: var(--log-rule); }
+#workoutDetailOverlay :is(.workout-detail-intensity, .workout-detail-progress) span,
+#postWorkoutOverlay .pw-muscle-bar-fill { background: var(--log-accent); }
+#workoutDetailOverlay .workout-detail-stat { text-align: start; }
+#workoutDetailOverlay .workout-detail-ex-head { flex-wrap: wrap; }
+#workoutDetailOverlay :is(.workout-detail-ex-head .tag, .workout-detail-pr-flag, .workout-detail-progress-label) { color: var(--log-muted); background: none; }
+:is(#postWorkoutOverlay, #workoutDetailOverlay) :is(table, .workout-aggregate) { font-variant-numeric: tabular-nums; }
+:is(#postWorkoutOverlay, #workoutDetailOverlay) :is(th, td) { border-color: var(--log-rule); }
+
+#postWorkoutOverlay .post-workout-content { gap: 16px; padding: max(16px, env(safe-area-inset-top)) 16px 0; }
+#postWorkoutOverlay .pw-banner {
+  background: var(--proof-ink);
+  color: var(--proof-ivory);
+  border-radius: 0;
+  padding: 16px;
+  text-align: start;
+}
+#postWorkoutOverlay .pw-banner::before { content: none; }
+#postWorkoutOverlay :is(.pw-banner-label, .pw-banner-name, .pw-stat, .pw-volume-badge, .pw-pr-count) {
+  color: inherit;
+  text-transform: none;
+  letter-spacing: normal;
+  font-style: normal;
+}
+#postWorkoutOverlay .pw-banner-name { font-size: clamp(1.35rem, 5vw, 2rem); }
+#postWorkoutOverlay .pw-banner-stats { justify-content: start; flex-wrap: wrap; gap: 12px; margin-top: 10px; }
+#postWorkoutOverlay .pw-volume-badge { padding: 0; background: none; }
+#postWorkoutOverlay :is(.pw-pr-card, .pw-exercise-log) {
+  color: var(--log-text);
+  background: none;
+  border: 0;
+  border-radius: 0;
+  border-block-end: 1px solid var(--log-rule);
+  padding: 8px 0;
+  box-shadow: none;
+  transform: none;
+}
+#postWorkoutOverlay :is(.pw-set-badge, .pw-pr-delta, .pw-pr-type, .pw-muscle-name) { color: var(--log-muted); background: none; padding: 0; }
+#postWorkoutOverlay .pw-pr-value { color: var(--log-text); }
+#postWorkoutOverlay .pw-muscle-name { width: auto; flex: 1 1 7rem; }
+#postWorkoutOverlay .pw-exercise-name { flex-wrap: wrap; margin: 0 0 4px; }
+#postWorkoutOverlay .pw-actions {
+  background: var(--log-paper);
+  padding: 8px 0 max(8px, env(safe-area-inset-bottom));
+  border-block-start: 1px solid var(--log-rule);
+  flex-wrap: wrap;
+}
+
+body:has(#panel-log.active #log-workout.active, #panel-protocols.active) .confirm-overlay .confirm-modal {
+  background: var(--log-paper);
+  color: var(--log-text);
+  border: 1px solid var(--log-rule);
+  border-radius: 4px;
+  box-shadow: none;
+}
+body:has(#panel-log.active #log-workout.active, #panel-protocols.active) .confirm-modal
+  :is(.confirm-title, .confirm-message) { color: var(--log-text); }
+body:has(#panel-log.active #log-workout.active, #panel-protocols.active) .confirm-modal .btn {
+  min-height: 44px;
+  border-radius: 4px;
+  letter-spacing: normal;
+  text-transform: none;
+}
+@media (max-width: 359px), (max-height: 570px) {
+  #postWorkoutOverlay .pw-actions, #workoutDetailOverlay .workout-detail-header,
+  .workout-owned-guide .exercise-detail-header { position: static; }
 }

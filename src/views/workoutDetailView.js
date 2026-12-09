@@ -134,7 +134,12 @@
           '<div class="name">' + esc(ex.name || "Exercise") + '</div>' +
           '<div class="tag">' + esc(getPrimaryMuscleTag(ex.name)) + '</div>' +
           '</div>' +
-          '<table class="workout-detail-table"><thead><tr><th>SET</th><th>WEIGHT</th><th>REPS</th><th>RPE</th></tr></thead><tbody>' + body + '</tbody></table>' +
+          (Array.isArray(ex.sets)
+            ? '<table class="workout-detail-table"><thead><tr><th scope="col">Set</th><th scope="col">Weight</th><th scope="col">Reps</th><th scope="col">RPE</th></tr></thead><tbody>' + body + '</tbody></table>'
+            : '<p class="workout-aggregate">' + esc(String(ex.sets ?? "—")) + ' sets · ' +
+              esc(String(ex.reps ?? "—")) + ' reps · ' + esc(String(ex.weight ?? "—")) + ' ' +
+              esc(workout.weightUnit || settings.weightUnit || "kg") +
+              (ex.rpe > 0 ? ' · RPE ' + esc(String(ex.rpe)) : '') + '</p>') +
           '<div class="workout-detail-progress-label">All-time max: ' + (max > 0 ? max.toFixed(1) + " " + unit : "—") + '</div>' +
           '<div class="workout-detail-progress"><span style="width:' + Math.max(4, Math.min(100, pct)) + '%"></span></div>' +
           '</article>';
@@ -182,7 +187,7 @@
       '</header>' +
       '<div class="workout-detail-body">' +
       '<div class="workout-detail-user">' + esc(displayName) + ' • ' + esc(timeAgo(ts)) + ' • ' + esc(workout.gymName || "FitOne") + '</div>' +
-      '<h2>' + esc((workout.name || "Workout").toUpperCase()) + '</h2>' +
+      '<h2>' + esc(workout.name || "Workout") + '</h2>' +
       '<div class="workout-detail-intensity"><span style="width:' + intensityPct + '%"></span></div>' +
       renderSummaryStats(workout) +
       renderBreakdown(workout) +

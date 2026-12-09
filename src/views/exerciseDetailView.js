@@ -494,7 +494,9 @@ window.showExerciseDetailModal = function (exerciseName) {
   const perf = renderPerformanceChart(cleanName);
 
   const html =
-    '<div class="exercise-detail-overlay" id="exerciseDetailOverlay">' +
+    '<div class="exercise-detail-overlay' +
+    (document.querySelector("#panel-log.active #log-workout.active, #panel-protocols.active, #postWorkoutOverlay:not(.hidden)")
+      ? ' workout-owned-guide' : '') + '" id="exerciseDetailOverlay">' +
     '<div class="exercise-detail-panel" role="dialog" aria-label="Exercise Detail">' +
     '<div class="exercise-detail-header">' +
     '<button class="exercise-detail-back" id="exerciseDetailBack" aria-label="Back">' +
