@@ -1095,3 +1095,30 @@ body:has(#panel-protocols.active) .fab-option-label {
   background: var(--log-paper);
   color: var(--log-text);
 }
+
+.workout-owned-guide .exercise-detail-stats {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 126px), 1fr));
+}
+.workout-owned-guide .exercise-detail-stat-circle {
+  width: auto;
+  height: auto;
+  min-height: 0;
+  aspect-ratio: auto;
+  align-items: start;
+  text-align: start;
+}
+.workout-owned-guide :is(.exercise-detail-muscle-col, .exercise-detail-silhouette-col,
+  .exercise-detail-protocol details, .exercise-detail-protocol-step) {
+  min-width: 0;
+  background: none;
+  border-radius: 0;
+  border-color: var(--log-rule);
+  color: var(--log-text);
+}
+.workout-owned-guide :is(.exercise-detail-muscle-head .name, .exercise-detail-silhouette-note,
+  .exercise-detail-protocol-body, .exercise-detail-protocol-step p) { color: var(--log-muted); }
+.workout-owned-guide :is(.exercise-detail-muscle-head .pct, .exercise-detail-protocol-step .idx) {
+  color: var(--log-accent);
+  background: none;
+}
+.workout-owned-guide .exercise-detail-muscle-bar { background: var(--log-rule); }
