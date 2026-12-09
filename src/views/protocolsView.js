@@ -138,8 +138,8 @@ function renderWeeklyPlannerCard() {
       '<div class="planner-row">' +
         '<div class="planner-row-date">' + esc(fmtDate(dateStr)) + '</div>' +
         '<div class="planner-row-fields">' +
-          '<select data-plan-date="' + escAttr(dateStr) + '">' + plannerProtocolOptions(existing.protocolId || "") + '</select>' +
-          '<input type="text" data-plan-note="' + escAttr(dateStr) + '" value="' + escAttr(notes) + '" placeholder="Notes (focus, time, reminders)">' +
+          '<select data-plan-date="' + escAttr(dateStr) + '" aria-label="Routine for ' + escAttr(fmtDate(dateStr)) + '">' + plannerProtocolOptions(existing.protocolId || "") + '</select>' +
+          '<input type="text" data-plan-note="' + escAttr(dateStr) + '" value="' + escAttr(notes) + '" aria-label="Notes for ' + escAttr(fmtDate(dateStr)) + '" placeholder="Notes">' +
         '</div>' +
       '</div>'
     );
@@ -532,7 +532,7 @@ function showProtocolModal() {
     '<div class="modal-overlay" id="protoModalOverlay">' +
     '<div class="modal" role="dialog" aria-label="New Protocol">' +
     '<div class="modal-drag-handle"></div>' +
-    '<div class="modal-title"><span class="proto-modal-kicker">Routine Builder</span><button class="modal-close" id="protoModalClose" aria-label="Close modal">×</button></div>' +
+    '<div class="modal-title"><span class="proto-modal-kicker">Routine editor</span><button class="modal-close" id="protoModalClose" aria-label="Close modal"><svg class="app-icon" aria-hidden="true" focusable="false"><use href="assets/ui-icons.svg#close"></use></svg></button></div>' +
     '<div class="proto-title-field">' +
     '<label class="proto-title-label" for="protoName">Routine Title</label>' +
     '<input class="proto-title-input" type="text" id="protoName" placeholder="UNTITLED SEQUENCE">' +
@@ -585,8 +585,8 @@ function renderProtocolBuilderEmptyState() {
     const empty = document.createElement("div");
     empty.className = "proto-empty-state";
     empty.innerHTML =
-      '<span class="material-symbols-outlined proto-empty-icon" aria-hidden="true">fitness_center</span>' +
-      '<h4 class="proto-empty-title">Build Your Arsenal</h4>' +
+      '' +
+      '<h4 class="proto-empty-title">No exercises yet</h4>' +
       '<p class="proto-empty-desc">Design a precision workout template tailored for peak performance. Start by adding your first exercise below.</p>';
     container.appendChild(empty);
     return;
@@ -610,7 +610,7 @@ function renderSuggestedModules() {
     const order = String(idx + 1).padStart(2, "0");
     return (
       '<button class="proto-module-card" data-proto-module="' + escAttr(m.id) + '" type="button" aria-label="Insert ' + escAttr(m.name || "module") + ' module">' +
-        '<div class="proto-module-head"><span class="proto-module-order">' + order + '</span><span class="material-symbols-outlined proto-module-icon" aria-hidden="true">' + esc(m.icon || "fitness_center") + '</span></div>' +
+        '<div class="proto-module-head"><span class="proto-module-order">' + order + '</span></div>' +
         '<div class="proto-module-name">' + esc((m.name || "Module").toUpperCase()) + '</div>' +
         '<div class="proto-module-desc">' + esc(m.description || "") + '</div>' +
       "</button>"
@@ -813,16 +813,15 @@ function renderFeaturedRoutine(all) {
   }
 
   container.innerHTML = `
-    <div class="featured-routine-card" onclick="useProtocol('${featured.id}')">
-      <div class="featured-badge">PREMIUM ROUTINE</div>
+    <section class="featured-routine-card" aria-label="Featured routine">
       <div class="featured-routine-name">${esc(featured.name)}</div>
       <div class="featured-routine-metadata">
-        <span><span class="material-symbols-outlined" aria-hidden="true">schedule</span> ${featured.duration || 45} MIN</span>
-        <span><span class="material-symbols-outlined" aria-hidden="true">fitness_center</span> ${featured.category || "Full Body"}</span>
-        <span><span class="material-symbols-outlined" aria-hidden="true">trending_up</span> ${featured.level || "Any"}</span>
+        <span>${esc(String(featured.duration || 45))} min</span>
+        <span>${esc(featured.category || "Full body")}</span>
+        <span>${esc(featured.level || "Any level")}</span>
       </div>
-      <button class="btn btn-primary btn-block mt-8">START NOW</button>
-    </div>
+      <button type="button" class="btn btn-primary" data-use-protocol="${escAttr(featured.id)}">Start featured routine</button>
+    </section>
   `;
 }
 
@@ -836,20 +835,13 @@ function renderLibraryCards(routines) {
   }
 
   list.innerHTML = '<div class="routine-list-grid">' + routines.map(r => `
-    <div class="routine-card" data-open-routine="${escAttr(r.id)}">
-      <div class="routine-icon-wrap">
-        <span class="material-symbols-outlined" aria-hidden="true">${r.category === "HIIT" ? "bolt" : "fitness_center"}</span>
-      </div>
-      <div class="routine-info">
-        <div class="routine-name">${esc(r.name)}</div>
-        <div class="routine-desc">${esc(r.description || "Experimental performance protocol")}</div>
-        <div class="routine-tags">
-          <span class="routine-tag level">${esc(r.level || "Any")}</span>
-          <span class="routine-tag category">${esc(r.category || "General")}</span>
-        </div>
-      </div>
-      <span class="material-symbols-outlined" aria-hidden="true" style="color:var(--text2)">chevron_right</span>
-    </div>
+    <button type="button" class="routine-card" data-open-routine="${escAttr(r.id)}">
+      <span class="routine-info">
+        <span class="routine-name">${esc(r.name)}</span>
+        <span class="routine-desc">${esc(r.description || "Workout routine")}</span>
+        <span class="routine-tags">${esc(r.level || "Any level")} · ${esc(r.category || "General")}</span>
+      </span>
+    </button>
   `).join("") + '</div>';
 }
 
@@ -874,7 +866,7 @@ function openRoutineDetail(id) {
     '<svg class="app-icon" aria-hidden="true" focusable="false"><use href="assets/ui-icons.svg#arrow_back"></use></svg>' +
     '</button>' +
     '<div>' +
-    '<div class="routine-detail-kicker">ROUTINE DETAIL</div>' +
+    '' +
     '<h3 class="routine-detail-name">' + esc(routine.name) + '</h3>' +
     '</div>' +
     '</div>' +
@@ -892,8 +884,8 @@ function openRoutineDetail(id) {
       '</button>'
     ).join("") +
     '</div>' +
-    '<button class="btn btn-primary btn-block mt-12" data-start-routine="' + escAttr(routine.id) + '">START NOW</button>' +
-    '<button class="btn btn-outline btn-block mt-8" data-generate-plan="' + escAttr(routine.id) + '">GENERATE PLAN</button>' +
+    '<button class="btn btn-primary btn-block mt-12" data-start-routine="' + escAttr(routine.id) + '">Start routine</button>' +
+    '<button class="btn btn-outline btn-block mt-8" data-generate-plan="' + escAttr(routine.id) + '">Generate plan</button>' +
     '</div>' +
     '</div>';
 

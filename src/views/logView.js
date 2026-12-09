@@ -357,10 +357,10 @@ function bindExerciseInputShortcuts(row) {
         if (thisSets && prevSets) thisSets.value = prevSets.value;
         if (thisReps && prevReps) thisReps.value = prevReps.value;
         if (thisWt && prevWt) thisWt.value = prevWt.value;
-        showToast("Set duplicated");
+        showToast("Previous exercise values copied");
       }
     } else if (dx < -70) {
-      showConfirmModal("Delete set row", "Delete this set row?", () => {
+      showConfirmModal("Remove exercise", "Remove this exercise from the workout?", () => {
         row.remove();
         trackUXTelemetry("logging.deletedEntryImmediately");
       });
@@ -522,14 +522,14 @@ function getExerciseRowHtml(index, seed, planned) {
     '</div>' +
     '<div class="dense-col-12 exercise-advanced' + (beginnerMode ? ' hidden' : ' hidden') + '" id="exadv_' + index + '">' +
       '<div class="stat-row stat-row-dense exercise-advanced-grid">' +
-        '<div class="form-group dense-col-2"><input type="number" placeholder="RPE" id="exrpe_' + index + '" value="' + (ex.rpe || ps.targetRPE || "") + '"></div>' +
-        '<div class="form-group dense-col-2"><input type="number" placeholder="T.Reps" id="extargetreps_' + index + '" value="' + (ex.targetReps || ps.targetReps || "") + '"></div>' +
-        '<div class="form-group dense-col-2"><input type="number" placeholder="T.Wt" id="extargetwt_' + index + '" value="' + (ex.targetWeight || ps.targetWeight || "") + '"></div>' +
-        '<div class="form-group dense-col-2"><input type="number" placeholder="T.RPE" id="extargetrpe_' + index + '" value="' + (ex.targetRPE || ps.targetRPE || "") + '"></div>' +
+        '<div class="form-group dense-col-2"><label for="exrpe_' + index + '">RPE</label><input type="number" placeholder="RPE" id="exrpe_' + index + '" value="' + (ex.rpe || ps.targetRPE || "") + '"></div>' +
+        '<div class="form-group dense-col-2"><label for="extargetreps_' + index + '">Target reps</label><input type="number" placeholder="T.Reps" id="extargetreps_' + index + '" value="' + (ex.targetReps || ps.targetReps || "") + '"></div>' +
+        '<div class="form-group dense-col-2"><label for="extargetwt_' + index + '">Target weight</label><input type="number" placeholder="T.Wt" id="extargetwt_' + index + '" value="' + (ex.targetWeight || ps.targetWeight || "") + '"></div>' +
+        '<div class="form-group dense-col-2"><label for="extargetrpe_' + index + '">Target RPE</label><input type="number" placeholder="T.RPE" id="extargetrpe_' + index + '" value="' + (ex.targetRPE || ps.targetRPE || "") + '"></div>' +
         '<div class="form-group dense-col-3" style="display:flex;align-items:center;gap:6px"><input type="checkbox" id="exassist_' + index + '" style="width:auto"' + (ex.isAssistedBodyweight ? " checked" : "") + '><label for="exassist_' + index + '" class="text-xs">Assisted</label></div>' +
-        '<div class="form-group dense-col-3"><select id="exgym_' + index + '"><option value="">Gym (optional)</option>' + getGymOptions() + '</select></div>' +
-        '<div class="form-group dense-col-3"><select id="exsetup_' + index + '">' + getSetupSelectOptions(ex.name || "") + '</select></div>' +
-        '<div class="form-group dense-col-6"><input type="text" placeholder="Machine setup notes (seat/pin/grip)" id="exsetupnotes_' + index + '" value="' + escAttr(ex.machineSetupNotes || "") + '"></div>' +
+        '<div class="form-group dense-col-3"><label for="exgym_' + index + '">Gym</label><select id="exgym_' + index + '"><option value="">Gym (optional)</option>' + getGymOptions() + '</select></div>' +
+        '<div class="form-group dense-col-3"><label for="exsetup_' + index + '">Setup</label><select id="exsetup_' + index + '">' + getSetupSelectOptions(ex.name || "") + '</select></div>' +
+        '<div class="form-group dense-col-6"><label for="exsetupnotes_' + index + '">Setup notes</label><input type="text" placeholder="Machine setup notes (seat/pin/grip)" id="exsetupnotes_' + index + '" value="' + escAttr(ex.machineSetupNotes || "") + '"></div>' +
       '</div>' +
     '</div></details>';
 }
@@ -2756,7 +2756,15 @@ function buildRecentWorkoutItemHtml(w) {
   const time = w.timestamp ? fmtTime(w.timestamp) : "";
   const setPreview = renderWorkoutSetPreview(w);
   const targetHints = (w.exercises || []).map((ex) => renderTargetChip(ex)).filter(Boolean).slice(0, 2).join("");
-  return '<div class="list-item" data-open-workout="' + escAttr(JSON.stringify(w.id ?? null)) + '"><div class="list-item-main"><div class="list-item-title">' + esc(w.name) + '<span class="entry-time">' + time + '</span></div><div class="list-item-sub">' + fmtDate(w.date) + " • " + w.type + " • " + (w.duration || 0) + " min • " + (w.exercises || []).length + ' ex</div>' + setPreview + targetHints + '</div><div class="list-item-right" style="display:flex;flex-direction:column;align-items:flex-end;gap:4px"><span class="tag tag-blue">' + (w.caloriesBurned || 0) + ' cal</span><button class="btn-delete" data-delete-workout="' + escAttr(JSON.stringify(w.id ?? null)) + '" title="Delete">✕</button></div></div>';
+  const targetId = escAttr(JSON.stringify(w.id ?? null));
+  return '<div class="list-item workout-history-row">' +
+    '<button type="button" class="workout-history-open" data-open-workout="' + targetId + '">' +
+    '<span class="list-item-title">' + esc(w.name) + '</span>' +
+    '<span class="list-item-sub">' + fmtDate(w.date) + ' · ' + esc(w.type) + ' · ' + (w.duration || 0) + ' min' +
+    (time ? ' · ' + esc(time) : '') + ' · ' + (w.caloriesBurned || 0) + ' cal</span>' +
+    '</button><button type="button" class="btn-delete" data-delete-workout="' + targetId +
+    '" aria-label="Delete ' + escAttr(w.name || "workout") + '"><svg class="app-icon" aria-hidden="true" focusable="false"><use href="assets/ui-icons.svg#close"></use></svg></button>' +
+    '<div class="workout-history-preview">' + setPreview + targetHints + '</div></div>';
 }
 
 function buildRecentBodyItemHtml(b) {
@@ -3127,7 +3135,7 @@ function initLogEvents() {
     const note = document.createElement("details");
     note.id = "shortcutHelp";
     note.className = "mini-banner";
-    note.innerHTML = "<summary>Workout shortcuts</summary>Enter = next field/submit. Link rows for supersets/circuits. ArrowUp/Down adjusts values. Swipe set row right = duplicate, left = delete.";
+    note.innerHTML = "<summary>Workout shortcuts</summary>Enter = next field/submit. Link rows for supersets/circuits. ArrowUp/Down adjusts values. Swipe an exercise row right to copy the previous exercise values, or left to remove that exercise.";
     workoutPanel.appendChild(note);
   }
 }

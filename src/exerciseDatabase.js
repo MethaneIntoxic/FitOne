@@ -560,10 +560,10 @@ window.showExerciseBrowserModal = function (rowIndex) {
 
   modalRoot.innerHTML = '' +
     '<div class="modal-overlay" id="exerciseBrowserOverlay">' +
-      '<div class="modal exercise-browser-modal">' +
+      '<div class="modal exercise-browser-modal" role="dialog" aria-label="Exercise browser">' +
         '<div class="modal-title">' +
           '<span>Exercise Browser</span>' +
-          '<button class="modal-close" id="exerciseBrowserClose" aria-label="Close">×</button>' +
+          '<button class="modal-close" id="exerciseBrowserClose" aria-label="Close"><svg class="app-icon" aria-hidden="true" focusable="false"><use href="assets/ui-icons.svg#close"></use></svg></button>' +
         '</div>' +
         '<div class="text-xs mb-8 exercise-browser-hint">Pick a muscle group, then insert an exercise into the current row.</div>' +
         '<div class="exercise-browser-toolbar">' +

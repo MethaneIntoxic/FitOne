@@ -387,6 +387,7 @@
           </span>
         </div>
         <div id="exerciseRows"></div>
+        <p class="workout-empty-exercises">Add an exercise to start logging your session.</p>
         <div class="training-session-actions">
           <button type="button" class="btn btn-outline" data-action="chooseWorkoutExercise">Add exercise</button>
         </div>
@@ -457,13 +458,12 @@
           <button class="btn btn-outline btn-sm" data-action="stopTimer">Stop</button>
         </div>
       </details>
-      <div class="card">
-        <div class="flex-between mb-8">
-          <span class="card-title u-mb-0">Recent Workouts</span>
-        </div>
-        <div class="search-wrap"><span class="search-icon">Search</span><input type="text" id="searchWorkout" placeholder="Search workouts..." title="search Workout"></div>
+      <section class="card workout-history" aria-labelledby="workoutHistoryTitle">
+        <h3 id="workoutHistoryTitle">Recent workouts</h3>
+        <label for="searchWorkout">Search workouts</label>
+        <input type="search" id="searchWorkout" placeholder="Search by name">
         <div id="recentWorkouts"></div>
-      </div>
+      </section>
     </div>
 
     <!-- Log Body -->
@@ -802,8 +802,8 @@
     <div class="sub-panel" id="library-list">
       <!-- W4.2 Search Bar -->
       <div class="search-wrap mb-16">
-        <span class="search-icon">Search</span>
-        <input type="text" id="searchExercises" placeholder="Search exercise database..." title="Search exercises">
+        <label for="searchExercises">Search routines</label>
+        <input type="search" id="searchExercises" placeholder="Search by name or category">
       </div>
 
       <!-- W4.3 Filter Chips -->
