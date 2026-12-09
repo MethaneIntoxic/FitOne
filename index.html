@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html data-fitone-release="70" data-fitone-mode="normal" lang="en">
+<html data-fitone-release="73" data-hevy-history="1" data-fitone-mode="normal" lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
@@ -905,6 +905,20 @@
       <div id="importSummary" class="text-sm mt-8 u-text2" aria-live="polite"></div>
       <div id="importMappingArea" class="mt-12"></div>
     </div>
+    <section class="card" id="hevyImport" aria-labelledby="hevyImportTitle">
+      <h2 class="card-title" id="hevyImportTitle">Import Hevy workout CSV</h2>
+      <p class="text-sm">Export Workouts from Hevy. The file stays in this browser. Keep the original CSV.</p>
+      <input type="file" id="hevyImportFile" accept=".csv,text/csv" class="u-hidden" aria-label="Hevy workout CSV">
+      <button type="button" class="btn btn-outline btn-block mt-8" id="hevyImportChoose">Choose Hevy workout CSV</button>
+      <label class="form-group mt-8"><span>Source timezone for times without an offset</span>
+        <input id="hevyImportZone" autocomplete="off">
+      </label>
+      <button type="button" class="btn btn-outline" id="hevyImportPreview">Preview Hevy file</button>
+      <button type="button" class="btn btn-outline" id="hevyImportCancel">Cancel Hevy preview</button>
+      <p id="hevyImportSummary" aria-live="polite"></p>
+      <div id="hevyImportCases"></div>
+      <button type="button" class="btn btn-primary" id="hevyImportConfirm" disabled>Confirm Hevy import</button>
+    </section>
     <div class="card">
       <div class="card-title">Import recovery</div>
       <p class="text-sm">The latest pre-Replace snapshot is stored in this browser. Clearing browser data removes it.</p>
@@ -1211,7 +1225,7 @@
 <div id="modalContainer"></div>
 <div id="pulseCenterRoot"></div>
 
-<script src="src/dataStore.js?v=20261208a" data-entity-storage="2" data-entity-shell="29"></script>
+<script src="src/dataStore.js?v=73" data-entity-storage="2" data-entity-shell="29"></script>
 <script src="src/syncService.js?v=20261207o"></script>
 <script src="src/wearableIntegration.js?v=20261207"></script>
 <script src="src/foodDatabase.js?v=20261207"></script>
@@ -1234,11 +1248,13 @@
 <script src="src/views/activityFeedView.js?v=20261209v70"></script>
 <script src="src/views/workoutDetailView.js?v=20261209v70"></script>
 <script src="src/views/pulseCenterView.js?v=20261209v70"></script>
-<script src="src/views/settingsView.js?v=20261209v70"></script>
+<script src="src/views/settingsView.js?v=73"></script>
 <script src="src/planGenerator.js?v=20261207"></script>
 <script src="src/views/protocolsView.js?v=20261209v70"></script>
 <script src="src/views/analyticsView.js?v=20261208h"></script>
-<script src="src/views/exportView.js?v=20261208a"></script>
+<script src="src/hevyCsvImport.js?v=73"></script>
+<script src="src/views/hevyImportView.js?v=73"></script>
+<script src="src/views/exportView.js?v=73"></script>
 <script src="src/views/postWorkoutView.js?v=20261209b"></script>
 <script src="src/views/photosView.js?v=20261207m"></script>
 <script type="module" src="src/main.js?v=20261208k"></script>

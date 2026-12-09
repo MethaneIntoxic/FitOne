@@ -512,7 +512,7 @@ async function makeImportId(kind, record) {
 function assertSupportedImportFormat(headers) {
   const fields = new Set(headers.map(normalizeImportHeaderKey));
   if (["starttime", "exercisetitle", "setindex"].every(field => fields.has(field))) {
-    throw new Error("Hevy set-by-set exports are unsupported. Choose a FitOne CSV or JSON file.");
+    throw new Error("Hevy set-by-set exports are unsupported in this picker. Use Import Hevy workout CSV.");
   }
 }
 
@@ -1171,6 +1171,7 @@ function clearAllData() {
 }
 
 function initExportEvents() {
+  if (typeof initHevyImport === "function") initHevyImport();
   ensureImportTypeOptions();
   renderSchemaDocs();
   const panel = $("panel-data");

@@ -865,7 +865,7 @@ const _managedFallbackBase = Object.create(null);
 
 // Data Studio requires a complete view and one durable transaction. During
 // an IndexedDB outage, ordinary logging still uses its existing fallback.
-async function transactImportRecords(keys, update, { readOnly = false, undoGuard, invalidate = [] } = {}) {
+async function transactImportRecords(keys, update, { readOnly = false, undoGuard, invalidate = [], requireCompleteWorkout = false } = {}) {
   await entityStoreReady;
   const db = await openEntityDb().catch(() => {
     requireWritableEntityStorage();
@@ -881,7 +881,11 @@ async function transactImportRecords(keys, update, { readOnly = false, undoGuard
       if (MANAGED_CHANGE_KEYS[key]) await reconcileManagedFallback(db, key);
     }
     if (keys.some(key => WORKOUT_ENTITY_KEYS.includes(key))) {
-      await reconcileWorkoutFallback(db, readWorkoutFallback());
+      const pending = readWorkoutFallback();
+      if (requireCompleteWorkout && pending.pendingId != null) {
+        throw new Error("Finish saving the pending workout before importing.");
+      }
+      await reconcileWorkoutFallback(db, pending);
     }
     if (keys.some(key => entityFallback.getItem(key) !== null)) {
       throw new Error("Pending browser records are retained. Import and restore are paused for this dataset.");

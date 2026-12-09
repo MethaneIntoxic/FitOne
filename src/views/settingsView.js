@@ -1197,7 +1197,7 @@ function bindDynamicSettingsEvents(panel) {
       const src = migration.value;
       const docs = {
         MyFitnessPal: "Export your diary/history CSV in MyFitnessPal, then use Data Studio -> food_logs import.",
-        Hevy: "Hevy set-by-set exports are unsupported. Data Studio accepts FitOne workout CSV or JSON.",
+        Hevy: "In Hevy, use Profile → Settings → Export & Import Data → Export Data → Export Workouts. Choose Import Hevy workout CSV in Data Studio.",
         Strong: "Export CSV from Strong settings, then use Program Importer for routines and planned sets.",
         Strava: "Export an activity CSV from Strava, then use Import Strava/Garmin CSV in Data Studio.",
         Other: "Export CSV/JSON from your app, map columns in Data Studio importer, and preview before commit.",
