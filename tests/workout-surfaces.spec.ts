@@ -84,20 +84,27 @@ test("routine fields stay labelled after typing in both themes", async ({ page }
     const input = editor.getByLabel(label, { exact: true });
     await input.fill(value);
     await expect(input).toHaveValue(value);
-    assertLabel(await input.evaluate(element => !!(element as HTMLInputElement).labels?.[0]?.getClientRects().length));
+    await expect.poll(() => input.evaluate(element =>
+      !!(element as HTMLInputElement).labels?.[0]?.getClientRects().length)).toBe(true);
   }
   for (const theme of ["light", "dark"]) {
-    const colors = await editor.getByLabel("Routine Title").evaluate((field, value) => {
+    const ratios = await editor.evaluate((modal, value) => {
       document.documentElement.dataset.theme = value;
-      const styles = getComputedStyle(field);
-      return [styles.color,styles.backgroundColor,getComputedStyle(field, "::placeholder").color];
+      function luminance(color: string) {
+        const channels = color.match(/[\d.]+/g)!.slice(0, 3).map(Number);
+        return channels.map(channel => channel / 255)
+          .map(channel => channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4)
+          .reduce((sum, channel, index) => sum + channel * [0.2126, 0.7152, 0.0722][index], 0);
+      }
+      return ["#protoName", "#protoDesc"].map(selector => {
+        const field = modal.querySelector(selector)!;
+        const placeholder = getComputedStyle(field, "::placeholder");
+        const bg = luminance(getComputedStyle(field).backgroundColor);
+        const fg = luminance(placeholder.color);
+        return (Math.max(bg, fg) + 0.05) / (Math.min(bg, fg) + 0.05);
+      });
     }, theme);
-    expect(colors[0]).not.toBe(colors[1]);
-    expect(colors[2]).not.toMatch(/rgba\([^)]*0\.19\)/);
+    for (const ratio of ratios) expect(ratio).toBeGreaterThanOrEqual(4.5);
   }
   await expect.poll(() => editor.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
 });
-
-function assertLabel(visible: boolean) {
-  expect(visible).toBe(true);
-}
