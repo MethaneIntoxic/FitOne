@@ -1102,9 +1102,68 @@ function bindModalClose(overlayId, closeButtonId, onClose) {
   return true;
 }
 
+// Opt-in focus containment for the Workout exercise picker and its guide.
+let managedModalFocus = null;
+
+function manageModalFocus(dialog, opener, initialFocus) {
+  managedModalFocus?.release();
+  const root = $("modalContainer");
+  const app = $("app");
+  const appWasInert = app.inert;
+  app.inert = true;
+  dialog.setAttribute("aria-modal", "true");
+  dialog.tabIndex = -1;
+  const events = new AbortController();
+  const options = { capture: true, signal: events.signal };
+
+  function tabbable() {
+    return [...dialog.querySelectorAll("button, [href], input, select, textarea, summary, [tabindex]")]
+      .filter(element => {
+        const closed = element.closest("details:not([open])");
+        if (closed && !closed.querySelector(":scope > summary")?.contains(element)) return false;
+        return (element.tabIndex >= 0 || (element.matches("summary") && !element.hasAttribute("tabindex"))) &&
+          !element.matches(":disabled") && !element.closest("[hidden], [inert]") &&
+          element.getClientRects().length > 0 && getComputedStyle(element).visibility === "visible";
+      });
+  }
+
+  const focusFirst = () => (tabbable()[0] || dialog).focus();
+  const observer = new MutationObserver(() => {
+    if (!root.contains(dialog)) release();
+  });
+  function release() {
+    observer.disconnect();
+    events.abort();
+    app.inert = appWasInert;
+    managedModalFocus = null;
+  }
+  managedModalFocus = { dialog, opener, release };
+  observer.observe(root, { childList: true, subtree: true });
+
+  document.addEventListener("focusin", event => {
+    if (root.contains(dialog) && !dialog.contains(event.target)) focusFirst();
+  }, options);
+  document.addEventListener("keydown", event => {
+    if (!root.contains(dialog) || event.key !== "Tab") return;
+    const controls = tabbable();
+    const position = controls.indexOf(document.activeElement);
+    const boundary = event.shiftKey ? 0 : controls.length - 1;
+    if (position !== -1 && position !== boundary) return;
+    event.preventDefault();
+    (controls[event.shiftKey ? controls.length - 1 : 0] || dialog).focus();
+  }, options);
+  if (tabbable().includes(initialFocus)) initialFocus.focus();
+  else focusFirst();
+}
+
 // ========== CLOSE MODAL ==========
 function closeModal() {
-  $("modalContainer").innerHTML = "";
+  const root = $("modalContainer");
+  const focus = managedModalFocus;
+  const opener = focus && root.contains(focus.dialog) ? focus.opener : null;
+  focus?.release();
+  root.replaceChildren();
+  if (opener?.isConnected) opener.focus();
 }
 
 document.addEventListener("keydown", (e) => {

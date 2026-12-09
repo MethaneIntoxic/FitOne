@@ -1864,14 +1864,14 @@ function addExerciseRow(seed, planned) {
   refreshWorkoutHistory();
 }
 
-function openExerciseBrowserForRow(rowIndex) {
+function openExerciseBrowserForRow(rowIndex, opener) {
   let targetRowIndex = Number(rowIndex || 0);
   if (!targetRowIndex) {
     addExerciseRow();
     targetRowIndex = exerciseRowCount;
   }
   if (typeof showExerciseBrowserModal === "function") {
-    showExerciseBrowserModal(targetRowIndex);
+    showExerciseBrowserModal(targetRowIndex, opener);
     return;
   }
   showToast("Exercise browser is unavailable", "warning");
@@ -2976,8 +2976,8 @@ function initLogEvents() {
       else if (action === "logWorkout") logWorkout();
       else if (action === "discardWorkout") discardWorkoutDraft();
       else if (action === "useLastWorkoutSet") useLastWorkoutSet(actionEl);
-      else if (action === "chooseWorkoutExercise") openExerciseBrowserForRow(0);
-      else if (action === "browseExercises") openExerciseBrowserForRow(exerciseRowCount || 0);
+      else if (action === "chooseWorkoutExercise") openExerciseBrowserForRow(0, actionEl);
+      else if (action === "browseExercises") openExerciseBrowserForRow(exerciseRowCount || 0, actionEl);
       else if (action === "addExerciseRow") addExerciseRow();
       else if (action === "logBody") logBody();
       else if (action === "workoutBack") {
@@ -3036,7 +3036,7 @@ function initLogEvents() {
     }
     const browseRow = e.target.closest("[data-browse-row]");
     if (browseRow) {
-      openExerciseBrowserForRow(Number(browseRow.dataset.browseRow) || 0);
+      openExerciseBrowserForRow(Number(browseRow.dataset.browseRow) || 0, browseRow);
       return;
     }
 

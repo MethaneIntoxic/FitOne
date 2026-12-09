@@ -479,7 +479,7 @@ function prefillWorkoutLogWithLift(exerciseName, info) {
   setTimeout(applyPrefill, 40);
 }
 
-window.showExerciseDetailModal = function (exerciseName) {
+window.showExerciseDetailModal = function (exerciseName, workoutOpener) {
   const cleanName = (exerciseName || "").trim();
   if (!cleanName) {
     showToast("Enter an exercise name first", "warning");
@@ -545,6 +545,7 @@ window.showExerciseDetailModal = function (exerciseName) {
 
   const overlay = $("exerciseDetailOverlay");
   const back = $("exerciseDetailBack");
+  if (workoutOpener) manageModalFocus(overlay.querySelector("[role=dialog]"), workoutOpener, back);
 
   if (back) back.addEventListener("click", closeModal);
   if (overlay) {

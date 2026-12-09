@@ -482,7 +482,7 @@ function createExerciseAutocomplete(inputId, rowIndex) {
           const btn = e.target.closest('.exercise-info-btn');
           const exName = btn.getAttribute('data-ex-name');
           if (typeof showExerciseDetailModal === 'function') {
-            showExerciseDetailModal(exName);
+            showExerciseDetailModal(exName, opener);
           }
           return;
         }
@@ -541,7 +541,7 @@ function getMuscleExerciseCounts() {
   return counts;
 }
 
-window.showExerciseBrowserModal = function (rowIndex) {
+window.showExerciseBrowserModal = function (rowIndex, opener = document.activeElement) {
   const modalRoot = $('modalContainer');
   if (!modalRoot) {
     if (typeof showToast === 'function') showToast('Exercise browser is unavailable right now', 'error');
@@ -636,6 +636,7 @@ window.showExerciseBrowserModal = function (rowIndex) {
   }
 
   renderList();
+  manageModalFocus(overlay.querySelector("[role=dialog]"), opener, searchInput);
 
   if (closeBtn) closeBtn.addEventListener('click', closeModalInternal);
   if (overlay) {
@@ -682,8 +683,8 @@ window.showExerciseBrowserModal = function (rowIndex) {
         if (typeof showToast === 'function') showToast('Exercise row is no longer available', 'warning');
         return;
       }
-      setExerciseNameForRow(targetRowIndex, exName);
       closeModalInternal();
+      setExerciseNameForRow(targetRowIndex, exName);
     });
   }
 };
