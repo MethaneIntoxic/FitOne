@@ -69,3 +69,31 @@ describe("Hevy CSV", () => {
     expect(invalid.invalid[0].errors[0].reason).toBe("Invalid weight.");
   });
 });
+
+test("holds repeated whole sessions and preserves an isolated repeated exercise", async () => {
+  const [columns, ...sets] = fixture.trimEnd().split("\n");
+  for (const repeat of [sets, sets.map(line => line.replace(",90,12", ",91,12"))]) {
+    const result = await hevy.parse([columns, ...sets, ...repeat].join("\n"), options);
+    expect(result.candidates).toEqual([]);
+    expect(result.invalid[0].errors[0].reason).toMatch(/Repeated session blocks are ambiguous/);
+  }
+  const time = "22 Dec 2025, 08:00";
+  const valid = await hevy.parse([
+    header, row(time, 0, 220, 8), row(time, 1, 220, 8),
+    row(time, 0, 180, 10), row(time, 0, 90, 15).replace(",Bench,", ",Row,"),
+    row(time, 0, 130, 8),
+  ].join("\n"), options);
+  expect(valid.invalid).toEqual([]);
+  expect(valid.candidates[0].exercises.map(exercise => exercise.sets.length)).toEqual([2, 1, 1, 1]);
+});
+
+test("rebuilds a near-limit source and rejects malformed structured provenance", async () => {
+  const columns = "title,start_time,description,exercise_title,set_index,set_type,weight_kg,reps";
+  const rows = Array.from({ length: 10260 }, (_, index) =>
+    ["Limit", "2025-07-04T00:30:00Z", "x".repeat(970), "Squat", index, "normal", 100, 5].join(","));
+  const [workout] = (await hevy.parse([columns, ...rows].join("\n"))).candidates;
+  const downloaded = JSON.parse(JSON.stringify(workout));
+  expect(await hevy.rebuildBackup(downloaded)).toEqual(downloaded);
+  downloaded.importSource.source.blocks[0].sets[0][2] = "100";
+  await expect(hevy.rebuildBackup(downloaded)).rejects.toThrow(/Invalid Hevy workout backup/);
+});

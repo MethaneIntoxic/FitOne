@@ -133,16 +133,25 @@ const HevyCsv = (() => {
   // Equal loads at new positions and an isolated repeated exercise are valid.
   function repeatsWholeSession(blocks) {
     if (blocks.length < 2) return false;
-    const signatures = blocks.map(block => JSON.stringify(block));
-    const prefix = new Uint32Array(blocks.length);
-    for (let i = 1; i < blocks.length; i++) {
+    const exactPeriod = repeatedPeriod(blocks.map(block => JSON.stringify(block)));
+    if (exactPeriod) return true;
+    // A global set index recycling an entire exercise sequence is ambiguous
+    // even if the second copy's measurements changed.
+    const period = repeatedPeriod(blocks.map(block => JSON.stringify([block.name, block.sets.map(set => set[0])])));
+    return period > 1 && blocks.slice(1, period).every((block, i) =>
+      block.sets[0][0] > blocks[i].sets.at(-1)[0]);
+  }
+
+  function repeatedPeriod(signatures) {
+    const prefix = new Uint32Array(signatures.length);
+    for (let i = 1; i < signatures.length; i++) {
       let matched = prefix[i - 1];
       while (matched && signatures[matched] !== signatures[i]) matched = prefix[matched - 1];
       if (signatures[matched] === signatures[i]) matched++;
       prefix[i] = matched;
     }
-    const length = blocks.length - prefix[blocks.length - 1];
-    return length < blocks.length && blocks.length % length === 0;
+    const length = signatures.length - prefix[signatures.length - 1];
+    return length < signatures.length && signatures.length % length === 0 ? length : 0;
   }
 
   async function buildRecord(source, zone, timestamp, end) {
