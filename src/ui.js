@@ -1144,13 +1144,14 @@ function manageModalFocus(dialog, opener, initialFocus) {
     if (root.contains(dialog) && !dialog.contains(event.target)) focusFirst();
   }, options);
   document.addEventListener("keydown", event => {
-    if (!root.contains(dialog) || event.key !== "Tab") return;
+    if (!root.contains(dialog) || event.key !== "Tab" || event.altKey || event.ctrlKey || event.metaKey) return;
     const controls = tabbable();
     const position = controls.indexOf(document.activeElement);
-    const boundary = event.shiftKey ? 0 : controls.length - 1;
-    if (position !== -1 && position !== boundary) return;
+    const next = event.shiftKey
+      ? (position > 0 ? position - 1 : controls.length - 1)
+      : (position + 1) % controls.length;
     event.preventDefault();
-    (controls[event.shiftKey ? controls.length - 1 : 0] || dialog).focus();
+    (controls[next] || dialog).focus();
   }, options);
   if (tabbable().includes(initialFocus)) initialFocus.focus();
   else focusFirst();
