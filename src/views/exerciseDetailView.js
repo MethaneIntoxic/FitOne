@@ -502,7 +502,7 @@ window.showExerciseDetailModal = function (exerciseName, workoutOpener) {
     '<div class="exercise-detail-panel" role="dialog" aria-label="Exercise Detail">' +
     '<div class="exercise-detail-header">' +
     '<button class="exercise-detail-back" id="exerciseDetailBack" aria-label="Back">' +
-    '<svg class="app-icon" aria-hidden="true" focusable="false"><use href="assets/ui-icons.svg#arrow_back"></use></svg>' +
+    '<svg class="app-icon" aria-hidden="true" focusable="false"><use href="#fitone-icon-arrow_back"></use></svg>' +
     '</button>' +
     '<span class="exercise-detail-title">Exercise Detail</span>' +
     '</div>' +

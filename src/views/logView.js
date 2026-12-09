@@ -491,10 +491,10 @@ function getExerciseRowHtml(index, seed, planned) {
     '<div class="exercise-row-heading">' +
       '<div class="form-group exercise-name-field"><label class="training-sr-only" for="exname_' + index + '">Exercise</label><input type="text" placeholder="Exercise name" id="exname_' + index + '" value="' + escAttr(ex.name || "") + '"></div>' +
       '<details class="exercise-row-more"><summary>More<span class="training-sr-only"> exercise options</span></summary><div class="exercise-row-tools">' +
-        '<button type="button" class="btn btn-outline btn-sm exercise-drag-handle" data-drag-handle aria-label="Drag to reorder" title="Drag to reorder" draggable="false"><svg class="app-icon" aria-hidden="true" focusable="false"><use href="assets/ui-icons.svg#swap_vert"></use></svg></button>' +
+        '<button type="button" class="btn btn-outline btn-sm exercise-drag-handle" data-drag-handle aria-label="Drag to reorder" title="Drag to reorder" draggable="false"><svg class="app-icon" aria-hidden="true" focusable="false"><use href="#fitone-icon-swap_vert"></use></svg></button>' +
         '<button type="button" class="btn btn-outline btn-sm" data-browse-row="' + index + '" aria-label="Browse exercises">Browse</button>' +
-        '<button type="button" class="btn btn-outline btn-sm" data-action="workoutExerciseInfo" data-row-index="' + index + '" aria-label="Exercise info"><svg class="app-icon" aria-hidden="true" focusable="false"><use href="assets/ui-icons.svg#info"></use></svg></button>' +
-        '<button type="button" class="btn btn-outline btn-sm" data-remove-row aria-label="Remove exercise row"><svg class="app-icon" aria-hidden="true" focusable="false"><use href="assets/ui-icons.svg#close"></use></svg></button>' +
+        '<button type="button" class="btn btn-outline btn-sm" data-action="workoutExerciseInfo" data-row-index="' + index + '" aria-label="Exercise info"><svg class="app-icon" aria-hidden="true" focusable="false"><use href="#fitone-icon-info"></use></svg></button>' +
+        '<button type="button" class="btn btn-outline btn-sm" data-remove-row aria-label="Remove exercise row"><svg class="app-icon" aria-hidden="true" focusable="false"><use href="#fitone-icon-close"></use></svg></button>' +
       '</div></details>' +
     '</div>' +
     '<div class="exercise-last"><span class="exercise-value-label">Last</span><div class="workout-last-set" id="exprg_' + index + '"></div></div>' +
@@ -1284,7 +1284,7 @@ function refreshRecipeQuickList() {
       '<span class="fav-chip recipe-chip" data-recipe-id="' + recipe.id + '" title="Quick add one serving">' +
         '<span class="recipe-chip-title">' + esc(recipe.name || "Recipe") + '</span>' +
         '<span class="fav-chip-cal">' + per.calories + 'cal</span>' +
-        '<button class="fav-chip-remove" data-edit-recipe="' + recipe.id + '" title="Edit recipe" aria-label="Edit recipe"><svg class="app-icon" aria-hidden="true" focusable="false"><use href="assets/ui-icons.svg#edit"></use></svg></button>' +
+        '<button class="fav-chip-remove" data-edit-recipe="' + recipe.id + '" title="Edit recipe" aria-label="Edit recipe"><svg class="app-icon" aria-hidden="true" focusable="false"><use href="#fitone-icon-edit"></use></svg></button>' +
         '<button class="fav-chip-remove" data-remove-recipe="' + recipe.id + '" title="Delete recipe">✕</button>' +
       '</span>'
     );
@@ -2749,7 +2749,7 @@ function filterRecentWorkouts() {
 
 function buildRecentFoodItemHtml(f) {
   const time = f.timestamp ? fmtTime(f.timestamp) : "";
-  return '<div class="list-item"><div class="list-item-main"><div class="list-item-title">' + esc(f.name) + '<span class="entry-time">' + time + '</span></div><div class="list-item-sub">' + fmtDate(f.date) + " • " + (f.meal || "") + (f.serving ? " • " + esc(f.serving) : "") + " • P" + (f.protein || 0) + " C" + (f.carbs || 0) + " F" + (f.fat || 0) + esc(formatMicronutrientInline(f)) + '</div></div><div class="list-item-right" style="display:flex;flex-direction:column;align-items:flex-end;gap:4px"><div style="font-weight:600">' + f.calories + ' cal</div><div style="display:flex;gap:4px"><button class="btn-icon" data-duplicate-food="' + escAttr(JSON.stringify(f.id ?? null)) + '" title="Log again" aria-label="Log again"><svg class="app-icon" aria-hidden="true" focusable="false"><use href="assets/ui-icons.svg#replay"></use></svg></button><button class="btn-icon" data-edit-food="' + escAttr(JSON.stringify(f.id ?? null)) + '" title="Edit" aria-label="Edit"><svg class="app-icon" aria-hidden="true" focusable="false"><use href="assets/ui-icons.svg#edit"></use></svg></button><button class="btn-delete" data-delete-food="' + escAttr(JSON.stringify(f.id ?? null)) + '" title="Delete" aria-label="Delete">✕</button></div></div></div>';
+  return '<div class="list-item"><div class="list-item-main"><div class="list-item-title">' + esc(f.name) + '<span class="entry-time">' + time + '</span></div><div class="list-item-sub">' + fmtDate(f.date) + " • " + (f.meal || "") + (f.serving ? " • " + esc(f.serving) : "") + " • P" + (f.protein || 0) + " C" + (f.carbs || 0) + " F" + (f.fat || 0) + esc(formatMicronutrientInline(f)) + '</div></div><div class="list-item-right" style="display:flex;flex-direction:column;align-items:flex-end;gap:4px"><div style="font-weight:600">' + f.calories + ' cal</div><div style="display:flex;gap:4px"><button class="btn-icon" data-duplicate-food="' + escAttr(JSON.stringify(f.id ?? null)) + '" title="Log again" aria-label="Log again"><svg class="app-icon" aria-hidden="true" focusable="false"><use href="#fitone-icon-replay"></use></svg></button><button class="btn-icon" data-edit-food="' + escAttr(JSON.stringify(f.id ?? null)) + '" title="Edit" aria-label="Edit"><svg class="app-icon" aria-hidden="true" focusable="false"><use href="#fitone-icon-edit"></use></svg></button><button class="btn-delete" data-delete-food="' + escAttr(JSON.stringify(f.id ?? null)) + '" title="Delete" aria-label="Delete">✕</button></div></div></div>';
 }
 
 function buildRecentWorkoutItemHtml(w) {
@@ -2991,7 +2991,7 @@ function initLogEvents() {
       }
       else if (action === "workoutRest") startManualWorkoutRest(actionEl);
       else if (action === "workoutExerciseInfo" && typeof showExerciseDetailModal === "function") {
-        showExerciseDetailModal($("exname_" + actionEl.dataset.rowIndex).value);
+        showExerciseDetailModal($("exname_" + actionEl.dataset.rowIndex).value, actionEl);
       }
       else if (action === "startTimer") startTimer(parseInt(actionEl.dataset.seconds) || 60, undefined, undefined, actionEl);
       else if (action === "stopTimer") stopTimer();

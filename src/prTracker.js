@@ -191,7 +191,7 @@ function celebratePRs(prList) {
   if (typeof triggerCelebration === 'function') triggerCelebration('Personal Record!');
   setTimeout(() => {
     const mc=$('modalContainer'); if(!mc)return;
-    mc.innerHTML='<div class="modal-overlay" id="prModalOverlay"><div class="modal" role="dialog" aria-label="Personal records"><div class="modal-title">Personal records <button class="modal-close" id="prModalClose" aria-label="Close"><svg class="app-icon" aria-hidden="true" focusable="false"><use href="assets/ui-icons.svg#close"></use></svg></button></div><div class="pr-list">'+
+    mc.innerHTML='<div class="modal-overlay" id="prModalOverlay"><div class="modal" role="dialog" aria-label="Personal records"><div class="modal-title">Personal records <button class="modal-close" id="prModalClose" aria-label="Close"><svg class="app-icon" aria-hidden="true" focusable="false"><use href="#fitone-icon-close"></use></svg></button></div><div class="pr-list">'+
       prList.map(pr=>'<div class="pr-item"><div class="pr-item-label">'+esc(formatPRLabel(pr))+'</div></div>').join('')+
       '</div><button class="btn btn-primary btn-block mt-12" id="prModalDone">Continue</button></div></div>';
     if($('prModalClose'))$('prModalClose').addEventListener('click',closeModal);

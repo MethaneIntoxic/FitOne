@@ -82,7 +82,7 @@
       '<div class="pulse-center-overlay" id="pulseCenterOverlay">' +
       '<section class="pulse-center-panel" role="dialog" aria-label="Pulse Center">' +
       '<header class="pulse-center-header">' +
-      '<button class="pulse-center-back" id="pulseCenterBack" aria-label="Back"><svg class="app-icon" aria-hidden="true" focusable="false"><use href="assets/ui-icons.svg#arrow_back"></use></svg></button>' +
+      '<button class="pulse-center-back" id="pulseCenterBack" aria-label="Back"><svg class="app-icon" aria-hidden="true" focusable="false"><use href="#fitone-icon-arrow_back"></use></svg></button>' +
       '<div>' +
       '<h2>Pulse Center</h2>' +
       '<div class="pulse-center-kicker">ALL PERFORMANCE ALERTS AND ACTIVITY</div>' +

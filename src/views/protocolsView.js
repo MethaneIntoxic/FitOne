@@ -532,7 +532,7 @@ function showProtocolModal() {
     '<div class="modal-overlay" id="protoModalOverlay">' +
     '<div class="modal" role="dialog" aria-label="New Protocol">' +
     '<div class="modal-drag-handle"></div>' +
-    '<div class="modal-title"><span class="proto-modal-kicker">Routine editor</span><button class="modal-close" id="protoModalClose" aria-label="Close modal"><svg class="app-icon" aria-hidden="true" focusable="false"><use href="assets/ui-icons.svg#close"></use></svg></button></div>' +
+    '<div class="modal-title"><span class="proto-modal-kicker">Routine editor</span><button class="modal-close" id="protoModalClose" aria-label="Close modal"><svg class="app-icon" aria-hidden="true" focusable="false"><use href="#fitone-icon-close"></use></svg></button></div>' +
     '<div class="proto-title-field">' +
     '<label class="proto-title-label" for="protoName">Routine Title</label>' +
     '<input class="proto-title-input" type="text" id="protoName" placeholder="e.g. Upper body">' +
@@ -862,7 +862,7 @@ function openRoutineDetail(id) {
     '<div class="modal routine-detail-modal" role="dialog" aria-label="Routine Detail">' +
     '<div class="routine-detail-head">' +
     '<button class="routine-detail-back" id="routineDetailBack" aria-label="Back">' +
-    '<svg class="app-icon" aria-hidden="true" focusable="false"><use href="assets/ui-icons.svg#arrow_back"></use></svg>' +
+    '<svg class="app-icon" aria-hidden="true" focusable="false"><use href="#fitone-icon-arrow_back"></use></svg>' +
     '</button>' +
     '<div>' +
     '' +

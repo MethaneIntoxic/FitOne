@@ -155,7 +155,7 @@
       '<div class="activity-feed-overlay" id="activityFeedOverlay">' +
       '<section class="activity-feed-panel" role="dialog" aria-label="Activity Feed">' +
       '<header class="activity-feed-header">' +
-      '<button class="activity-feed-back" id="activityFeedBack" aria-label="Back"><svg class="app-icon" aria-hidden="true" focusable="false"><use href="assets/ui-icons.svg#arrow_back"></use></svg></button>' +
+      '<button class="activity-feed-back" id="activityFeedBack" aria-label="Back"><svg class="app-icon" aria-hidden="true" focusable="false"><use href="#fitone-icon-arrow_back"></use></svg></button>' +
       '<div>' +
       '<div class="activity-feed-kicker">ALL PERFORMANCE ALERTS AND ACTIVITY</div>' +
       '<h2>Activity Feed</h2>' +

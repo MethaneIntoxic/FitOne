@@ -469,7 +469,7 @@ function createExerciseAutocomplete(inputId, rowIndex) {
             ' • ' + (EQUIPMENT_TYPES[ex.equipment] || ex.equipment) +
           '</div>' +
         '</div>' +
-        '<button class="btn btn-icon exercise-info-btn" data-ex-name="' + escAttr(ex.name) + '" aria-label="Exercise details" tabindex="-1"><svg class="app-icon" aria-hidden="true" focusable="false"><use href="assets/ui-icons.svg#info"></use></svg></button>' +
+        '<button class="btn btn-icon exercise-info-btn" data-ex-name="' + escAttr(ex.name) + '" aria-label="Exercise details" tabindex="-1"><svg class="app-icon" aria-hidden="true" focusable="false"><use href="#fitone-icon-info"></use></svg></button>' +
       '</div>'
     ).join('');
     dropdown.classList.add('show');
@@ -482,7 +482,7 @@ function createExerciseAutocomplete(inputId, rowIndex) {
           const btn = e.target.closest('.exercise-info-btn');
           const exName = btn.getAttribute('data-ex-name');
           if (typeof showExerciseDetailModal === 'function') {
-            showExerciseDetailModal(exName);
+            showExerciseDetailModal(exName, input);
           }
           return;
         }

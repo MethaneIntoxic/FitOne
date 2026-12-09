@@ -914,7 +914,7 @@ function refreshHeaderAvatar() {
   if (settings.avatar) {
     el.innerHTML = '<img src="' + escAttr(settings.avatar) + '" alt="Avatar" class="header-avatar-img">';
   } else {
-    el.innerHTML = '<svg class="app-icon" aria-hidden="true" focusable="false"><use href="assets/ui-icons.svg#person"></use></svg>';
+    el.innerHTML = '<svg class="app-icon" aria-hidden="true" focusable="false"><use href="#fitone-icon-person"></use></svg>';
   }
 }
 

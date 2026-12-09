@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html data-fitone-release="69" data-fitone-mode="normal" lang="en">
+<html data-fitone-release="70" data-fitone-mode="normal" lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
@@ -18,6 +18,52 @@
   <link rel="stylesheet" href="styles/training-log.css?v=20261209g">
 </head>
 <body>
+<svg aria-hidden="true" focusable="false" width="0" height="0" style="position:absolute">
+  <symbol id="fitone-icon-dashboard" viewBox="0 0 24 24">
+    <path d="M3 3h8v11H3V3Zm10 0h8v7h-8V3ZM3 16h8v5H3v-5Zm10-4h8v9h-8v-9Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+  </symbol>
+  <symbol id="fitone-icon-fitness_center" viewBox="0 0 24 24">
+    <path d="M6.5 6.5 17.5 17.5M4 8l4-4m-5 1 2-2m3 9 4-4m0 8 4-4m0 8 4-4m-1 5 2-2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="fitone-icon-equalizer" viewBox="0 0 24 24">
+    <path d="M5 19v-6m7 6V5m7 14v-9" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="fitone-icon-person" viewBox="0 0 24 24">
+    <circle cx="12" cy="8" r="3.5" fill="none" stroke="currentColor" stroke-width="2"/>
+    <path d="M5 20v-1.5C5 16 8.1 14 12 14s7 2 7 4.5V20Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+  </symbol>
+  <symbol id="fitone-icon-notifications" viewBox="0 0 24 24">
+    <path d="M10 21h4M4 17h16l-2-3V9a6 6 0 0 0-12 0v5Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  </symbol>
+  <symbol id="fitone-icon-edit" viewBox="0 0 24 24">
+    <path d="m4 16 11-11 4 4L8 20H4Zm8-8 4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+  </symbol>
+  <symbol id="fitone-icon-info" viewBox="0 0 24 24">
+    <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/>
+    <path d="M12 11v5m0-8h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="fitone-icon-replay" viewBox="0 0 24 24">
+    <path d="M5 10a7 7 0 1 1 0 5m0-10v5h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  </symbol>
+  <symbol id="fitone-icon-arrow_back" viewBox="0 0 24 24">
+    <path d="m12 5-7 7 7 7M5 12h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  </symbol>
+  <symbol id="fitone-icon-play_arrow" viewBox="0 0 24 24">
+    <path d="m8 5 11 7-11 7Z" fill="currentColor"/>
+  </symbol>
+  <symbol id="fitone-icon-share" viewBox="0 0 24 24">
+    <path d="m8 11 8-5M8 13l8 5" fill="none" stroke="currentColor" stroke-width="2"/>
+    <circle cx="6" cy="12" r="2" fill="none" stroke="currentColor" stroke-width="2"/>
+    <circle cx="18" cy="5" r="2" fill="none" stroke="currentColor" stroke-width="2"/>
+    <circle cx="18" cy="19" r="2" fill="none" stroke="currentColor" stroke-width="2"/>
+  </symbol>
+  <symbol id="fitone-icon-close" viewBox="0 0 24 24">
+    <path d="m6 6 12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="fitone-icon-swap_vert" viewBox="0 0 24 24">
+    <path d="M8 19V5m-4 4 4-4 4 4m4-4v14m-4-4 4 4 4-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  </symbol>
+</svg>
 <a href="#app" class="skip-link">Skip to main content</a>
 <section class="welcome-screen hidden" id="welcomeScreen" aria-label="Welcome">
   <div class="welcome-hero">
@@ -47,14 +93,14 @@
   <header class="header">
     <div class="header-left">
       <button type="button" class="header-avatar" id="headerAvatar" title="Profile" aria-label="Open profile settings">
-        <svg class="app-icon" aria-hidden="true" focusable="false"><use href="assets/ui-icons.svg#person"></use></svg>
+        <svg class="app-icon" aria-hidden="true" focusable="false"><use href="#fitone-icon-person"></use></svg>
       </button>
       <h1 class="header-brand">FITONE</h1><span class="training-page-title training-today-title">Today<span class="training-wordmark" aria-hidden="true">Fit<span>One</span></span></span><span class="training-page-title training-stats-title">Stats<span class="training-wordmark" aria-hidden="true">Fit<span>One</span></span></span><span class="training-page-title training-log-title">Log<span class="training-wordmark" aria-hidden="true">Fit<span>One</span></span></span><span class="training-page-title training-profile-title">Profile<span class="training-wordmark" aria-hidden="true">Fit<span>One</span></span></span>
     </div>
     <div class="header-right">
       <span class="header-date" id="headerDate"></span>
       <button class="header-bell" id="headerBell" aria-label="Notifications" title="Pulse Center">
-        <svg class="app-icon" aria-hidden="true" focusable="false"><use href="assets/ui-icons.svg#notifications"></use></svg>
+        <svg class="app-icon" aria-hidden="true" focusable="false"><use href="#fitone-icon-notifications"></use></svg>
         <span class="bell-badge hidden" id="bellBadge">0</span>
       </button>
     </div>
@@ -363,7 +409,7 @@
       </div>
       <div class="card" id="workoutFormCard">
         <div class="training-session-bar" data-workout-toolbar>
-          <button type="button" class="btn btn-outline training-back" data-action="workoutBack" aria-label="Back to Today"><svg class="app-icon" aria-hidden="true"><use href="assets/ui-icons.svg#arrow_back"></use></svg></button>
+          <button type="button" class="btn btn-outline training-back" data-action="workoutBack" aria-label="Back to Today"><svg class="app-icon" aria-hidden="true"><use href="#fitone-icon-arrow_back"></use></svg></button>
           <h2>Workout<span class="training-wordmark" aria-hidden="true">Fit<span>One</span></span></h2>
           <button type="button" class="btn btn-outline" data-action="workoutRest">Rest</button>
           <button type="button" class="btn btn-primary" id="saveWorkoutBtn" data-action="logWorkout" aria-label="Finish and save workout">Finish</button>
@@ -900,8 +946,8 @@
       <h2 class="card-title">Identity</h2>
       <div class="profile-identity-section">
         <button type="button" class="profile-avatar-large" id="profileAvatarLarge" aria-label="Change avatar">
-          <svg class="app-icon" aria-hidden="true" focusable="false"><use href="assets/ui-icons.svg#person"></use></svg>
-          <span class="profile-avatar-edit"><svg class="app-icon profile-avatar-edit-icon" aria-hidden="true" focusable="false"><use href="assets/ui-icons.svg#edit"></use></svg></span>
+          <svg class="app-icon" aria-hidden="true" focusable="false"><use href="#fitone-icon-person"></use></svg>
+          <span class="profile-avatar-edit"><svg class="app-icon profile-avatar-edit-icon" aria-hidden="true" focusable="false"><use href="#fitone-icon-edit"></use></svg></span>
         </button>
         <input type="file" id="avatarFileInput" accept="image/*" class="u-hidden" title="avatar File Input">
       </div>
@@ -1141,19 +1187,19 @@
 <!-- Tab Bar (Kinetic Obsidian 4-Tab Nav) -->
 <nav class="tab-bar" role="tablist" aria-label="Main navigation">
   <button class="tab-btn active" data-tab="today" role="tab" aria-label="Today" aria-selected="true">
-    <svg class="app-icon" aria-hidden="true" focusable="false"><use href="assets/ui-icons.svg#dashboard"></use></svg>
+    <svg class="app-icon" aria-hidden="true" focusable="false"><use href="#fitone-icon-dashboard"></use></svg>
     Today
   </button>
   <button class="tab-btn" data-tab="log" role="tab" aria-label="Log" aria-selected="false">
-    <svg class="app-icon" aria-hidden="true" focusable="false"><use href="assets/ui-icons.svg#fitness_center"></use></svg>
+    <svg class="app-icon" aria-hidden="true" focusable="false"><use href="#fitone-icon-fitness_center"></use></svg>
     Log
   </button>
   <button class="tab-btn" data-tab="analytics" role="tab" aria-label="Stats" aria-selected="false">
-    <svg class="app-icon" aria-hidden="true" focusable="false"><use href="assets/ui-icons.svg#equalizer"></use></svg>
+    <svg class="app-icon" aria-hidden="true" focusable="false"><use href="#fitone-icon-equalizer"></use></svg>
     Stats
   </button>
   <button class="tab-btn" data-tab="settings" role="tab" aria-label="Profile" aria-selected="false">
-    <svg class="app-icon" aria-hidden="true" focusable="false"><use href="assets/ui-icons.svg#person"></use></svg>
+    <svg class="app-icon" aria-hidden="true" focusable="false"><use href="#fitone-icon-person"></use></svg>
     Profile
   </button>
 </nav>
@@ -1171,26 +1217,26 @@
 <script src="src/foodDatabase.js?v=20261207"></script>
 <script src="src/foodVision.js?v=20261207"></script>
 <script src="src/barcodeScanner.js?v=20261208m"></script>
-<script src="src/exerciseDatabase.js?v=20261209g"></script>
+<script src="src/exerciseDatabase.js?v=20261209v70"></script>
 <script src="src/exerciseGuide.js?v=20261207"></script>
 <script src="src/starterRoutines.js?v=20261207"></script>
-<script src="src/prTracker.js?v=20261209b"></script>
+<script src="src/prTracker.js?v=20261209v70"></script>
 <script src="src/achievements.js?v=20261208m"></script>
 <script src="src/shareCard.js?v=20261207"></script>
 <script src="src/workoutIntelligence.js?v=20261208m"></script>
 <script src="src/virtualScroller.js?v=20261207"></script>
 <script src="src/ui.js?v=20261209g"></script>
 <script src="src/onboarding.js?v=20261207"></script>
-<script src="src/views/todayView.js?v=20261208e"></script>
-<script src="src/views/logView.js?v=20261209g"></script>
-<script src="src/views/exerciseDetailView.js?v=20261209g"></script>
-<script src="src/views/deepDiveView.js?v=20261207"></script>
-<script src="src/views/activityFeedView.js?v=20261207f"></script>
-<script src="src/views/workoutDetailView.js?v=20261209b"></script>
-<script src="src/views/pulseCenterView.js?v=20261207"></script>
-<script src="src/views/settingsView.js?v=20261208l"></script>
+<script src="src/views/todayView.js?v=20261209v70"></script>
+<script src="src/views/logView.js?v=20261209v70"></script>
+<script src="src/views/exerciseDetailView.js?v=20261209v70"></script>
+<script src="src/views/deepDiveView.js?v=20261209v70"></script>
+<script src="src/views/activityFeedView.js?v=20261209v70"></script>
+<script src="src/views/workoutDetailView.js?v=20261209v70"></script>
+<script src="src/views/pulseCenterView.js?v=20261209v70"></script>
+<script src="src/views/settingsView.js?v=20261209v70"></script>
 <script src="src/planGenerator.js?v=20261207"></script>
-<script src="src/views/protocolsView.js?v=20261209g"></script>
+<script src="src/views/protocolsView.js?v=20261209v70"></script>
 <script src="src/views/analyticsView.js?v=20261208h"></script>
 <script src="src/views/exportView.js?v=20261208a"></script>
 <script src="src/views/postWorkoutView.js?v=20261209b"></script>
