@@ -167,7 +167,7 @@ test("routine library search, detail and editor keep explicit focus and return",
   await expect(create).toBeFocused();
   await page.setViewportSize({width:320,height:568});
   await page.evaluate(()=>document.documentElement.style.fontSize="200%");
-  await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(1);
+  await expect.poll(()=>panel.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
   await panel.getByRole("button",{name:"Back from workout library"}).press("Enter");
   await expect(page.locator("#panel-today")).toBeVisible();
   await expect(library).toBeFocused();
@@ -191,7 +191,9 @@ test("Stats chart values preserve recorded inputs and sparse states", async ({pa
   await expect(macros).toContainText("Protein: 26 g · Carbs: 48 g · Fat: 12 g");
   await page.setViewportSize({width:320,height:568});
   await page.evaluate(()=>document.documentElement.style.fontSize="200%");
-  await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(1);
+  await expect.poll(()=>page.locator("#panel-analytics").evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
+  await page.locator('[data-subtab="analytics-performance"]').press("Enter");
+  await expect.poll(()=>page.locator("#panel-analytics").evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
   await page.locator('[data-subtab="analytics-weight"]').press("Enter");
   const weight=page.locator('[data-chart-for="chartWeight"]');
   await weight.getByText("Chart values",{exact:true}).press("Enter");

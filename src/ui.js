@@ -650,14 +650,14 @@ function drawLineChart(canvas, labels, values, color) {
   });
   ctx.stroke();
 
-  linePoints.forEach((pt) => {
+  linePoints.forEach((pt, index) => {
     ctx.fillStyle = color;
     ctx.beginPath();
     ctx.arc(pt.x, pt.y, 3, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillStyle = textColor;
-    ctx.font = "8px sans-serif";
-    ctx.textAlign = "center";
+    ctx.font = "10px sans-serif";
+    ctx.textAlign = index === 0 ? "left" : index === linePoints.length - 1 ? "right" : "center";
     if (linePoints.length <= 6) ctx.fillText(
       typeof pt.value === "number" ? (pt.value % 1 ? pt.value.toFixed(1) : pt.value) : pt.value,
       pt.x,
@@ -672,6 +672,7 @@ function drawLineChart(canvas, labels, values, color) {
   labels.forEach((l, i) => {
     if (i % step === 0) {
       const x = pad.l + (cW / (labels.length - 1 || 1)) * i;
+      ctx.textAlign = i === 0 ? "left" : i === labels.length - 1 ? "right" : "center";
       ctx.fillText(l, x, H - pad.b + 14);
     }
   });
@@ -790,6 +791,7 @@ function drawMultiLineChart(canvas, labels, datasets) {
   labels.forEach(function (l, i) {
     if (i % step === 0) {
       const x = pad.l + (cW / (Math.max(1, labels.length - 1))) * i;
+      ctx.textAlign = i === 0 ? "left" : i === labels.length - 1 ? "right" : "center";
       ctx.fillText(l, x, H - pad.b + 14);
     }
   });
@@ -828,7 +830,7 @@ function drawRadarChart(canvas, labels, datasets, options) {
   const levels = Math.max(3, Math.min(8, Number(options && options.levels) || 5));
   const cx = W / 2;
   const cy = H / 2 + 6;
-  const radius = Math.max(20, Math.min(W, H) / 2 - 34);
+  const radius = Math.max(20, Math.min(W / 2 - 62, H / 2 - 38));
   const angleStep = (Math.PI * 2) / labels.length;
   const optMax = options && Array.isArray(options.maxValues) ? options.maxValues : [];
   const maxValues = labels.map(function (_, i) {
@@ -914,7 +916,8 @@ function drawRadarChart(canvas, labels, datasets, options) {
     if (xDir > 0.3) ctx.textAlign = "left";
     else if (xDir < -0.3) ctx.textAlign = "right";
     else ctx.textAlign = "center";
-    ctx.fillText(label, lx, ly);
+    const available = xDir > 0.3 ? W - lx - 2 : xDir < -0.3 ? lx - 2 : Math.min(lx, W - lx) * 2 - 2;
+    ctx.fillText(label, lx, ly, Math.max(1, available));
   });
 
   if (!options || options.showLegend !== false) {

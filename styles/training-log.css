@@ -1403,3 +1403,19 @@ body {
 #deepDiveOverlay .deep-dive-empty { border:0; padding:12px 0; color:var(--log-muted); }
 #deepDiveOverlay :focus-visible { outline:2px solid var(--log-text); outline-offset:2px; }
 @media(max-width:359px),(max-height:570px) { #deepDiveOverlay .deep-dive-header { position:static; } }
+
+/* Keep filter and chart panel contents inside the actual viewport, not just
+   the document's clipped overflow boundary. */
+#panel-protocols .filter-chips-container { margin-inline:0; padding-inline:0; overflow:visible; }
+#panel-protocols #libraryFilters { width:100%; max-width:100%; }
+#panel-protocols #libraryFilters .filter-chip { max-width:100%; }
+#panel-analytics .analytics-range-card > .flex-between { flex-wrap:wrap; gap:8px; }
+#panel-analytics .analytics-range-card :is(select,input) { min-width:0; max-width:100%; }
+#panel-analytics :is(.stats-body-symmetry,.stats-body-symmetry > *,.analytics-report-item,.analytics-report-item .label) {
+  min-width:0;
+  overflow-wrap:anywhere;
+}
+#panel-analytics .stats-body-symmetry { grid-template-columns:minmax(0,1fr); }
+#panel-analytics .stats-body-sym-row { grid-template-columns:repeat(auto-fit,minmax(min(100%,6rem),1fr)); }
+#panel-analytics .chart-container { height:clamp(190px,12rem,320px); }
+#panel-analytics .stats-body-chart { height:clamp(240px,13rem,340px); }
