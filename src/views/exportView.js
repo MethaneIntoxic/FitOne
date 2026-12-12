@@ -1037,9 +1037,14 @@ async function commitSelectedImport(channel) {
       const compared = Object.fromEntries(preview.keys.map(key => [key, current[key]]));
       if (!sameImportRecords(compared, preview.before)) throw new Error("Records changed. Review the refreshed preview before importing.");
       assignChangedImportRows(current, preview.after);
-      if (replace) current[KEYS.importRecovery] = [{
-        id: uid(), at: Date.now(), keys: preview.keys, before: compared, after: preview.after,
-      }];
+      if (replace) {
+        // Routines are only a read dependency when validating workout/day-plan links.
+        const recoveryKeys = preview.keys.filter(key => key !== KEYS.protocols || preview.keys[0] === KEYS.protocols);
+        const select = rows => Object.fromEntries(recoveryKeys.map(key => [key, rows[key]]));
+        current[KEYS.importRecovery] = [{
+          id: uid(), at: Date.now(), keys: recoveryKeys, before: select(compared), after: select(preview.after),
+        }];
+      }
     });
     setImportPreview(channel, null);
     const unit = preview.kind === "program" ? "routine" : preview.kind === "activity" ? "activity" : "record";

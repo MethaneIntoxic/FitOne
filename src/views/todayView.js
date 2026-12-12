@@ -936,7 +936,7 @@ function refreshNextWorkout() {
   })).filter(plan => plan.protocol && validWorkoutDate(plan.date) && plan.date >= today())
     .sort((a, b) => a.date.localeCompare(b.date))
     .filter(plan => !workouts.some(workout =>
-      workout.protocolId === plan.protocol.id &&
+      routineReference(workout) === plan.protocol.id &&
       (workout.dayPlanId ? workout.dayPlanId === (plan.id || "dayplan|" + plan.date) && workout.scheduledDate === plan.date : workout.date === plan.date)
     ));
   const draft = typeof readWorkoutDraft === "function" ? readWorkoutDraft() : null;
