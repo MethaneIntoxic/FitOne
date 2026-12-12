@@ -377,12 +377,9 @@ function normalizePlanDate(value) {
 function getNextScheduledProtocolName() {
   const userProtocols = loadData(KEYS.protocols);
   const starterProtocols = Array.isArray(window.STARTER_ROUTINES) ? window.STARTER_ROUTINES : [];
-  const byId = {};
-  userProtocols.forEach(function (protocol) {
-    if (protocol && protocol.id) byId[protocol.id] = protocol;
-  });
-  starterProtocols.forEach(function (protocol) {
-    if (protocol && protocol.id && !byId[protocol.id]) byId[protocol.id] = protocol;
+  const byId = new Map();
+  userProtocols.concat(starterProtocols).forEach(protocol => {
+    if (routineIdPresent(protocol?.id) && !byId.has(protocol.id)) byId.set(protocol.id, protocol);
   });
 
   const todayStr = today();
@@ -395,10 +392,8 @@ function getNextScheduledProtocolName() {
       let protocolName = "";
       if (row.protocolName) {
         protocolName = String(row.protocolName);
-      } else if (row.protocolId && byId[row.protocolId]) {
-        protocolName = String(byId[row.protocolId].name || "");
-      } else if (row.routineId && byId[row.routineId]) {
-        protocolName = String(byId[row.routineId].name || "");
+      } else if (byId.has(routineReference(row))) {
+        protocolName = String(byId.get(routineReference(row)).name || "");
       }
 
       return {
@@ -937,7 +932,7 @@ function refreshNextWorkout() {
   const upcoming = loadData(KEYS.dayPlans).filter(Boolean).map(plan => ({
     id: plan.id,
     date: normalizePlanDate(plan.date || plan.dayDate || plan.scheduledDate || plan.day),
-    protocol: protocols.find(protocol => protocol.id === (plan.protocolId || plan.routineId)),
+    protocol: protocols.find(protocol => protocol.id === routineReference(plan)),
   })).filter(plan => plan.protocol && validWorkoutDate(plan.date) && plan.date >= today())
     .sort((a, b) => a.date.localeCompare(b.date))
     .filter(plan => !workouts.some(workout =>
@@ -946,7 +941,7 @@ function refreshNextWorkout() {
     ));
   const draft = typeof readWorkoutDraft === "function" ? readWorkoutDraft() : null;
   const matchesDraft = plan => draft?.scheduled?.id === (plan.id || "dayplan|" + plan.date) &&
-    draft.scheduled.date === plan.date && draft.fields.workoutProtocol === plan.protocol.id;
+    draft.scheduled.date === plan.date && draft.fields.workoutProtocol === plan.protocol.id && !draftRoutineNeedsChoice(draft);
   const scheduled = upcoming.find(plan => !matchesDraft(plan)) || upcoming[0];
   const trainingShell = !!$("trainingTodayDate");
   if (trainingShell) {
@@ -970,7 +965,7 @@ function refreshNextWorkout() {
   }
   const action =
     '<button type="button" class="btn ' + (trainingShell && !draft ? 'btn-primary' : 'btn-outline') + ' workout-schedule-start" data-action="startProtocol" data-protocol-id="' +
-    escAttr(scheduled.protocol.id) + '" data-plan-id="' + escAttr(scheduled.id || "dayplan|" + scheduled.date) +
+    escAttr(routineControlValue(scheduled.protocol.id)) + '" data-plan-id="' + escAttr(scheduled.id || "dayplan|" + scheduled.date) +
     '" data-scheduled-date="' + escAttr(scheduled.date) + '">' + ($("todayDraftSummary") ? "Start planned workout" : "Start") + "</button>";
   content.innerHTML =
     '<div class="next-workout-body next-workout-grid"><div>' +
@@ -1130,7 +1125,7 @@ function initTodayEvents() {
         else activateMainTab("protocols");
       }
       else if (action === "startProtocol") {
-        useProtocol(target.dataset.protocolId, { id: target.dataset.planId, date: target.dataset.scheduledDate });
+        useProtocol(routineIdFromControl(target.dataset.protocolId), { id: target.dataset.planId, date: target.dataset.scheduledDate });
       }
       else if (action === "openActivityFeed" && typeof showActivityFeedModal === "function") showActivityFeedModal();
       return;

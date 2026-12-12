@@ -41,6 +41,25 @@ const fmtTime = (ts) => {
   return d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
 };
 
+// UI handles must not collapse numeric and string routine IDs. Persist the
+// decoded primitive, never this JSON representation or a truthy fallback.
+function routineIdPresent(id) {
+  return typeof id === "number" ? Number.isFinite(id) : typeof id === "string" && id.trim() !== "";
+}
+function routineControlValue(id) {
+  return routineIdPresent(id) ? JSON.stringify(id) : "";
+}
+function routineIdFromControl(value) {
+  if (value === "") return null;
+  try {
+    const id = JSON.parse(value);
+    return routineIdPresent(id) && routineControlValue(id) === value ? id : undefined;
+  } catch { return undefined; }
+}
+function routineReference(row) {
+  return [row?.protocolId, row?.protocol_id, row?.routineId].find(routineIdPresent) ?? null;
+}
+
 // ========== ESCAPE HELPERS ==========
 function esc(str) {
   const div = document.createElement("div");
@@ -1734,37 +1753,27 @@ function upsertMachineSetup(exerciseName, gymName, notes) {
   return next;
 }
 
-function updateRoutineWithWorkoutChanges(routineId, workoutExercises) {
-  const routines = loadData(KEYS.protocols);
-  const idx = routines.findIndex((r) => r.id === routineId);
-  if (idx < 0) return null;
-  const current = routines[idx];
-  const updated = {
-    ...current,
-    exercises: workoutExercises,
-    version: (current.version || 1) + 1,
-    updatedAt: Date.now(),
-  };
-  routines[idx] = updated;
-  saveData(KEYS.protocols, routines);
+async function updateRoutineWithWorkoutChanges(routineId, workoutExercises) {
+  let updated = null;
+  await changeManagedEntries(KEYS.protocols, routines => {
+    const current = routines.find(r => r.id === routineId);
+    if (!current) throw new Error("Routine no longer exists.");
+    updated = { ...current, exercises: workoutExercises, version: (current.version || 1) + 1, updatedAt: Date.now() };
+    return routines.map(r => r.id === routineId ? updated : r);
+  });
   return updated;
 }
 
-function createRoutineVariantFromWorkout(routineId, workoutName, workoutExercises) {
-  const routines = loadData(KEYS.protocols);
-  const base = routines.find((r) => r.id === routineId);
-  if (!base) return null;
-  const variant = {
-    ...base,
-    id: uid(),
-    name: (workoutName || base.name || "Routine") + " (Variant)",
-    exercises: workoutExercises,
-    version: 1,
-    baseRoutineId: base.id,
-    createdAt: Date.now(),
-  };
-  routines.push(variant);
-  saveData(KEYS.protocols, routines);
+async function createRoutineVariantFromWorkout(routineId, workoutName, workoutExercises) {
+  const variantId = uid();
+  let variant;
+  await changeManagedEntries(KEYS.protocols, routines => {
+    const base = routines.find(r => r.id === routineId);
+    if (!base) throw new Error("Routine no longer exists.");
+    variant = { ...base, id: variantId, name: (workoutName || base.name || "Routine") + " (Variant)",
+      exercises: workoutExercises, version: 1, baseRoutineId: base.id, createdAt: Date.now() };
+    return routines.concat(variant);
+  });
   return variant;
 }
 

@@ -56,7 +56,7 @@ function sanitizeProtocolForPlan(protocol) {
     .filter(Boolean);
 
   return {
-    id: source.id || null,
+    id: source.id ?? null,
     name: String(source.name || "Protocol").trim() || "Protocol",
     description: String(source.description || "").trim(),
     exercises,

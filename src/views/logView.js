@@ -1609,6 +1609,16 @@ function updateWorkoutDraftUi() {
   $("workoutWeightUnit").textContent = "Weights in " + (draft?.weightUnit || settings.weightUnit || "kg");
 }
 
+// Old drafts stored the select's string value, before the UI preserved ID type.
+function draftRoutineNeedsChoice(draft) {
+  const id = draft?.fields?.workoutProtocol;
+  if (draft?.routineIdTyped || typeof id !== "string" || !id) return false;
+  return loadData(KEYS.protocols).some(row => typeof row.id === "number" && String(row.id) === id);
+}
+function workoutRoutineControl(draft) {
+  return draftRoutineNeedsChoice(draft) ? "?" : routineControlValue(draft?.fields?.workoutProtocol);
+}
+
 function captureWorkoutDraft() {
   if (!workoutDraftSupported() || restoringWorkout || savingWorkout) return;
   const saved = readWorkoutDraft();
@@ -1620,13 +1630,17 @@ function captureWorkoutDraft() {
     $("workoutDraftStatus").textContent = "Workout changed in another tab. Reopen the draft to continue.";
     return;
   }
+  const selectedRoutine = routineIdFromControl($("workoutProtocol").value);
+  const unresolvedRoutine = $("workoutProtocol").value === "?";
   workoutDraft = {
     ...previous,
     version: 1,
     id: previous?.id || uid(),
     weightUnit: previous?.weightUnit || settings.weightUnit || "kg",
     revision: (previous?.revision || 0) + 1,
-    fields: Object.fromEntries(WORKOUT_FIELDS.map(id => [id, $(id).value])),
+    routineIdTyped: !unresolvedRoutine,
+    fields: { ...Object.fromEntries(WORKOUT_FIELDS.map(id => [id, $(id).value])),
+      workoutProtocol: unresolvedRoutine ? previous?.fields?.workoutProtocol : selectedRoutine ?? "" },
     rows: Array.from($("exerciseRows").children, row => {
       const index = getExerciseRowIndex(row);
       return Object.fromEntries(WORKOUT_ROW_FIELDS.map(field => {
@@ -1656,6 +1670,7 @@ function restoreWorkoutDraft(draft) {
   exerciseRowCount = 0;
   populateProtocolSelect();
   for (const id of WORKOUT_FIELDS) {
+    if (id === "workoutProtocol") { $(id).value = workoutRoutineControl(draft); continue; }
     $(id).value = draft?.fields[id] ?? ({ workoutDate: today(), workoutType: "strength", workoutRouteData: "[]" }[id] || "");
   }
   try {
@@ -1691,7 +1706,7 @@ function openWorkoutDraft(protocol, scheduled) {
     restoreWorkoutDraft(saved);
   }
   if (protocol && workoutDraft) {
-    if (workoutDraft.fields.workoutProtocol === protocol.id &&
+    if (!draftRoutineNeedsChoice(workoutDraft) && workoutDraft.fields.workoutProtocol === protocol.id &&
         (workoutDraft.scheduled?.id || null) === (scheduled?.id || null)) return;
     showToast("Resume or discard your current draft before starting another routine.", "info");
     return;
@@ -1700,7 +1715,7 @@ function openWorkoutDraft(protocol, scheduled) {
     restoreWorkoutDraft(null);
     if (protocol) {
       $("workoutName").value = protocol.name;
-      $("workoutProtocol").value = protocol.id;
+      $("workoutProtocol").value = routineControlValue(protocol.id);
       for (const exercise of protocol.exercises || []) {
         const planned = (protocol.plannedSets || []).find(row => row.exerciseName === exercise.name);
         addExerciseRow(exercise, planned);
@@ -2032,6 +2047,12 @@ async function logWorkout() {
     $("workoutDate").focus();
     return;
   }
+  if (routineIdFromControl($("workoutProtocol").value) === undefined) {
+    $("workoutDetails").open = true;
+    $("workoutProtocol").focus();
+    showToast("Choose the intended routine or None before saving this legacy draft.", "warning");
+    return;
+  }
   captureWorkoutDraft();
   const draft = workoutDraft;
   const current = readWorkoutDraft();
@@ -2115,7 +2136,7 @@ async function logWorkout() {
     avgPaceMinPerKm: avgPaceMinPerKm > 0 ? Number(avgPaceMinPerKm.toFixed(2)) : 0,
     routePoints: Array.isArray(routePoints) ? routePoints : [],
     exercises, notes: $("workoutNotes").value.trim(),
-    protocolId: $("workoutProtocol").value || null,
+    protocolId: routineIdFromControl($("workoutProtocol").value),
     timestamp: Date.now(),
   };
 
@@ -2277,7 +2298,7 @@ async function logWorkout() {
       setTimeout(function () { showPostWorkoutSummary(summaryEntry, []); }, 800);
     }
   }
-  if (entry.protocolId) {
+  if (routineIdPresent(entry.protocolId)) {
     const base = loadData(KEYS.protocols).find((p) => p.id === entry.protocolId);
     if (base && JSON.stringify((base.exercises || []).map((e) => e.name + "|" + e.sets + "|" + e.reps + "|" + e.weight)) !== JSON.stringify(savedExercises.map((e) => e.name + "|" + e.sets + "|" + e.reps + "|" + e.weight))) {
       $("modalContainer").innerHTML =
@@ -2297,21 +2318,43 @@ async function logWorkout() {
           $("routineChangeCloseBtn").addEventListener("click", closeModal);
         }
       }
-      $("routineUpdateBaseBtn").addEventListener("click", () => {
-        updateRoutineWithWorkoutChanges(base.id, savedExercises);
-        closeModal();
-        refreshProtocols();
-        showToast("Base routine updated");
-      });
-      $("routineVariantBtn").addEventListener("click", () => {
-        createRoutineVariantFromWorkout(base.id, entry.name, savedExercises);
-        closeModal();
-        refreshProtocols();
-        showToast("Routine variant created");
-      });
+      const routineOverlay = $("routineChangeOverlay");
+      const chooseRoutineChange = async (update, message) => {
+        const buttons = [...routineOverlay.querySelectorAll("button")];
+        if (buttons.some(button => button.disabled)) return;
+        buttons.forEach(button => button.disabled = true);
+        try {
+          await update();
+          if (routineOverlay.isConnected) closeModal();
+          refreshProtocols();
+          refreshLibrary();
+          showToast(message);
+        } catch (error) {
+          showToast(error.message || "Routine could not be saved.", "error");
+          buttons.forEach(button => button.disabled = false);
+        }
+      };
+      $("routineUpdateBaseBtn").addEventListener("click", () =>
+        chooseRoutineChange(() => updateRoutineWithWorkoutChanges(base.id, savedExercises), "Base routine updated"));
+      $("routineVariantBtn").addEventListener("click", () =>
+        chooseRoutineChange(() => createRoutineVariantFromWorkout(base.id, entry.name, savedExercises), "Routine variant created"));
       $("routineUseOnceBtn").addEventListener("click", () => closeModal());
     }
   }
+  const routineChange = $("routineChangeOverlay");
+  if (routineChange) {
+    const container = $("modalContainer");
+    const observer = new MutationObserver(() => {
+      if (routineChange.isConnected) return;
+      observer.disconnect();
+      if (!container.firstElementChild) showWorkoutCooldownSuggestions(savedExercises);
+    });
+    observer.observe(container, {childList:true});
+  } else showWorkoutCooldownSuggestions(savedExercises);
+  setTimeout(() => { if ($("workoutName") && !$("routineChangeOverlay")) $("workoutName").focus(); }, 300);
+}
+
+function showWorkoutCooldownSuggestions(savedExercises) {
   if (!settings.disableCooldownSuggestions && savedExercises.length) {
     const groups = {
       legs: ["squat", "lunge", "leg press", "deadlift"],
@@ -2358,7 +2401,6 @@ async function logWorkout() {
       });
     }
   }
-  setTimeout(() => { if ($("workoutName")) $("workoutName").focus(); }, 300);
 }
 
 function deleteWorkout(id) {
@@ -2873,9 +2915,11 @@ function populateProtocolSelect() {
   const protocols = own.concat((window.STARTER_ROUTINES || []).filter(p => !own.some(item => item.id === p.id)));
   const sel = $("workoutProtocol");
   if (!sel) return;
-  const selected = sel.value || workoutDraft?.fields.workoutProtocol || "";
-  sel.innerHTML = '<option value="">None</option>' + protocols.map((p) => '<option value="' + escAttr(p.id) + '">' + esc(p.name) + "</option>").join("");
-  if (selected && !protocols.some(p => p.id === selected)) sel.add(new Option("Unavailable routine", selected));
+  const selected = restoringWorkout ? workoutRoutineControl(workoutDraft) :
+    (sel.options.length ? sel.value : workoutRoutineControl(workoutDraft));
+  sel.innerHTML = '<option value="">None</option>' + protocols.map(p => '<option value="' + escAttr(routineControlValue(p.id)) + '">' + esc(p.name) + "</option>").join("");
+  if (selected === "?") sel.add(new Option("Select routine — legacy ID ambiguous", "?"));
+  else if (selected && !protocols.some(p => routineControlValue(p.id) === selected)) sel.add(new Option("Unavailable routine", selected));
   sel.value = selected;
 }
 
@@ -3142,8 +3186,8 @@ function initLogEvents() {
   const protocolSel = $("workoutProtocol");
   if (protocolSel) {
     protocolSel.addEventListener("change", () => {
-      const id = protocolSel.value;
-      if (!id) return;
+      const id = routineIdFromControl(protocolSel.value);
+      if (!routineIdPresent(id)) return;
       const proto = loadData(KEYS.protocols).find((p) => p.id === id);
       if (!proto) return;
       const planned = proto.plannedSets || [];

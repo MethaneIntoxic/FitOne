@@ -131,7 +131,7 @@ function normalizeExportPayload() {
       type: w.type,
       duration_min: w.duration || 0,
       calories_burned: w.caloriesBurned || 0,
-      protocol_id: w.protocolId ?? "",
+      protocol_id: routineReference(w) ?? "",
       notes: w.notes || "",
       weight_unit: w.weightUnit || "",
       exercises: w.exercises || [],
@@ -178,7 +178,7 @@ function normalizeExportPayload() {
       exercises: p.exercises || [],
       plannedSets: p.plannedSets || [],
     })),
-    day_plans: loadData(KEYS.dayPlans).map(plan => ({ ...plan, protocol_id: plan.protocolId ?? "" })),
+    day_plans: loadData(KEYS.dayPlans).map(plan => ({ ...plan, protocol_id: routineReference(plan) ?? "" })),
   };
 }
 
@@ -565,6 +565,7 @@ async function mapEntityImportRow(raw, entity, mapping, json, capturedAt) {
   const row = json ? { ...raw } : {};
   let typedId = json;
   let typedWorkoutLink = json;
+  let typedRoutineLink = json;
   for (const [field, { column, automatic }] of Object.entries(mapping)) {
     delete row[field];
     if (!column) continue;
@@ -582,6 +583,7 @@ async function mapEntityImportRow(raw, entity, mapping, json, capturedAt) {
         row[field] = value;
         if (field === "id") typedId = true;
         if (field === "workout_id") typedWorkoutLink = true;
+        if (field === "protocol_id" || field === "base_routine_id") typedRoutineLink = true;
       } else {
         row[field] = typeof raw[source] === "string" && !json ? raw[source].trim() : raw[source];
       }
@@ -635,7 +637,7 @@ async function mapEntityImportRow(raw, entity, mapping, json, capturedAt) {
   }
   if (!importIdValid(row.id)) throw new Error("Invalid ID");
   row.timestamp = timestamp;
-  return { rows: { [ENTITY_STORAGE[entity]]: row }, typedId, typedWorkoutLink };
+  return { rows: { [ENTITY_STORAGE[entity]]: row }, typedId, typedWorkoutLink, typedRoutineLink };
 }
 
 async function mapActivityImportRow(raw, source) {
@@ -733,7 +735,8 @@ function importRecordKeys(file, replace) {
   if (file.kind === "activity") return [KEYS.workouts, KEYS.cardios];
   if (file.kind === "program") return [KEYS.protocols];
   const key = ENTITY_STORAGE[file.entity];
-  if (key === KEYS.workouts && replace) return [key, KEYS.strengthSets, KEYS.cardios];
+  if (key === KEYS.workouts && replace) return [key, KEYS.strengthSets, KEYS.cardios, KEYS.protocols];
+  if (key === KEYS.workouts || key === KEYS.dayPlans) return [key, KEYS.protocols];
   if (key === KEYS.protocols && replace) return [key, KEYS.workouts, KEYS.dayPlans, KEYS.trainingPlan];
   if (key === KEYS.strengthSets || key === KEYS.cardios) return [key, KEYS.workouts];
   return [key];
@@ -779,7 +782,19 @@ function planImportChanges(file, replace, keys, current, mapped) {
       legacyWorkoutIds.set(text, candidates);
     }
   }
-  for (const { rows, index, typedId, typedWorkoutLink } of mapped.candidates) {
+  // Legacy CSV did not carry reference types. Do not prefer an exact-looking
+  // string over a numeric lookalike; typed CSV/JSON retain the literal ID.
+  const routineCandidates = new Map();
+  const routineRows = (current[KEYS.protocols] || []).concat(
+    primary === KEYS.protocols ? mapped.candidates.map(candidate => candidate.rows[primary]) : []);
+  for (const row of routineRows.concat(window.STARTER_ROUTINES || [])) {
+    if (!importIdValid(row?.id)) continue;
+    const key = String(row.id);
+    const values = routineCandidates.get(key) || new Set();
+    values.add(row.id);
+    routineCandidates.set(key, values);
+  }
+  for (const { rows, index, typedId, typedWorkoutLink, typedRoutineLink } of mapped.candidates) {
     let incoming = rows[primary];
     const link = incoming.workout_id;
     if (linksToWorkouts && importValue(link)) {
@@ -794,6 +809,24 @@ function planImportChanges(file, replace, keys, current, mapped) {
         continue;
       }
       if (link !== candidates[0]) incoming = { ...incoming, workout_id: candidates[0] };
+    }
+    const referenceField = primary === KEYS.protocols ? "baseRoutineId"
+      : [KEYS.workouts, KEYS.dayPlans].includes(primary) ? "protocolId" : null;
+    if (referenceField && file.kind === "entity") {
+      const link = referenceField === "protocolId" ? routineReference(incoming) : incoming[referenceField];
+      if (importValue(link) && !typedRoutineLink) {
+        const candidates = routineCandidates.get(String(link));
+        if (candidates?.size > 1) {
+          errors.push("Row " + (index + 1) + " · Ambiguous linked routine ID. Use a typed FitOne CSV or JSON export.");
+          continue;
+        }
+        if (candidates?.size === 1) {
+          const id = [...candidates][0];
+          // Update the mirrored canonical CSV field too, if present.
+          const alias = referenceField === "protocolId" ? "protocol_id" : "base_routine_id";
+          incoming = { ...incoming, [referenceField]: id, ...(Object.hasOwn(incoming, alias) ? {[alias]:id} : {}) };
+        }
+      }
     }
     let entries = incoming === rows[primary] ? Object.entries(rows) : [[primary, incoming]];
     if (replace && !typedId && legacyNumericIds.has(incoming.id)) {
@@ -841,7 +874,7 @@ function planImportChanges(file, replace, keys, current, mapped) {
         if (removed[key]) next[key] = retained;
       }
     }
-    if (primary === KEYS.protocols && keys.slice(1).some(key => current[key].some(row => removedIds.has(row.protocolId ?? row.protocol_id)))) {
+    if (primary === KEYS.protocols && (keys.slice(1).some(key => current[key].some(row => removedIds.has(routineReference(row)))) || next[primary].some(row => removedIds.has(row.baseRoutineId)))) {
       blocked = "Replace would remove routines used by workouts or plans. Choose Merge or remove those links first.";
     }
   }

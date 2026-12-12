@@ -67,14 +67,16 @@ function plannerProtocolOptions(selectedId) {
   const starter = (window.STARTER_ROUTINES || []).map(function (p) {
     return { id: p.id, name: p.name, source: "starter" };
   });
-  const merged = user.concat(starter);
-  const selected = String(selectedId || "");
-  return ['<option value="">Rest / Unscheduled</option>']
+  const merged = user.concat(starter.filter(item => !user.some(p => p.id === item.id)));
+  const selected = selectedId;
+  const unavailable = routineIdPresent(selected) && !merged.some(item => item.id === selected)
+    ? '<option value="' + escAttr(routineControlValue(selected)) + '" selected>Unavailable routine</option>' : "";
+  return ['<option value="">Rest / Unscheduled</option>', unavailable]
     .concat(
       merged.map(function (item) {
         const isSelected = item.id === selected ? " selected" : "";
         const source = item.source === "starter" ? "Starter" : "My";
-        return '<option value="' + escAttr(item.id) + '"' + isSelected + '>[' + source + '] ' + esc(item.name || "Protocol") + "</option>";
+        return '<option value="' + escAttr(routineControlValue(item.id)) + '"' + isSelected + '>[' + source + '] ' + esc(item.name || "Protocol") + "</option>";
       })
     )
     .join("");
@@ -90,7 +92,7 @@ function upsertDayPlan(date, protocolId, notes) {
     id: "dayplan|" + day,
     timestamp: Date.now(),
     date: day,
-    protocolId: protocolId || "",
+    protocolId: routineIdPresent(protocolId) ? protocolId : "",
     protocolName: selected && selected.name ? selected.name : "",
     notes: String(notes || "").trim(),
   };
@@ -99,7 +101,7 @@ function upsertDayPlan(date, protocolId, notes) {
     return String((row && row.date) || "") !== day;
   });
 
-  if (payload.protocolId || payload.notes) rows.push(payload);
+  if (routineIdPresent(payload.protocolId) || payload.notes) rows.push(payload);
   protocolsReplaceEntityItems(KEYS.dayPlans, rows);
   protocolsEmitDataChange({ source: "planner", reason: "dayPlan" });
 }
@@ -133,7 +135,7 @@ function renderWeeklyPlannerCard() {
       '<div class="planner-row">' +
         '<div class="planner-row-date">' + esc(fmtDate(dateStr)) + '</div>' +
         '<div class="planner-row-fields">' +
-          '<select data-plan-date="' + escAttr(dateStr) + '" aria-label="Routine for ' + escAttr(fmtDate(dateStr)) + '">' + plannerProtocolOptions(existing.protocolId || "") + '</select>' +
+          '<select data-plan-date="' + escAttr(dateStr) + '" aria-label="Routine for ' + escAttr(fmtDate(dateStr)) + '">' + plannerProtocolOptions(routineReference(existing)) + '</select>' +
           '<input type="text" data-plan-note="' + escAttr(dateStr) + '" value="' + escAttr(notes) + '" aria-label="Notes for ' + escAttr(fmtDate(dateStr)) + '" placeholder="Notes">' +
         '</div>' +
       '</div>'
@@ -182,15 +184,15 @@ function getPlanProtocolCollection() {
   });
 
   return userProtocols
-    .concat(starterProtocols)
+    .concat(starterProtocols.filter(item => !userProtocols.some(p => p.id === item.id)))
     .filter(function (protocol) {
       return Array.isArray(protocol && protocol.exercises) && protocol.exercises.length > 0;
     });
 }
 
 function getPlanProtocolById(protocolId) {
-  const id = String(protocolId || "").trim();
-  if (!id) return null;
+  const id = protocolId;
+  if (!routineIdPresent(id)) return null;
   return getPlanProtocolCollection().find(function (protocol) {
     return protocol.id === id;
   }) || null;
@@ -211,7 +213,7 @@ function saveTrainingPlan(plan) {
 }
 
 function getLatestPlanForProtocol(protocolId, level) {
-  const id = String(protocolId || "");
+  const id = protocolId;
   const lv = normalizePlanLevelLocal(level);
   return getStoredTrainingPlans()
     .filter(function (plan) {
@@ -311,21 +313,21 @@ function renderPlanProtocolOptions(preferredProtocolId) {
   select.innerHTML = protocols
     .map(function (protocol) {
       const source = protocol.source === "starter" ? "Starter" : "My";
-      return '<option value="' + escAttr(protocol.id) + '">[' + source + '] ' + esc(protocol.name || "Protocol") + '</option>';
+      return '<option value="' + escAttr(routineControlValue(protocol.id)) + '">[' + source + '] ' + esc(protocol.name || "Protocol") + '</option>';
     })
     .join("");
 
-  const preferred = String(preferredProtocolId || "");
+  const preferred = preferredProtocolId;
   const validPreferred = protocols.some(function (protocol) {
     return protocol.id === preferred;
   });
 
   if (validPreferred) _selectedPlanProtocolId = preferred;
-  if (!_selectedPlanProtocolId || !protocols.some(function (protocol) { return protocol.id === _selectedPlanProtocolId; })) {
+  if (!routineIdPresent(_selectedPlanProtocolId) || !protocols.some(function (protocol) { return protocol.id === _selectedPlanProtocolId; })) {
     _selectedPlanProtocolId = protocols[0].id;
   }
 
-  select.value = _selectedPlanProtocolId;
+  select.value = routineControlValue(_selectedPlanProtocolId);
 }
 
 function syncPlanWeeksInput(force) {
@@ -347,7 +349,7 @@ function renderPlanGeneratorCard(preferredProtocolId) {
   renderPlanProtocolOptions(preferredProtocolId);
   syncPlanWeeksInput(true);
 
-  const latest = _selectedPlanProtocolId
+  const latest = routineIdPresent(_selectedPlanProtocolId)
     ? getLatestPlanForProtocol(_selectedPlanProtocolId, levelSelect ? levelSelect.value : settings.experienceLevel)
     : null;
 
@@ -361,12 +363,12 @@ function generatePeriodizedPlanFromUI(preferredProtocolId) {
   const weeksInput = $("planWeeksInput");
 
   if (!protocolSelect || !levelSelect || !weeksInput) return;
-  if (preferredProtocolId) {
-    protocolSelect.value = String(preferredProtocolId);
+  if (routineIdPresent(preferredProtocolId)) {
+    protocolSelect.value = routineControlValue(preferredProtocolId);
   }
 
-  const protocolId = String(protocolSelect.value || "").trim();
-  if (!protocolId) {
+  const protocolId = routineIdFromControl(protocolSelect.value);
+  if (!routineIdPresent(protocolId)) {
     showToast("Select a protocol first", "warning");
     return;
   }
@@ -407,8 +409,8 @@ function generatePeriodizedPlanFromUI(preferredProtocolId) {
 }
 
 function quickGeneratePlanForProtocol(protocolId) {
-  const id = String(protocolId || "").trim();
-  if (!id) return;
+  const id = protocolId;
+  if (!routineIdPresent(id)) return;
   renderPlanGeneratorCard(id);
   generatePeriodizedPlanFromUI(id);
   const tab = document.querySelector('[data-subtab="protocols-list"]');
@@ -521,8 +523,8 @@ function refreshProtocols() {
       (p) =>
         '<div class="card"' + (window._highlightRoutineIds && window._highlightRoutineIds.includes(p.id) ? ' style="border-color:var(--accent)"' : "") + '><div class="flex-between mb-8 protocol-card-head"><span class="protocol-card-title">' +
         esc(p.name) +
-        ' <span class="text-xs">v' + (p.version || 1) + "</span></span><div class=\"protocol-card-actions\"><button class=\"btn btn-outline btn-sm\" data-use-protocol=\"" + p.id + '">Use</button><button class="btn btn-outline btn-sm" data-generate-plan="' + p.id + '">Plan</button><button class="btn btn-outline btn-sm" data-delete-protocol="' + p.id + '">Delete</button></div></div><div class="text-xs mb-8">' +
-        esc(p.description || "") + (p.baseRoutineId ? " • variant" : "") + "</div>" +
+        ' <span class="text-xs">v' + (p.version || 1) + "</span></span><div class=\"protocol-card-actions\"><button class=\"btn btn-outline btn-sm\" data-use-protocol=\"" + escAttr(routineControlValue(p.id)) + '">Use</button><button class="btn btn-outline btn-sm" data-generate-plan="' + escAttr(routineControlValue(p.id)) + '">Plan</button><button class="btn btn-outline btn-sm" data-delete-protocol="' + escAttr(routineControlValue(p.id)) + '">Delete</button></div></div><div class="text-xs mb-8">' +
+        esc(p.description || "") + (routineIdPresent(p.baseRoutineId) ? " • variant" : "") + "</div>" +
         (p.exercises || [])
           .map(
             (e) =>
@@ -740,7 +742,10 @@ async function saveProtocol() {
 }
 
 function deleteProtocol(id) {
-  showConfirmModal("Delete Protocol", "Remove this workout protocol? You will have 5 seconds to undo.", async () => {
+  if (!routineIdPresent(id)) return;
+  const target = loadData(KEYS.protocols).find(row => row.id === id);
+  if (!target) return;
+  showConfirmModal("Delete Protocol", "Remove " + esc(target.name || "this workout protocol") + "? You will have 5 seconds to undo.", async () => {
     const undoGuard = {};
     let removed;
     let index;
@@ -788,7 +793,8 @@ function refreshLibrary() {
   const userProtos = loadData(KEYS.protocols).map(p => ({ ...p, isUser: true }));
   const starterProtos = (window.STARTER_ROUTINES || []).map(p => ({ ...p, isUser: false }));
   
-  let allRoutines = [...userProtos, ...starterProtos];
+  const availableStarters = starterProtos.filter(item => !userProtos.some(p => p.id === item.id));
+  let allRoutines = [...userProtos, ...availableStarters];
 
   // W4.2 Search
   if (librarySearchQuery) {
@@ -809,7 +815,7 @@ function refreshLibrary() {
     }
   }
 
-  renderFeaturedRoutine([...userProtos, ...starterProtos]);
+  renderFeaturedRoutine([...userProtos, ...availableStarters]);
   renderLibraryCards(allRoutines);
 }
 
@@ -832,7 +838,7 @@ function renderFeaturedRoutine(all) {
         <span>${esc(featured.category || "Full body")}</span>
         <span>${esc(featured.level || "Any level")}</span>
       </div>
-      <button type="button" class="btn btn-primary" data-use-protocol="${escAttr(featured.id)}">Start featured routine</button>
+      <button type="button" class="btn btn-primary" data-use-protocol="${escAttr(routineControlValue(featured.id))}">Start featured routine</button>
     </section>
   `;
 }
@@ -847,7 +853,7 @@ function renderLibraryCards(routines) {
   }
 
   list.innerHTML = '<div class="routine-list-grid">' + routines.map(r => `
-    <button type="button" class="routine-card" data-open-routine="${escAttr(r.id)}">
+    <button type="button" class="routine-card" data-open-routine="${escAttr(routineControlValue(r.id))}">
       <span class="routine-info">
         <span class="routine-name">${esc(r.name)}</span>
         <span class="routine-desc">${esc(r.description || "Workout routine")}</span>
@@ -866,6 +872,7 @@ function getRoutineById(id) {
 }
 
 function openRoutineDetail(id, opener = document.activeElement) {
+  if (!routineIdPresent(id)) return;
   const routine = getRoutineById(id);
   if (!routine) return;
 
@@ -896,8 +903,8 @@ function openRoutineDetail(id, opener = document.activeElement) {
       '</button>'
     ).join("") +
     '</div>' +
-    '<button class="btn btn-primary btn-block mt-12" data-start-routine="' + escAttr(routine.id) + '">Start routine</button>' +
-    '<button class="btn btn-outline btn-block mt-8" data-generate-plan="' + escAttr(routine.id) + '">Generate plan</button>' +
+    '<button class="btn btn-primary btn-block mt-12" data-start-routine="' + escAttr(routineControlValue(routine.id)) + '">Start routine</button>' +
+    '<button class="btn btn-outline btn-block mt-8" data-generate-plan="' + escAttr(routineControlValue(routine.id)) + '">Generate plan</button>' +
     '</div>' +
     '</div>';
 
@@ -919,13 +926,13 @@ function openRoutineDetail(id, opener = document.activeElement) {
       const startBtn = e.target.closest("[data-start-routine]");
       if (startBtn) {
         closeModal();
-        useProtocol(startBtn.dataset.startRoutine);
+        useProtocol(routineIdFromControl(startBtn.dataset.startRoutine));
         return;
       }
       const planBtn = e.target.closest("[data-generate-plan]");
       if (planBtn) {
         closeModal();
-        quickGeneratePlanForProtocol(planBtn.dataset.generatePlan);
+        quickGeneratePlanForProtocol(routineIdFromControl(planBtn.dataset.generatePlan));
       }
     });
   }
@@ -982,13 +989,13 @@ function initProtocolEvents() {
     }
 
     const openRoutine = e.target.closest("[data-open-routine]");
-    if (openRoutine) { openRoutineDetail(openRoutine.dataset.openRoutine, openRoutine); return; }
+    if (openRoutine) { openRoutineDetail(routineIdFromControl(openRoutine.dataset.openRoutine), openRoutine); return; }
     const useBtn = e.target.closest("[data-use-protocol]");
-    if (useBtn) { useProtocol(useBtn.dataset.useProtocol); return; }
+    if (useBtn) { useProtocol(routineIdFromControl(useBtn.dataset.useProtocol)); return; }
     const planBtn = e.target.closest("[data-generate-plan]");
-    if (planBtn) { quickGeneratePlanForProtocol(planBtn.dataset.generatePlan); return; }
+    if (planBtn) { quickGeneratePlanForProtocol(routineIdFromControl(planBtn.dataset.generatePlan)); return; }
     const delBtn = e.target.closest("[data-delete-protocol]");
-    if (delBtn) { deleteProtocol(delBtn.dataset.deleteProtocol); return; }
+    if (delBtn) { deleteProtocol(routineIdFromControl(delBtn.dataset.deleteProtocol)); return; }
     const importBtn = e.target.closest("[data-import-starter]");
     if (importBtn) { importStarterProgram(importBtn.dataset.importStarter); return; }
     const actionBtn = e.target.closest("[data-action]");
@@ -1009,22 +1016,24 @@ function initProtocolEvents() {
     if (target.hasAttribute("data-plan-date")) {
       const date = target.getAttribute("data-plan-date") || "";
       const noteInput = panel.querySelector('[data-plan-note="' + date + '"]');
-      upsertDayPlan(date, target.value || "", noteInput ? noteInput.value : "");
+      const id = routineIdFromControl(target.value);
+      if (id !== undefined) upsertDayPlan(date, id, noteInput ? noteInput.value : "");
       return;
     }
 
     if (target.hasAttribute("data-plan-note")) {
       const date = target.getAttribute("data-plan-note") || "";
       const select = panel.querySelector('[data-plan-date="' + date + '"]');
-      upsertDayPlan(date, select ? select.value : "", target.value || "");
+      const id = select ? routineIdFromControl(select.value) : undefined;
+      if (id !== undefined) upsertDayPlan(date, id, target.value || "");
       return;
     }
 
     if (!target.id) return;
 
     if (target.id === "planProtocolSelect") {
-      _selectedPlanProtocolId = String(target.value || "").trim();
-      const latest = _selectedPlanProtocolId
+      _selectedPlanProtocolId = routineIdFromControl(target.value);
+      const latest = routineIdPresent(_selectedPlanProtocolId)
         ? getLatestPlanForProtocol(_selectedPlanProtocolId, $("planExperienceLevel") ? $("planExperienceLevel").value : settings.experienceLevel)
         : null;
       _latestGeneratedPlan = latest || null;
@@ -1035,7 +1044,7 @@ function initProtocolEvents() {
     if (target.id === "planExperienceLevel") {
       _planWeeksTouched = false;
       syncPlanWeeksInput(true);
-      const latest = _selectedPlanProtocolId
+      const latest = routineIdPresent(_selectedPlanProtocolId)
         ? getLatestPlanForProtocol(_selectedPlanProtocolId, target.value)
         : null;
       _latestGeneratedPlan = latest || null;
@@ -1052,7 +1061,8 @@ function initProtocolEvents() {
     if (e.target && e.target.hasAttribute("data-plan-note")) {
       const date = e.target.getAttribute("data-plan-note") || "";
       const select = panel.querySelector('[data-plan-date="' + date + '"]');
-      upsertDayPlan(date, select ? select.value : "", e.target.value || "");
+      const id = select ? routineIdFromControl(select.value) : undefined;
+      if (id !== undefined) upsertDayPlan(date, id, e.target.value || "");
     }
   });
 
@@ -1061,6 +1071,7 @@ function initProtocolEvents() {
 }
 
 function useProtocol(id, scheduled) {
+  if (!routineIdPresent(id)) return;
   const protocol = loadData(KEYS.protocols).find(row => row.id === id)
     || (window.STARTER_ROUTINES || []).find(row => row.id === id);
   if (protocol) window.goToLogWorkout(protocol, scheduled);

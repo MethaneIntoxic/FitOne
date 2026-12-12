@@ -129,7 +129,7 @@ function runReminderChecks() {
   }
 
   const hasWorkoutPlan = loadData(KEYS.dayPlans).some(function (row) {
-    return row && row.date === day && row.protocolId;
+    return row && row.date === day && routineIdPresent(routineReference(row));
   });
   if (hasWorkoutPlan && !todayWorkouts.length && hour >= 18 && hour <= 21 && reminderState.workoutDay !== day) {
     sendLocalReminder(

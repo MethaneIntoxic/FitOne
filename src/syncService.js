@@ -118,7 +118,9 @@ async function applySyncPayload(payload, mode) {
   for (const [name, key] of Object.entries(SYNC_ENTITY_MAP)) {
     if (key === KEYS.food || key === KEYS.body) continue;
     const incoming = Array.isArray(entities[name]) ? entities[name] : [];
-    if (key === KEYS.water && typeof transactImportRecords === "function") {
+    if (key === KEYS.protocols && typeof changeManagedEntries === "function") {
+      if (replace || incoming.length) await changeManagedEntries(key, current => replace ? incoming : mergeEntityRows(current, incoming, true));
+    } else if (key === KEYS.water && typeof transactImportRecords === "function") {
       if (replace || incoming.length) await transactImportRecords([key], current => {
         current[key] = replace ? incoming : mergeEntityRows(current[key], incoming, true);
       }, { invalidate: replace ? [key] : [] });
