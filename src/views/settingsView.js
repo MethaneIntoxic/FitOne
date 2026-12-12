@@ -915,7 +915,7 @@ function renderAdvancedSettings() {
       (backupHost ? "" : backupControls) +
       '<div class="stat-row mt-8"><button class="btn btn-outline btn-sm" id="checkPwaUpdateBtn">Check App Update</button></div>' +
       '<div class="toggle-row mt-12"><span>PWA install prompts</span><label class="toggle"><input type="checkbox" id="settingPwaInstallPromptEnabled"' + (settings.pwaInstallPromptEnabled !== false ? " checked" : "") + '><span class="toggle-slider"></span></label></div>' +
-      '<div class="toggle-row mt-8"><span>Auto-apply app updates</span><label class="toggle"><input type="checkbox" id="settingPwaUpdateAutoApply"' + (settings.pwaUpdateAutoApply ? " checked" : "") + '><span class="toggle-slider"></span></label></div>' +
+      '<div class="toggle-row mt-8"><span>Auto-apply updates before editing</span><label class="toggle"><input type="checkbox" id="settingPwaUpdateAutoApply"' + (settings.pwaUpdateAutoApply ? " checked" : "") + '><span class="toggle-slider"></span></label></div>' +
       '<button class="btn btn-outline btn-sm mt-8" id="triggerPwaInstallBtn">Install App</button>' +
       '<div class="text-xs mt-8" id="pwaRuntimeStatus">Install status: pending detection.</div>';
     refreshBackupStatus();
@@ -1293,7 +1293,11 @@ function bindDynamicSettingsEvents(panel) {
       try {
         if (typeof window.checkForAppUpdate === "function") {
           const result = await window.checkForAppUpdate();
-          if (result && result.updated) showToast("Update ready. Reload to apply.", "success");
+          if (result?.updated) {
+            showToast("Update ready. Use Apply update when your work is saved.", "info");
+            $("appUpdateNotice")?.scrollIntoView({block:"start", behavior:"instant"});
+          } else if (result?.checking) showToast("Preparing update. You can keep using FitOne.", "info");
+          else if (result?.reason === "unavailable") showToast("Update check unavailable. Try again online.", "info");
           else showToast("No update found", "info");
         } else {
           showToast("Update check is unavailable", "warning");

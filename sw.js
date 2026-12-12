@@ -130,7 +130,7 @@ async function installShell() {
     await caches.delete(CACHE_NAME);
     throw error;
   }
-  await self.skipWaiting();
+  // Do not force activation while a previous shell has live clients.
 }
 
 async function loadRequiredAsset(cache, url) {
@@ -207,7 +207,27 @@ self.addEventListener('fetch', event => {
 });
 
 self.addEventListener('message', event => {
-  if (event.data?.type === "SKIP_WAITING") self.skipWaiting();
+  // Legacy shells send SKIP_WAITING without checking unfinished inputs. Never
+  // honor it: the browser can activate naturally once old windows close.
+  if (event.data?.type === "FITONE_APPLY_UPDATE") {
+    event.waitUntil((async () => {
+      const reply = (result) => event.ports[0]?.postMessage(result);
+      const windows = (await self.clients.matchAll({ type: "window", includeUncontrolled: true }))
+        .filter(client => client.url.startsWith(scope));
+      if (!event.source?.id || windows.length !== 1 || windows[0].id !== event.source.id) {
+        reply({ accepted: false, reason: "other-tabs" });
+        return;
+      }
+      // Only a new, lifecycle-aware app may request early activation.
+      const shell = Number(event.data.shell);
+      if (!Number.isSafeInteger(shell) || shell < 110 || shell >= generation) {
+        reply({ accepted: false, reason: "close-reopen" });
+        return;
+      }
+      reply({ accepted: true });
+      await self.skipWaiting();
+    })().catch(() => event.ports[0]?.postMessage({ accepted: false, reason: "close-reopen" })));
+  }
   if (event.data?.type === "FITONE_RELEASE") event.ports[0]?.postMessage(CACHE_NAME);
 });
 

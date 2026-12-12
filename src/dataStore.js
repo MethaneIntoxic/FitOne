@@ -271,7 +271,23 @@ function requireWritableEntityStorage() {
   }
 }
 
-function writeEntityRecord(key, value) {
+// An update must not navigate away while durable writes are queued or running.
+let pendingEntityWrites = 0;
+function trackEntityWrite(run) {
+  pendingEntityWrites++;
+  try {
+    return Promise.resolve(run()).finally(() => { pendingEntityWrites--; });
+  } catch (error) {
+    pendingEntityWrites--;
+    return Promise.reject(error);
+  }
+}
+
+function writeEntityRecord(...args) {
+  return trackEntityWrite(() => writeEntityRecordTracked(...args));
+}
+
+function writeEntityRecordTracked(key, value) {
   return openEntityDb().then(function (db) {
     return new Promise(function (resolve, reject) {
       const tx = db.transaction(ENTITY_DB_STORE, "readwrite");
@@ -418,7 +434,11 @@ async function recoverInterruptedClearPreferences() {
   restoreClearPreferences();
 }
 
-async function changeEntireEntityStore(update, before, after, expectedReceipt) {
+function changeEntireEntityStore(...args) {
+  return trackEntityWrite(() => changeEntireEntityStoreTracked(...args));
+}
+
+async function changeEntireEntityStoreTracked(update, before, after, expectedReceipt) {
   if (typeof navigator === "undefined" || !navigator.locks) {
     throw new Error("This browser cannot safely coordinate Delete All and Undo across tabs.");
   }
@@ -731,7 +751,11 @@ async function replayLogChanges(db, key) {
   entityFallback.removeItem(storageKey);
 }
 
-async function changeLogEntries(key, update, { replace = false, undoGuard, restoring = false } = {}) {
+function changeLogEntries(...args) {
+  return trackEntityWrite(() => changeLogEntriesTracked(...args));
+}
+
+async function changeLogEntriesTracked(key, update, { replace = false, undoGuard, restoring = false } = {}) {
   await entityStoreReady;
   const db = await openEntityDb().catch(() => null);
   requireWritableEntityStorage();
@@ -834,7 +858,11 @@ async function reconcileManagedFallback(db, key) {
   delete _managedFallbackBase[key];
 }
 
-async function changeManagedEntries(key, update, fallbackBase, { undoGuard, restoring = false } = {}) {
+function changeManagedEntries(...args) {
+  return trackEntityWrite(() => changeManagedEntriesTracked(...args));
+}
+
+async function changeManagedEntriesTracked(key, update, fallbackBase, { undoGuard, restoring = false } = {}) {
   await entityStoreReady;
   const db = await openEntityDb().catch(() => null);
   requireWritableEntityStorage();
@@ -884,7 +912,11 @@ const _managedFallbackBase = Object.create(null);
 
 // Data Studio requires a complete view and one durable transaction. During
 // an IndexedDB outage, ordinary logging still uses its existing fallback.
-async function transactImportRecords(keys, update, { readOnly = false, undoGuard, invalidate = [] } = {}) {
+function transactImportRecords(...args) {
+  return trackEntityWrite(() => transactImportRecordsTracked(...args));
+}
+
+async function transactImportRecordsTracked(keys, update, { readOnly = false, undoGuard, invalidate = [] } = {}) {
   await entityStoreReady;
   const db = await openEntityDb().catch(() => {
     requireWritableEntityStorage();
@@ -1009,7 +1041,11 @@ function retainWaterQueue(raw, recovery) {
   }
 }
 
-async function dismissWaterRecovery(reviewed) {
+function dismissWaterRecovery(...args) {
+  return trackEntityWrite(() => dismissWaterRecoveryTracked(...args));
+}
+
+async function dismissWaterRecoveryTracked(reviewed) {
   requireWritableEntityStorage();
   if (!navigator.locks) throw new Error("This browser cannot safely coordinate water recovery.");
   await withLogWriteLock(KEYS.water, () => {
@@ -1045,7 +1081,11 @@ async function recoverWater(db) {
   if (entityFallback.getItem(WATER_PENDING_KEY) === raw) entityFallback.removeItem(WATER_PENDING_KEY);
 }
 
-async function appendWaterEntry(entry) {
+function appendWaterEntry(...args) {
+  return trackEntityWrite(() => appendWaterEntryTracked(...args));
+}
+
+async function appendWaterEntryTracked(entry) {
   await entityStoreReady;
   const db = await openEntityDb().catch(() => null);
   requireWritableEntityStorage();
@@ -1216,7 +1256,7 @@ function saveData(key, data) {
     const payload = cloneStoreValue(data);
     _entityStoreCache[key] = payload;
 
-    void entityStoreReady.then(() => withEntityWriteLocks([key], async () => {
+    void trackEntityWrite(() => entityStoreReady.then(() => withEntityWriteLocks([key], async () => {
       const db = await openEntityDb().catch(() => null);
       requireWritableEntityStorage();
       if (entityFallback.getItem(key) !== null) {
@@ -1233,7 +1273,7 @@ function saveData(key, data) {
         entityFallback.setItem(key, JSON.stringify(payload));
         _entityStoreCache[key] = payload;
       }
-    })).catch(error => {
+    }))).catch(error => {
       if (_entityStoreCache[key] === payload) _entityStoreCache[key] = previous;
       showToast(error.message || "Changes could not be saved.", "error");
     });
@@ -1249,7 +1289,11 @@ function saveData(key, data) {
 }
 
 // Workout rows and their related records share one durable commit.
-async function commitWorkoutRecords(records) {
+function commitWorkoutRecords(...args) {
+  return trackEntityWrite(() => commitWorkoutRecordsTracked(...args));
+}
+
+async function commitWorkoutRecordsTracked(records) {
   await entityStoreReady;
   const db = await openEntityDb().catch(() => null);
   requireWritableEntityStorage();
@@ -1332,7 +1376,11 @@ function updateImportedActivity(values, id, restore, undoGuard) {
   return existing;
 }
 
-async function changeWorkoutRecord(id, restore) {
+function changeWorkoutRecord(...args) {
+  return trackEntityWrite(() => changeWorkoutRecordTracked(...args));
+}
+
+async function changeWorkoutRecordTracked(id, restore) {
   await entityStoreReady;
   const db = await openEntityDb().catch(() => null);
   requireWritableEntityStorage();

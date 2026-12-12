@@ -1032,6 +1032,7 @@ function init() {
 
   const requestedTab = tabFromHash(window.location.hash) || "today";
   activateMainTab(requestedTab, { scroll: false, updateHash: false });
+  restoreUpdateRoute(requestedTab);
 }
 
 init();
@@ -1039,7 +1040,6 @@ init();
 // ========== PWA INSTALL + SERVICE WORKER UPDATES ==========
 window._deferredInstallPrompt = null;
 window._swRegistration = null;
-window._swUpdateReady = false;
 
 function publishPwaInstallAvailability() {
   window.dispatchEvent(
@@ -1080,46 +1080,196 @@ window.promptPwaInstall = async function () {
   };
 };
 
+// Store navigation only, never the contents of unfinished forms.
+function restoreUpdateRoute(tab) {
+  let route;
+  try {
+    route = JSON.parse(sessionStorage.getItem("ft_update_route") || "null");
+    sessionStorage.removeItem("ft_update_route");
+  } catch { return; }
+  if (!route || route.tab !== tab || Number(document.documentElement.dataset.fitoneRelease) < route.release) return;
+  const panel = $("panel-" + tab);
+  if (route.subtab && panel?.querySelectorAll(".sub-tab").length &&
+      [...panel.querySelectorAll(".sub-tab")].some(button => button.dataset.subtab === route.subtab)) {
+    activatePanelSubTab(panel.id, route.subtab);
+  }
+  requestAnimationFrame(() => {
+    window.scrollTo({top: Number(route.scroll) || 0, behavior: "instant"});
+    const field = route.focus && $(route.focus);
+    if (field?.getClientRects().length && !field.disabled) field.focus({preventScroll:true});
+  });
+}
+
+const updateShellRelease = Number(document.documentElement.dataset.fitoneRelease);
+let updateActivity = 0;
+let updateIntent = null;
+let updatePending = null;
+let updateApplying = false;
+let updateReloading = false;
+let updateProbe = 0;
+let updateAutoTried = false;
+let updateRequestTimer;
+let updateHydrated = false;
+Promise.resolve(entityStoreReady).finally(() => { updateHydrated = true; });
+for (const type of ["pointerdown", "keydown", "input", "change", "click"]) {
+  document.addEventListener(type, () => { updateActivity++; }, true);
+}
+
+function updateBlockReason() {
+  if (!updateHydrated || pendingEntityWrites > 0 ||
+      (typeof savingWorkout !== "undefined" && savingWorkout) ||
+      (typeof savingRepeatFood !== "undefined" && savingRepeatFood) ||
+      (typeof _importBusy !== "undefined" && _importBusy)) {
+    return "A save or storage operation is in progress. Wait for it to finish.";
+  }
+  if (typeof readWorkoutDraft === "function" && readWorkoutDraft() ||
+      $("log-workout")?.getClientRects().length && $("log-workout")?.classList.contains("active")) {
+    return "Finish or discard the workout, then return to the update.";
+  }
+  if (document.querySelector(".confirm-overlay, dialog[open], #modalContainer > *, #postWorkoutOverlay:not(.hidden), #timerOverlay:not(.hidden)")) {
+    return "Close the open dialog before applying the update.";
+  }
+  return "";
+}
+
+function askWorker(worker, message, timeout = 5000) {
+  return new Promise(resolve => {
+    if (!worker) return resolve(null);
+    const channel = new MessageChannel();
+    const done = result => { clearTimeout(timer); channel.port1.close(); resolve(result); };
+    const timer = setTimeout(() => done(null), timeout);
+    channel.port1.onmessage = event => done(event.data);
+    try { worker.postMessage(message, [channel.port2]); } catch { done(null); }
+  });
+}
+
+async function workerRelease(worker) {
+  const value = await askWorker(worker, {type:"FITONE_RELEASE"});
+  return /^fitone-v[0-9]+$/.test(value || "") ? Number(value.slice(8)) : 0;
+}
+
+function renderUpdateNotice(message) {
+  const notice = $("appUpdateNotice");
+  if (!notice) return;
+  const visible = !!updatePending && !updateReloading;
+  notice.classList.toggle("hidden", !visible);
+  if (!visible) return;
+  $("appUpdateStatus").textContent = message || (updatePending.active
+    ? "Update installed. Apply when your work is saved."
+    : "An app update is ready. Apply when your work is saved.");
+  $("applyAppUpdateBtn").disabled = updateApplying;
+  $("applyAppUpdateBtn").textContent = updateApplying ? "Applying…" : "Apply update";
+}
+
+function reloadForUpdate(release) {
+  if (updateReloading || !updateIntent || updateIntent.activity !== updateActivity || updateBlockReason()) return false;
+  const panel = document.querySelector(".tab-panel.active");
+  const tab = panel?.id.replace("panel-", "") || "today";
+  const route = { release, tab, subtab:panel?.querySelector(".sub-panel.active")?.id,
+    scroll:window.scrollY, focus:updateIntent.focus };
+  try { sessionStorage.setItem("ft_update_route", JSON.stringify(route)); }
+  catch { renderUpdateNotice("Save your work and close and reopen FitOne to apply the update."); return false; }
+  updateReloading = true;
+  updateIntent = null;
+  clearTimeout(updateRequestTimer);
+  renderUpdateNotice();
+  window.location.reload();
+  return true;
+}
+
+async function inspectUpdate() {
+  const probe = ++updateProbe;
+  const reg = window._swRegistration;
+  const controller = navigator.serviceWorker.controller;
+  const waiting = reg?.waiting;
+  const [activeRelease, waitingRelease] = await Promise.all([workerRelease(controller), workerRelease(waiting)]);
+  if (probe !== updateProbe || updateReloading) return;
+  if (activeRelease > updateShellRelease) {
+    updatePending = {release:activeRelease, active:true};
+    if (reloadForUpdate(activeRelease)) return;
+    updateIntent = null;
+    updateApplying = false;
+    clearTimeout(updateRequestTimer);
+    renderUpdateNotice();
+  } else if (waiting && waitingRelease > updateShellRelease) {
+    const changed = updatePending?.release !== waitingRelease;
+    updatePending = {release:waitingRelease, worker:waiting};
+    if (changed) updateAutoTried = false;
+    renderUpdateNotice();
+    // Opt-in automatic apply is intentionally conservative: once the user
+    // has interacted, only an explicit confirmation may discard form state.
+    if (!updateAutoTried && settings.pwaUpdateAutoApply && updateActivity === 0 && !updateBlockReason()) {
+      updateAutoTried = true;
+      void applyPendingUpdate(false);
+    }
+  } else if (activeRelease === updateShellRelease && !waiting && !updateApplying) {
+    updatePending = null;
+    renderUpdateNotice();
+  }
+}
+
+async function applyPendingUpdate(manual, focus) {
+  if (updateApplying || updateReloading || !updatePending) return;
+  const blocked = updateBlockReason();
+  if (blocked) { renderUpdateNotice(blocked); showToast(blocked, "warning"); return; }
+  if (!manual && updateActivity !== 0) return;
+  updateIntent = {activity:updateActivity, focus};
+  const pending = updatePending;
+  if (pending.active) {
+    if (!reloadForUpdate(pending.release)) updateIntent = null;
+    return;
+  }
+  updateApplying = true;
+  renderUpdateNotice();
+  const result = await askWorker(pending.worker, {type:"FITONE_APPLY_UPDATE", shell:updateShellRelease});
+  if (updateReloading) return;
+  if (!result?.accepted) {
+    updateIntent = null;
+    updateApplying = false;
+    renderUpdateNotice(result?.reason === "other-tabs"
+      ? "Close other FitOne tabs, then apply the update here."
+      : "Save your work and close and reopen FitOne to apply the update.");
+    return;
+  }
+  // The new controller may arrive before or after the acknowledgement.
+  void inspectUpdate();
+  updateRequestTimer = setTimeout(() => {
+    updateApplying = false;
+    updateIntent = null;
+    renderUpdateNotice("Update pending. Try again or save your work and close and reopen FitOne.");
+    void inspectUpdate();
+  }, 12000);
+}
+
+$("applyAppUpdateBtn")?.addEventListener("click", () => {
+  if (!updatePending || updateApplying) return;
+  const blocked = updateBlockReason();
+  if (blocked) { renderUpdateNotice(blocked); showToast(blocked, "warning"); return; }
+  const focus = document.activeElement?.id;
+  showConfirmModal("Apply app update", "FitOne will reload. Save or cancel any unfinished forms first. Confirm only if you are ready to leave any unsaved input behind.", () => {
+    void applyPendingUpdate(true, focus === "applyAppUpdateBtn" ? null : focus);
+  });
+});
+
 window.checkForAppUpdate = async function () {
   const reg = window._swRegistration;
-  if (!reg) return { updated: false, reason: "no-registration" };
-
-  await reg.update();
-  const waiting = reg.waiting;
-  if (waiting) {
-    window._swUpdateReady = true;
-    waiting.postMessage({ type: "SKIP_WAITING" });
-    return { updated: true, waiting: true };
-  }
-
-  return { updated: false, waiting: false };
+  if (!reg) return {updated:false, reason:"no-registration"};
+  await inspectUpdate();
+  if (updatePending) return {updated:true};
+  try { await reg.update(); } catch { return {updated:false, reason:"unavailable"}; }
+  await inspectUpdate();
+  return {updated:!!updatePending, checking:!!reg.installing};
 };
 
 function bindServiceWorkerUpdateLifecycle(registration) {
-  if (!registration) return;
-  if (registration.waiting) {
-    window._swUpdateReady = true;
-    if (settings.pwaUpdateAutoApply) {
-      registration.waiting.postMessage({ type: "SKIP_WAITING" });
-    } else {
-      showToast("App update ready. Use Check App Update to apply.", "info");
-    }
-  }
-
-  registration.addEventListener("updatefound", () => {
-    const worker = registration.installing;
+  function watch(worker) {
     if (!worker) return;
-    worker.addEventListener("statechange", () => {
-      if (worker.state === "installed" && navigator.serviceWorker.controller) {
-        window._swUpdateReady = true;
-        if (settings.pwaUpdateAutoApply) {
-          worker.postMessage({ type: "SKIP_WAITING" });
-        } else {
-          showToast("A new FitOne version is ready.", "info");
-        }
-      }
-    });
-  });
+    worker.addEventListener("statechange", () => { void inspectUpdate(); });
+  }
+  watch(registration.installing);
+  watch(registration.waiting);
+  registration.addEventListener("updatefound", () => watch(registration.installing));
+  void inspectUpdate();
 }
 
 if ("serviceWorker" in navigator) {
@@ -1150,9 +1300,9 @@ if ("serviceWorker" in navigator) {
       });
   });
 
-  navigator.serviceWorker.addEventListener("controllerchange", () => {
-    if (window._swUpdateReady) {
-      window.location.reload();
-    }
+  navigator.serviceWorker.addEventListener("controllerchange", () => { void inspectUpdate(); });
+  window.addEventListener("pageshow", () => { void inspectUpdate(); });
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) void inspectUpdate();
   });
 }
