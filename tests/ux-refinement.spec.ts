@@ -92,6 +92,7 @@ test("shared destructive dialogs have readable title and Cancel in both themes",
       if(target==="food") await page.locator("#recentFood .list-item").filter({hasText:"Sample meal"}).getByRole("button",{name:"Delete",exact:true}).click();
       else {
         await page.getByRole("tab",{name:"Profile",exact:true}).click();
+        await page.locator("#openDataStudioBtn").click();
         await page.locator("#deleteAllDataBtn").click();
       }
       const cancel=page.locator("#confirmCancel");

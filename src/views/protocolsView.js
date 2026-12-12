@@ -113,12 +113,7 @@ function renderWeeklyPlannerCard() {
     card = document.createElement("div");
     card.className = "card";
     card.id = "weeklyPlannerCard";
-    const protocolList = $("protocolList");
-    if (protocolList && protocolList.parentElement === panel) {
-      panel.insertBefore(card, protocolList);
-    } else {
-      panel.appendChild(card);
-    }
+    panel.appendChild(card);
   }
 
   const dates = plannerDateRange(_plannerWeekOffset);
@@ -416,6 +411,12 @@ function quickGeneratePlanForProtocol(protocolId) {
   if (!id) return;
   renderPlanGeneratorCard(id);
   generatePeriodizedPlanFromUI(id);
+  const tab = document.querySelector('[data-subtab="protocols-list"]');
+  if (tab && $("panel-protocols")?.classList.contains("active")) {
+    tab.click();
+    $("periodizedPlanCard")?.scrollIntoView({block:"start", behavior:"instant"});
+    $("generatePlanBtn")?.focus({preventScroll:true});
+  }
 }
 
 function importStarterProgram(starterId) {
@@ -509,7 +510,7 @@ function refreshProtocols() {
       (p) =>
         '<div class="card"' + (window._highlightRoutineIds && window._highlightRoutineIds.includes(p.id) ? ' style="border-color:var(--accent)"' : "") + '><div class="flex-between mb-8 protocol-card-head"><span class="protocol-card-title">' +
         esc(p.name) +
-        ' <span class="text-xs">v' + (p.version || 1) + "</span></span><div class=\"protocol-card-actions\"><button class=\"btn btn-outline btn-sm\" data-use-protocol=\"" + p.id + '">Use</button><button class="btn btn-outline btn-sm" data-generate-plan="' + p.id + '">Plan</button><button class="btn btn-outline btn-sm" data-delete-protocol="' + p.id + '">✕</button></div></div><div class="text-xs mb-8">' +
+        ' <span class="text-xs">v' + (p.version || 1) + "</span></span><div class=\"protocol-card-actions\"><button class=\"btn btn-outline btn-sm\" data-use-protocol=\"" + p.id + '">Use</button><button class="btn btn-outline btn-sm" data-generate-plan="' + p.id + '">Plan</button><button class="btn btn-outline btn-sm" data-delete-protocol="' + p.id + '">Delete</button></div></div><div class="text-xs mb-8">' +
         esc(p.description || "") + (p.baseRoutineId ? " • variant" : "") + "</div>" +
         (p.exercises || [])
           .map(
@@ -528,6 +529,7 @@ function refreshProtocols() {
 
 // ========== MODAL ==========
 function showProtocolModal() {
+  const opener = document.activeElement;
   $("modalContainer").innerHTML =
     '<div class="modal-overlay" id="protoModalOverlay">' +
     '<div class="modal" role="dialog" aria-label="New Protocol">' +
@@ -564,7 +566,7 @@ function showProtocolModal() {
     modalRoot.dataset.protoModuleBound = "true";
   }
 
-  setTimeout(() => { if ($("protoName")) $("protoName").focus(); }, 200);
+  manageModalFocus($("protoModalOverlay").querySelector("[role=dialog]"), opener, $("protoName"));
 }
 
 function onProtocolModalClick(e) {
@@ -829,7 +831,7 @@ function renderLibraryCards(routines) {
   if (!list) return;
 
   if (routines.length === 0) {
-    list.innerHTML = '<div class="empty"><div class="empty-text">No routines found matching your pulse</div></div>';
+    list.innerHTML = '<div class="empty"><div class="empty-text">No routines match your search or filters.</div></div>';
     return;
   }
 
@@ -894,6 +896,7 @@ function openRoutineDetail(id, opener = document.activeElement) {
 
   if (back) back.addEventListener("click", closeModal);
   if (overlay) {
+    manageModalFocus(overlay.querySelector("[role=dialog]"), opener, back);
     overlay.addEventListener("click", (e) => {
       if (e.target === overlay) closeModal();
       const exBtn = e.target.closest("[data-open-exercise-detail]");
@@ -928,11 +931,14 @@ function initLibraryEvents() {
 
   const filterContainer = $("libraryFilters");
   if (filterContainer) {
+    filterContainer.querySelectorAll(".filter-chip").forEach(c => c.setAttribute("aria-pressed", String(c.classList.contains("active"))));
     filterContainer.addEventListener("click", (e) => {
       const chip = e.target.closest(".filter-chip");
       if (!chip) return;
-      filterContainer.querySelectorAll(".filter-chip").forEach(c => c.classList.remove("active"));
-      chip.classList.add("active");
+      filterContainer.querySelectorAll(".filter-chip").forEach(c => {
+        c.classList.toggle("active", c === chip);
+        c.setAttribute("aria-pressed", String(c === chip));
+      });
       libraryFilter = chip.dataset.filter;
       refreshLibrary();
     });

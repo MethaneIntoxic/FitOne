@@ -495,11 +495,32 @@ function goToLogBody() {
   focusLogField("bodyWeight");
 }
 
+let routineLibraryReturn = null;
 function goToWorkoutLibrary() {
+  const current = document.querySelector(".tab-panel.active");
+  if (current && current.id !== "panel-protocols") {
+    routineLibraryReturn = {
+      tab: current.id.replace("panel-", ""),
+      subtab: current.querySelector(".sub-panel.active")?.id,
+      opener: document.activeElement,
+      scroll: window.scrollY,
+    };
+  }
   activateMainTab("protocols", { scroll: false });
   activatePanelSubTab("panel-protocols", "library-list");
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
+
+$("routineLibraryBack")?.addEventListener("click", () => {
+  const target = routineLibraryReturn;
+  routineLibraryReturn = null;
+  const tab = target?.tab || "today";
+  activateMainTab(tab, {scroll:false});
+  if (target?.subtab) activatePanelSubTab("panel-" + tab, target.subtab);
+  window.scrollTo({ top: target?.scroll || 0, behavior: "instant" });
+  if (target?.opener?.isConnected && target.opener.getClientRects().length) target.opener.focus({preventScroll:true});
+  else document.querySelector('[data-tab="' + tab + '"]')?.focus();
+});
 
 function openProfileSettings() {
   activateMainTab("settings", { scroll: false });

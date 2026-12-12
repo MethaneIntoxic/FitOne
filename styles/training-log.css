@@ -1262,3 +1262,62 @@ body:has(#panel-data.active) .training-data-title { display: inline; font-size: 
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 5rem), 1fr));
 }
 #log-workout .exercise-row-more :is(.exercise-guide-slot,.exercise-grouping-row,.exercise-advanced) { min-width: 0; }
+
+/* Routines use the same paper shell, flat list and direct actions as Log. */
+#panel-protocols {
+  max-width: 520px;
+  margin-inline: auto;
+  color: var(--log-text);
+}
+body:has(#panel-protocols.active) :is(.app > .header,.fab,.fab-menu,.fab-backdrop) { display: none; }
+#panel-protocols .routine-page-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding-block: 12px;
+  border-block-end: 1px solid var(--log-rule);
+}
+#panel-protocols .routine-page-head h2 {
+  flex: 1 1 6rem;
+  font-size: 1.65rem;
+  overflow-wrap: anywhere;
+}
+#routineLibraryBack { flex: 0 0 44px; min-width: 44px; }
+#panel-protocols .sub-tabs { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 4px; }
+#panel-protocols .sub-tabs .sub-tab {
+  border: 0;
+  background: transparent;
+  color: var(--log-muted);
+  border-radius: 0;
+  border-block-end: 2px solid transparent;
+}
+#panel-protocols .sub-tabs .sub-tab.active {
+  color: var(--log-text);
+  border-block-end-color: var(--log-accent);
+}
+#panel-protocols .routine-card { box-shadow: none; min-width: 0; }
+#panel-protocols .protocol-card-title { font-size: 1.125rem; font-weight: 750; color: var(--log-text); overflow-wrap: anywhere; }
+#panel-protocols .protocol-card-actions { display: flex; gap: 6px; }
+#panel-protocols :is(.periodized-plan-grid,.planner-row-fields,.plan-week-grid,.routine-list-grid) {
+  display: grid;
+  grid-template-columns: repeat(auto-fit,minmax(min(100%, 10rem),1fr));
+  gap: 8px;
+}
+#panel-protocols .routine-list-grid { grid-template-columns: minmax(0,1fr); gap: 0; }
+#panel-protocols .planner-row { display: grid; grid-template-columns: 1fr; gap: 4px; }
+#panel-protocols .planner-row-fields > * { min-width: 0; }
+#panel-protocols :is(.plan-week-ex-row,.periodized-plan-summary-meta,.planner-list,.stat-row) { flex-wrap: wrap; min-width: 0; }
+#panel-protocols :is(.plan-week-number,.plan-week-phase,.plan-week-flag,.periodized-plan-summary-meta span) {
+  background: transparent;
+  color: var(--log-muted);
+  border: 0;
+}
+#panel-protocols :is(.plan-week-target,.plan-week-ex-name,.plan-week-ex-target,.periodized-plan-copy,.periodized-plan-empty,.planner-row-date) {
+  color: var(--log-text);
+  overflow-wrap: anywhere;
+}
+#panel-protocols .routine-quick-actions > .stat-row { display: flex; gap: 8px; flex-wrap: wrap; }
+#panel-protocols .routine-quick-actions .btn { flex: 1 1 9rem; }
+#panel-protocols .tab-bar { background: var(--log-paper); }
+#panel-protocols .filter-chip { border-radius: 4px; }

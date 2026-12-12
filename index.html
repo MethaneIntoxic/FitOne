@@ -808,6 +808,11 @@
 
   <!-- ========== TAB: PROTOCOLS / LIBRARY ========== -->
   <div class="tab-panel" id="panel-protocols">
+    <div class="routine-page-head">
+      <button type="button" class="btn btn-outline" id="routineLibraryBack" aria-label="Back from workout library"><svg class="app-icon" aria-hidden="true" focusable="false"><use href="#fitone-icon-arrow_back"></use></svg></button>
+      <h2>Routines</h2>
+      <button type="button" class="btn btn-primary" data-action="showProtocolModal">New routine</button>
+    </div>
     <div class="sub-tabs">
       <button class="sub-tab active" data-subtab="protocols-list">My Protocols</button>
       <button class="sub-tab" data-subtab="library-list">Workout Library</button>
@@ -815,20 +820,17 @@
 
     <!-- My Protocols -->
     <div class="sub-panel active" id="protocols-list">
-      <div class="flex-between mb-12">
-        <span class="section-label">My routines</span>
-        <button class="btn btn-primary btn-sm" data-action="showProtocolModal">New routine</button>
-      </div>
+      <div id="protocolList"></div>
       <div class="card periodized-plan-card" id="periodizedPlanCard">
-        <div class="card-title">Periodized Plan Generator</div>
+        <div class="card-title">Plan progression</div>
         <div class="text-xs periodized-plan-copy">Generate multi-week progression from any protocol. Plans save locally and can be regenerated anytime.</div>
         <div class="periodized-plan-grid" id="periodizedPlanGrid">
           <div class="form-group">
-            <label>Protocol</label>
+            <label for="planProtocolSelect">Routine</label>
             <select id="planProtocolSelect" title="Choose protocol for periodization"></select>
           </div>
           <div class="form-group">
-            <label>Experience</label>
+            <label for="planExperienceLevel">Experience</label>
             <select id="planExperienceLevel" title="Choose progression model">
               <option value="beginner">Beginner (Linear)</option>
               <option value="intermediate">Intermediate (Undulating)</option>
@@ -837,7 +839,7 @@
             </select>
           </div>
           <div class="form-group">
-            <label>Weeks</label>
+            <label for="planWeeksInput">Weeks</label>
             <input type="number" id="planWeeksInput" min="4" max="24" value="8" inputmode="numeric" title="Plan duration in weeks">
           </div>
           <div class="form-group plan-generate-wrap">
@@ -846,7 +848,6 @@
         </div>
         <div id="planGeneratorOutput" class="periodized-plan-output"></div>
       </div>
-      <div id="protocolList"></div>
     </div>
 
     <!-- Workout Library (W4) -->
@@ -874,9 +875,18 @@
       <div id="featuredRoutineContainer"></div>
 
       <!-- W4.5 Routine List Cards -->
-      <div class="section-label mb-12">EXPLORE ROUTINES</div>
+      <h3 class="section-label mb-12">Explore routines</h3>
       <div id="libraryRoutineList"></div>
     </div>
+    <details class="training-more routine-quick-actions">
+      <summary>Quick actions</summary>
+      <div class="stat-row">
+        <button type="button" class="btn btn-outline" data-training-quick="quick-food">Quick add food</button>
+        <button type="button" class="btn btn-outline" data-training-quick="log-workout">Log workout</button>
+        <button type="button" class="btn btn-outline" data-training-quick="quick-bodyweight">Quick add bodyweight</button>
+        <button type="button" class="btn btn-outline" data-training-quick="add-water">Add 250 ml water</button>
+      </div>
+    </details>
   </div>
 
   <!-- ========== TAB: EXPORT/IMPORT ========== -->
