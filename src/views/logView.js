@@ -2998,9 +2998,13 @@ function initLogEvents() {
       else if (action === "chooseWorkoutExercise") openExerciseBrowserForRow(0, actionEl);
       else if (action === "browseExercises") openExerciseBrowserForRow(exerciseRowCount || 0, actionEl);
       else if (action === "addExerciseRow") addExerciseRow();
+      else if (action === "jumpWorkoutHistory") {
+        $("searchWorkout")?.focus();
+        $("searchWorkout")?.scrollIntoView({block:"center"});
+      }
       else if (action === "logBody") logBody();
       else if (action === "workoutBack") {
-        leaveWorkout();
+        window.leaveWorkout();
       }
       else if (action === "workoutDone") {
         const row = $("exrow_" + actionEl.dataset.rowIndex);

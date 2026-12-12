@@ -91,45 +91,6 @@ function showPostWorkoutSummary(workoutData, prsFromLog) {
   }
   html += "</div>";
 
-  // PR Achievements (W8.2)
-  if (detectedPRs.length > 0) {
-    html += '<div class="pw-section">';
-    html +=
-      '<div class="pw-section-title">Personal records</div>';
-    detectedPRs.forEach(function (pr) {
-      html += '<button class="pw-pr-card" data-pr-exercise="' + esc(pr.exercise) + '">';
-      html +=
-        '<div class="pw-pr-exercise">' +
-        esc(pr.exercise) +
-        "</div>";
-      html += '<div class="pw-pr-value">' + pr.value + " " + pr.unit + "</div>";
-      if (pr.delta) {
-        html += '<div class="pw-pr-delta">+' + pr.delta + " vs previous</div>";
-      }
-      html +=
-        '<div class="pw-pr-type">' + (pr.type || "WEIGHT PR").toUpperCase() + "</div>";
-      html += "</button>";
-    });
-    html += "</div>";
-  }
-
-  // Muscle Focus Map (W8.3)
-  if (muscleFocus.length > 0) {
-    html += '<div class="pw-section">';
-    html +=
-      '<div class="pw-section-title">Muscle focus</div>';
-    html += '<div class="pw-focus-subtitle">Intensity map by muscle group</div>';
-    html += '<div class="pw-muscle-bars">';
-    muscleFocus.slice(0, 5).forEach(function (m) {
-      html += '<div class="pw-muscle-row">';
-      html += '<span class="pw-muscle-name">' + m.name.toUpperCase() + "</span>";
-      html += '<div class="pw-muscle-bar-track"><div class="pw-muscle-bar-fill" style="width:' + m.pct + '%"></div></div>';
-      html += '<span class="pw-muscle-pct">' + m.pct + "%</span>";
-      html += "</div>";
-    });
-    html += "</div></div>";
-  }
-
   // Work Log (W8.4)
   if (exercises.length > 0) {
     html += '<div class="pw-section">';
@@ -176,6 +137,45 @@ function showPostWorkoutSummary(workoutData, prsFromLog) {
       html += "</tbody></table></div>";
     });
     html += "</div>";
+  }
+
+  // PR Achievements (W8.2)
+  if (detectedPRs.length > 0) {
+    html += '<div class="pw-section">';
+    html +=
+      '<div class="pw-section-title">Personal records</div>';
+    detectedPRs.forEach(function (pr) {
+      html += '<button class="pw-pr-card" data-pr-exercise="' + esc(pr.exercise) + '">';
+      html +=
+        '<div class="pw-pr-exercise">' +
+        esc(pr.exercise) +
+        "</div>";
+      html += '<div class="pw-pr-value">' + pr.value + " " + pr.unit + "</div>";
+      if (pr.delta) {
+        html += '<div class="pw-pr-delta">+' + pr.delta + " vs previous</div>";
+      }
+      html +=
+        '<div class="pw-pr-type">' + (pr.type || "WEIGHT PR").toUpperCase() + "</div>";
+      html += "</button>";
+    });
+    html += "</div>";
+  }
+
+  // Muscle Focus Map (W8.3)
+  if (muscleFocus.length > 0) {
+    html += '<div class="pw-section">';
+    html +=
+      '<div class="pw-section-title">Muscle focus</div>';
+    html += '<div class="pw-focus-subtitle">Intensity map by muscle group</div>';
+    html += '<div class="pw-muscle-bars">';
+    muscleFocus.slice(0, 5).forEach(function (m) {
+      html += '<div class="pw-muscle-row">';
+      html += '<span class="pw-muscle-name">' + m.name.toUpperCase() + "</span>";
+      html += '<div class="pw-muscle-bar-track"><div class="pw-muscle-bar-fill" style="width:' + m.pct + '%"></div></div>';
+      html += '<span class="pw-muscle-pct">' + m.pct + "%</span>";
+      html += "</div>";
+    });
+    html += "</div></div>";
   }
 
   // Share & Done Buttons (W8.5)

@@ -42,7 +42,7 @@ test("keeps navigation usable without the icon font and preserves a food name wi
   for (const name of ["Log", "Stats", "Profile", "Today"]) {
     const tab = page.getByRole("tab", { name, exact: true });
     await expect(tab).toBeInViewport({ ratio: 0.99 });
-    await expect(tab.locator("svg use")).toHaveAttribute("href", /ui-icons\.svg#/);
+    await expect(tab.locator("svg use")).toHaveAttribute("href", /(?:ui-icons\.svg#|^#fitone-icon-)/);
     await expect(tab).toHaveText(name);
     await tab.press("Enter");
     await expect(tab).toHaveAttribute("aria-selected", "true");

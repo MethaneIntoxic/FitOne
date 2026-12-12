@@ -37,7 +37,7 @@ async function seedTraining(page: Page, twoOccurrences = true) {
 test("runs the designed Today, draft, Rest, Finish and Stats journey", async ({ page }) => {
   await seedTraining(page);
   await page.getByRole("button", { name: "Start planned workout" }).press("Enter");
-  await expect(page.locator("#workoutName")).toBeFocused();
+  await expect(page.locator("#workoutHeading")).toBeFocused();
   await expect(page.locator("#exprg_1")).toContainText("50 kg × 8");
   await page.getByRole("button", { name: "Use last", exact: true }).press("Enter");
   await expect(page.locator("#extargetwt_1")).toHaveValue("50");

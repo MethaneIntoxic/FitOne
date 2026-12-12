@@ -541,7 +541,7 @@ function getMuscleExerciseCounts() {
   return counts;
 }
 
-window.showExerciseBrowserModal = function (rowIndex, opener = document.activeElement) {
+window.showExerciseBrowserModal = function (rowIndex, opener = document.activeElement, state = {}) {
   const modalRoot = $('modalContainer');
   if (!modalRoot) {
     if (typeof showToast === 'function') showToast('Exercise browser is unavailable right now', 'error');
@@ -556,7 +556,7 @@ window.showExerciseBrowserModal = function (rowIndex, opener = document.activeEl
 
   const counts = getMuscleExerciseCounts();
   const groups = getAllMuscleGroups();
-  const defaultGroup = groups[0] ? groups[0].key : '';
+  const defaultGroup = state.muscle ?? '';
 
   modalRoot.innerHTML = '' +
     '<div class="modal-overlay" id="exerciseBrowserOverlay">' +
@@ -565,17 +565,18 @@ window.showExerciseBrowserModal = function (rowIndex, opener = document.activeEl
           '<span>Exercise Browser</span>' +
           '<button class="modal-close" id="exerciseBrowserClose" aria-label="Close"><svg class="app-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m6 6 12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>' +
         '</div>' +
-        '<div class="text-xs mb-8 exercise-browser-hint">Pick a muscle group, then insert an exercise into the current row.</div>' +
+        '<div class="text-xs mb-8 exercise-browser-hint">Search by exercise or muscle, then choose Use.</div>' +
         '<div class="exercise-browser-toolbar">' +
           '<input type="text" id="exerciseBrowserSearch" placeholder="Filter exercises..." aria-label="Filter exercises">' +
         '</div>' +
-        '<div class="exercise-browser-groups" id="exerciseBrowserGroups">' +
-          groups.map((group, idx) =>
-            '<button class="exercise-group-chip' + (idx === 0 ? ' active' : '') + '" data-muscle-key="' + group.key + '">' +
+        '<details class="exercise-browser-filter"><summary id="exerciseFilterLabel">Muscle filter</summary><div class="exercise-browser-groups" id="exerciseBrowserGroups">' +
+          '<button type="button" class="exercise-group-chip" data-muscle-key="">All muscles</button>' +
+          groups.map(group =>
+            '<button class="exercise-group-chip" data-muscle-key="' + group.key + '">' +
               esc(group.label) + ' <span>' + (counts[group.key] || 0) + '</span>' +
             '</button>'
           ).join('') +
-        '</div>' +
+        '</div></details>' +
         '<div class="exercise-browser-list" id="exerciseBrowserList"></div>' +
       '</div>' +
     '</div>';
@@ -587,7 +588,17 @@ window.showExerciseBrowserModal = function (rowIndex, opener = document.activeEl
   const groupWrap = $('exerciseBrowserGroups');
 
   let selectedMuscle = defaultGroup;
-  let query = '';
+  let query = state.query || '';
+  searchInput.value = query;
+  function markFilter() {
+    for (const chip of groupWrap.querySelectorAll('[data-muscle-key]')) {
+      const active = chip.dataset.muscleKey === selectedMuscle;
+      chip.classList.toggle('active', active);
+      chip.setAttribute('aria-pressed', String(active));
+      if (active) $('exerciseFilterLabel').textContent = 'Muscle: ' + chip.textContent.trim();
+    }
+  }
+  markFilter();
 
   function renderList() {
     if (!list) return;
@@ -656,9 +667,8 @@ window.showExerciseBrowserModal = function (rowIndex, opener = document.activeEl
     groupWrap.addEventListener('click', (event) => {
       const chip = event.target.closest('[data-muscle-key]');
       if (!chip) return;
-      selectedMuscle = chip.getAttribute('data-muscle-key') || selectedMuscle;
-      groupWrap.querySelectorAll('.exercise-group-chip').forEach((btn) => btn.classList.remove('active'));
-      chip.classList.add('active');
+      selectedMuscle = chip.getAttribute('data-muscle-key');
+      markFilter();
       renderList();
     });
   }
@@ -669,7 +679,7 @@ window.showExerciseBrowserModal = function (rowIndex, opener = document.activeEl
       if (infoBtn) {
         const exName = infoBtn.getAttribute('data-exercise-info');
         if (exName && typeof showExerciseDetailModal === 'function') {
-          showExerciseDetailModal(exName, opener);
+          showExerciseDetailModal(exName, opener, () => showExerciseBrowserModal(targetRowIndex, opener, {muscle:selectedMuscle, query}));
         }
         return;
       }

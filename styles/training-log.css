@@ -1187,8 +1187,14 @@ body:has(#panel-protocols.active) .fab-option-label {
 @media (max-width: 359px) {
   #log-workout .exercise-values { grid-template-columns: repeat(auto-fit,minmax(min(100%,4rem),1fr)); }
 }
-body:has(#log-workout.active) .toast { pointer-events: none; max-width: calc(100% - 24px); white-space: normal; top: auto; bottom: -100%; transition: bottom .2s ease; }
-body:has(#log-workout.active) .toast.toast-show { bottom: calc(96px + env(safe-area-inset-bottom)); }
+body:has(#panel-log.active #log-workout.active) .toast { pointer-events: none; max-width: calc(100% - 24px); white-space: normal; top: auto; bottom: -100%; transition: bottom .2s ease; }
+body:has(#panel-log.active #log-workout.active) .toast.toast-show { bottom: calc(96px + env(safe-area-inset-bottom)); }
 .confirm-modal .btn-outline { color: inherit; }
+body:has(#panel-log.active #log-workout.active, #panel-protocols.active) .confirm-modal .btn-outline { color: var(--log-text); }
 body:has(#panel-data.active) #panel-data .btn-outline { color: #211f1b; }
 [data-theme]:not([data-theme="light"]) body:has(#panel-data.active) #panel-data .btn-outline { color: #f4f0e8; }
+
+#exerciseBrowserOverlay .exercise-browser-filter > summary { min-height: 44px; padding: 12px 0; cursor: pointer; }
+#exerciseBrowserOverlay .exercise-browser-filter { border-block-end: 1px solid var(--log-rule); margin-block-end: 8px; }
+#exerciseBrowserOverlay .exercise-browser-groups { padding-block-end: 8px; }
+#log-workout .training-session-actions .btn { min-height: 44px; }

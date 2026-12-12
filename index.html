@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html data-fitone-release="85" data-fitone-mode="normal" lang="en">
+<html data-fitone-release="86" data-fitone-mode="normal" lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
@@ -15,7 +15,7 @@
 <link rel="manifest" href="pwa/manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
-  <link rel="stylesheet" href="styles/training-log.css?v=85">
+  <link rel="stylesheet" href="styles/training-log.css?v=86">
 </head>
 <body>
 <svg aria-hidden="true" focusable="false" width="0" height="0" style="position:absolute">
@@ -436,7 +436,8 @@
         <div id="exerciseRows"></div>
         <p class="workout-empty-exercises">Add an exercise to start logging your session.</p>
         <div class="training-session-actions">
-          <button type="button" class="btn btn-outline" data-action="chooseWorkoutExercise">Add exercise</button>
+          <button type="button" class="btn btn-primary" data-action="chooseWorkoutExercise">Add exercise</button>
+          <button type="button" class="btn btn-outline" data-action="jumpWorkoutHistory">Workout history</button>
         </div>
         <details id="workoutDetails" class="training-more">
           <summary>Workout details</summary>
@@ -811,8 +812,8 @@
     <!-- My Protocols -->
     <div class="sub-panel active" id="protocols-list">
       <div class="flex-between mb-12">
-        <span class="section-label">PERSONAL PROTOCOLS</span>
-        <button class="btn btn-primary btn-sm" data-action="showProtocolModal">+ New</button>
+        <span class="section-label">My routines</span>
+        <button class="btn btn-primary btn-sm" data-action="showProtocolModal">New routine</button>
       </div>
       <div class="card periodized-plan-card" id="periodizedPlanCard">
         <div class="card-title">Periodized Plan Generator</div>
@@ -1217,7 +1218,7 @@
 <script src="src/foodDatabase.js?v=20261207"></script>
 <script src="src/foodVision.js?v=20261207"></script>
 <script src="src/barcodeScanner.js?v=20261208m"></script>
-<script src="src/exerciseDatabase.js?v=20261209v70"></script>
+<script src="src/exerciseDatabase.js?v=86"></script>
 <script src="src/exerciseGuide.js?v=20261207"></script>
 <script src="src/starterRoutines.js?v=20261207"></script>
 <script src="src/prTracker.js?v=20261209v70"></script>
@@ -1225,12 +1226,12 @@
 <script src="src/shareCard.js?v=20261207"></script>
 <script src="src/workoutIntelligence.js?v=20261208m"></script>
 <script src="src/virtualScroller.js?v=20261207"></script>
-<script src="src/ui.js?v=85"></script>
+<script src="src/ui.js?v=86"></script>
 <script src="src/onboarding.js?v=20261207"></script>
 <script src="src/views/todayView.js?v=85"></script>
-<script src="src/views/logView.js?v=85"></script>
-<script src="src/views/exerciseDetailView.js?v=20261209v70"></script>
-<script src="src/views/deepDiveView.js?v=20261209v70"></script>
+<script src="src/views/logView.js?v=86"></script>
+<script src="src/views/exerciseDetailView.js?v=86"></script>
+<script src="src/views/deepDiveView.js?v=86"></script>
 <script src="src/views/activityFeedView.js?v=20261209v70"></script>
 <script src="src/views/workoutDetailView.js?v=20261209v70"></script>
 <script src="src/views/pulseCenterView.js?v=20261209v70"></script>
@@ -1239,8 +1240,8 @@
 <script src="src/views/protocolsView.js?v=20261209v70"></script>
 <script src="src/views/analyticsView.js?v=20261208h"></script>
 <script src="src/views/exportView.js?v=20261208a"></script>
-<script src="src/views/postWorkoutView.js?v=20261209b"></script>
+<script src="src/views/postWorkoutView.js?v=86"></script>
 <script src="src/views/photosView.js?v=20261207m"></script>
-<script type="module" src="src/main.js?v=85"></script>
+<script type="module" src="src/main.js?v=86"></script>
 </body>
 </html>

@@ -479,7 +479,7 @@ function prefillWorkoutLogWithLift(exerciseName, info) {
   setTimeout(applyPrefill, 40);
 }
 
-window.showExerciseDetailModal = function (exerciseName, opener = document.activeElement) {
+window.showExerciseDetailModal = function (exerciseName, opener = document.activeElement, returnToPicker) {
   const cleanName = (exerciseName || "").trim();
   if (!cleanName) {
     showToast("Enter an exercise name first", "warning");
@@ -547,7 +547,7 @@ window.showExerciseDetailModal = function (exerciseName, opener = document.activ
   const back = $("exerciseDetailBack");
   manageModalFocus(overlay.querySelector("[role=dialog]"), opener, back);
 
-  if (back) back.addEventListener("click", closeModal);
+  if (back) back.addEventListener("click", returnToPicker || closeModal);
   if (overlay) {
     overlay.addEventListener("click", (e) => {
       if (e.target === overlay) closeModal();
@@ -568,7 +568,7 @@ window.showExerciseDetailModal = function (exerciseName, opener = document.activ
   if (deepDiveBtn) {
     deepDiveBtn.addEventListener("click", () => {
       if (typeof showDeepDiveModal === "function") {
-        showDeepDiveModal(cleanName, { opener });
+        showDeepDiveModal(cleanName, { opener, onBack: returnToPicker ? () => showExerciseDetailModal(cleanName, opener, returnToPicker) : undefined });
       } else {
         showToast("Deep Dive is loading. Try again.", "info");
       }

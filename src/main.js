@@ -511,6 +511,7 @@ function setAppInteractionReady(isReady) {
 window.activateMainTab = activateMainTab;
 window.goToWorkoutLibrary = goToWorkoutLibrary;
 window.goToLogWorkout = goToLogWorkout;
+window.leaveWorkout = leaveWorkout;
 
 // Set nav callbacks for todayView
 setNavCallbacks(goToLog, goToLogWorkout);

@@ -82,7 +82,7 @@ test("starts a planned workout, applies comparable targets, resumes offline and 
   await context.setOffline(true);
   expect((await page.reload())?.fromServiceWorker()).toBe(true);
   await page.getByRole("button", { name: "Resume workout" }).press("Enter");
-  await expect(page.locator("#workoutName")).toBeFocused();
+  await expect(page.locator("#workoutHeading")).toBeFocused();
   await expect(page.locator("#workoutDate")).toHaveValue(dates.yesterday);
   await expect(page.locator("#workoutNotes")).toHaveValue("Keep my notes");
   await expect(page.locator("#exname_2")).toHaveValue("Accessory lift");

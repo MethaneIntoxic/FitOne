@@ -46,6 +46,9 @@ test("picker contains focus, skips unavailable controls, and restores the opener
   await close.evaluate(button => { (button as HTMLButtonElement).disabled = true; });
   await picker.locator(".exercise-group-chip").first().evaluate(button => { (button as HTMLElement).hidden = true; });
   await search.press("Tab");
+  await expect(picker.locator("#exerciseFilterLabel")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Tab");
   await expect(picker.locator(".exercise-group-chip").nth(1)).toBeFocused();
   await search.press("Shift+Tab");
   await expect(picker.getByRole("button", { name: "Use", exact: true }).last()).toBeFocused();

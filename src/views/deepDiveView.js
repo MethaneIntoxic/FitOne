@@ -371,7 +371,7 @@
   function bindDeepDiveHandlers(state) {
     const overlay = $("deepDiveOverlay");
     const back = $("deepDiveBack");
-    if (back) back.addEventListener("click", closeModal);
+    if (back) back.addEventListener("click", state.onBack || closeModal);
     if (overlay) {
       overlay.addEventListener("click", function (e) {
         if (e.target === overlay) closeModal();
@@ -382,7 +382,7 @@
       btn.addEventListener("click", function () {
         const nextRange = btn.getAttribute("data-dd-range") || "3m";
         if (nextRange === state.range) return;
-        window.showDeepDiveModal(state.exerciseName, { range: nextRange, series: state.series, opener: state.opener });
+        window.showDeepDiveModal(state.exerciseName, { range: nextRange, series: state.series, opener: state.opener, onBack: state.onBack });
       });
     });
 
@@ -414,6 +414,7 @@
     const state = {
       exerciseName: clean,
       opener: opts.opener,
+      onBack: opts.onBack,
       range: range,
       sessions: sessions,
       series: Object.assign({ est1rm: true, peak: true, volume: true }, opts.series || {}),
