@@ -929,6 +929,7 @@ function refreshNextWorkout() {
   if (!content) return;
   const protocols = loadData(KEYS.protocols).concat(window.STARTER_ROUTINES || []);
   const workouts = loadData(KEYS.workouts);
+  const planIdentity = plan => routineIdPresent(plan.id) ? plan.id : "dayplan|" + plan.date;
   const upcoming = loadData(KEYS.dayPlans).filter(Boolean).map(plan => ({
     id: plan.id,
     date: normalizePlanDate(plan.date || plan.dayDate || plan.scheduledDate || plan.day),
@@ -937,10 +938,10 @@ function refreshNextWorkout() {
     .sort((a, b) => a.date.localeCompare(b.date))
     .filter(plan => !workouts.some(workout =>
       routineReference(workout) === plan.protocol.id &&
-      (workout.dayPlanId ? workout.dayPlanId === (plan.id || "dayplan|" + plan.date) && workout.scheduledDate === plan.date : workout.date === plan.date)
+      (routineIdPresent(workout.dayPlanId) ? workout.dayPlanId === planIdentity(plan) && workout.scheduledDate === plan.date : workout.date === plan.date)
     ));
   const draft = typeof readWorkoutDraft === "function" ? readWorkoutDraft() : null;
-  const matchesDraft = plan => draft?.scheduled?.id === (plan.id || "dayplan|" + plan.date) &&
+  const matchesDraft = plan => draft?.scheduled?.id === planIdentity(plan) &&
     draft.scheduled.date === plan.date && draft.fields.workoutProtocol === plan.protocol.id && !draftRoutineNeedsChoice(draft);
   const scheduled = upcoming.find(plan => !matchesDraft(plan)) || upcoming[0];
   const trainingShell = !!$("trainingTodayDate");
@@ -965,7 +966,7 @@ function refreshNextWorkout() {
   }
   const action =
     '<button type="button" class="btn ' + (trainingShell && !draft ? 'btn-primary' : 'btn-outline') + ' workout-schedule-start" data-action="startProtocol" data-protocol-id="' +
-    escAttr(routineControlValue(scheduled.protocol.id)) + '" data-plan-id="' + escAttr(scheduled.id || "dayplan|" + scheduled.date) +
+    escAttr(routineControlValue(scheduled.protocol.id)) + '" data-plan-id="' + escAttr(routineControlValue(planIdentity(scheduled))) +
     '" data-scheduled-date="' + escAttr(scheduled.date) + '">' + ($("todayDraftSummary") ? "Start planned workout" : "Start") + "</button>";
   content.innerHTML =
     '<div class="next-workout-body next-workout-grid"><div>' +
@@ -1125,7 +1126,7 @@ function initTodayEvents() {
         else activateMainTab("protocols");
       }
       else if (action === "startProtocol") {
-        useProtocol(routineIdFromControl(target.dataset.protocolId), { id: target.dataset.planId, date: target.dataset.scheduledDate });
+        useProtocol(routineIdFromControl(target.dataset.protocolId), { id: routineIdFromControl(target.dataset.planId), date: target.dataset.scheduledDate });
       }
       else if (action === "openActivityFeed" && typeof showActivityFeedModal === "function") showActivityFeedModal();
       return;

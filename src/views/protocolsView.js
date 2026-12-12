@@ -82,28 +82,32 @@ function plannerProtocolOptions(selectedId) {
     .join("");
 }
 
-function upsertDayPlan(date, protocolId, notes) {
+async function upsertDayPlan(date, protocolId, notes) {
   const day = String(date || "").trim();
   if (!day) return;
-
-  const protocols = getPlanProtocolCollection();
-  const selected = protocols.find(function (p) { return p.id === protocolId; });
-  const payload = {
-    id: "dayplan|" + day,
-    timestamp: Date.now(),
-    date: day,
-    protocolId: routineIdPresent(protocolId) ? protocolId : "",
-    protocolName: selected && selected.name ? selected.name : "",
-    notes: String(notes || "").trim(),
-  };
-
-  const rows = loadData(KEYS.dayPlans).filter(function (row) {
-    return String((row && row.date) || "") !== day;
-  });
-
-  if (routineIdPresent(payload.protocolId) || payload.notes) rows.push(payload);
-  protocolsReplaceEntityItems(KEYS.dayPlans, rows);
-  protocolsEmitDataChange({ source: "planner", reason: "dayPlan" });
+  const selected = getPlanProtocolCollection().find(p => p.id === protocolId);
+  try {
+    await changeManagedEntries(KEYS.dayPlans, rows => {
+      const matching = rows.filter(row => String(row?.date || "") === day);
+      if (matching.length > 1) throw new Error("Multiple saved plans for this day. Resolve them before changing the schedule.");
+      const existing = matching[0];
+      const id = routineIdPresent(protocolId) ? protocolId : "";
+      const payload = {
+        ...existing, id: existing?.id ?? "dayplan|" + day, timestamp: Date.now(), date: day,
+        protocolId: id, protocolName: selected?.name || (routineReference(existing) === id ? existing?.protocolName || "" : ""),
+        notes: String(notes || "").trim(),
+      };
+      // Keep legacy aliases consistent if they exist. Clearing a schedule must
+      // not let an old alias silently restore its previous routine.
+      for (const alias of ["protocol_id","routineId"]) if (existing && Object.hasOwn(existing, alias)) payload[alias] = id;
+      if (!routineIdPresent(id) && !payload.notes) return rows.filter(row => row !== existing);
+      return existing ? rows.map(row => row === existing ? payload : row) : rows.concat(payload);
+    });
+    protocolsEmitDataChange({ source: "planner", reason: "dayPlan" });
+  } catch (error) {
+    showToast(error.message || "Schedule could not be saved.", "error");
+    renderWeeklyPlannerCard();
+  }
 }
 
 function renderWeeklyPlannerCard() {
@@ -203,13 +207,8 @@ function getStoredTrainingPlans() {
   return Array.isArray(plans) ? plans : [];
 }
 
-function saveTrainingPlan(plan) {
-  const plans = getStoredTrainingPlans();
-  plans.push(plan);
-  if (plans.length > 60) {
-    plans.splice(0, plans.length - 60);
-  }
-  saveData(KEYS.trainingPlan, plans);
+async function saveTrainingPlan(plan) {
+  await changeManagedEntries(KEYS.trainingPlan, plans => plans.concat(plan).slice(-60));
 }
 
 function getLatestPlanForProtocol(protocolId, level) {
@@ -357,7 +356,7 @@ function renderPlanGeneratorCard(preferredProtocolId) {
   renderGeneratedPlanPreview(_latestGeneratedPlan);
 }
 
-function generatePeriodizedPlanFromUI(preferredProtocolId) {
+async function generatePeriodizedPlanFromUI(preferredProtocolId) {
   const protocolSelect = $("planProtocolSelect");
   const levelSelect = $("planExperienceLevel");
   const weeksInput = $("planWeeksInput");
@@ -398,7 +397,8 @@ function generatePeriodizedPlanFromUI(preferredProtocolId) {
     return;
   }
 
-  saveTrainingPlan(result.plan);
+  try { await saveTrainingPlan(result.plan); }
+  catch (error) { showToast(error.message || "Plan could not be saved.", "error"); return; }
   _latestGeneratedPlan = result.plan;
   _selectedPlanProtocolId = protocolId;
   renderGeneratedPlanPreview(result.plan);
@@ -408,11 +408,11 @@ function generatePeriodizedPlanFromUI(preferredProtocolId) {
   showToast("Plan generated: " + result.plan.totalWeeks + " weeks", "success");
 }
 
-function quickGeneratePlanForProtocol(protocolId) {
+async function quickGeneratePlanForProtocol(protocolId) {
   const id = protocolId;
   if (!routineIdPresent(id)) return;
   renderPlanGeneratorCard(id);
-  generatePeriodizedPlanFromUI(id);
+  await generatePeriodizedPlanFromUI(id);
   const tab = document.querySelector('[data-subtab="protocols-list"]');
   if (tab && $("panel-protocols")?.classList.contains("active")) {
     tab.click();

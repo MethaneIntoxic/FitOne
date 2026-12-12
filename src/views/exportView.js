@@ -132,6 +132,7 @@ function normalizeExportPayload() {
       duration_min: w.duration || 0,
       calories_burned: w.caloriesBurned || 0,
       protocol_id: routineReference(w) ?? "",
+      ...(w.dayPlanId != null ? { dayPlanId:w.dayPlanId, scheduledDate:w.scheduledDate } : {}),
       notes: w.notes || "",
       weight_unit: w.weightUnit || "",
       exercises: w.exercises || [],

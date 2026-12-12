@@ -1707,7 +1707,7 @@ function openWorkoutDraft(protocol, scheduled) {
   }
   if (protocol && workoutDraft) {
     if (!draftRoutineNeedsChoice(workoutDraft) && workoutDraft.fields.workoutProtocol === protocol.id &&
-        (workoutDraft.scheduled?.id || null) === (scheduled?.id || null)) return;
+        (workoutDraft.scheduled?.id ?? null) === (scheduled?.id ?? null)) return;
     showToast("Resume or discard your current draft before starting another routine.", "info");
     return;
   }
