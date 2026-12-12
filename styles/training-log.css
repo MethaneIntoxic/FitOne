@@ -613,7 +613,7 @@ body:has(#panel-log[data-training-log].active > :is(#log-food, #log-body).active
   clip-path: polygon(0 0, 100% 0, 76% 100%, 55% 100%, 45% 48%, 0 48%);
   pointer-events: none;
 }
-#panel-log[data-training-log] .repeat-food-heading :is(.card-title, .btn) { color: var(--proof-ivory); }
+#panel-log[data-training-log] .repeat-food-heading :is(.card-title, .btn) { color: var(--log-text); }
 #panel-log[data-training-log] .repeat-food-heading .btn {
   --rollout-focus-color: #fff;
   border-color: #a59b90;
@@ -1221,3 +1221,5 @@ body:has(#panel-data.active) .training-data-title { display: inline; font-size: 
 #panel-data :is(select,input:not([type=file])) { background: var(--log-field); color: var(--log-text); border-color: var(--log-outline); min-height:44px; }
 #panel-data .btn-primary { background: var(--proof-ember); border-color:var(--proof-ember); color:var(--proof-on-ember); }
 #panel-data .btn { min-height:44px; border-radius:4px; box-shadow:none; text-transform:none; letter-spacing:normal; }
+
+#panel-analytics > .sub-tabs .sub-tab { white-space: normal; min-width: 0; overflow-wrap: anywhere; }
