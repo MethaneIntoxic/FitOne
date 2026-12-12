@@ -1240,3 +1240,25 @@ body:has(#panel-data.active) .training-data-title { display: inline; font-size: 
 #panel-analytics > .sub-tabs .sub-tab { white-space: normal; min-width: 0; overflow-wrap: anywhere; }
 
 #repeatFoodMore[hidden] { display: none; }
+
+/* A single row-level entry for all optional lift controls. */
+#log-workout .exercise-row-more {
+  min-width: 0;
+  border-block-start: 1px solid var(--log-rule);
+}
+#log-workout .exercise-row-more > summary {
+  color: var(--log-muted);
+  font-size: .875rem;
+  font-weight: 650;
+}
+#log-workout .exercise-options-section {
+  margin-block: 8px 4px;
+  font-size: .875rem;
+  font-weight: 650;
+  color: var(--log-text);
+}
+#log-workout .exercise-row-more .exercise-row-tools {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 5rem), 1fr));
+}
+#log-workout .exercise-row-more :is(.exercise-guide-slot,.exercise-grouping-row,.exercise-advanced) { min-width: 0; }

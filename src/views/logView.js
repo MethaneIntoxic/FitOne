@@ -490,14 +490,6 @@ function getExerciseRowHtml(index, seed, planned) {
   return '' +
     '<div class="exercise-row-heading">' +
       '<div class="form-group exercise-name-field"><label class="training-sr-only" for="exname_' + index + '">Exercise</label><input type="text" placeholder="Exercise name" id="exname_' + index + '" value="' + escAttr(ex.name || "") + '"></div>' +
-      '<details class="exercise-row-more"><summary>More<span class="training-sr-only"> exercise options</span></summary><div class="exercise-row-tools">' +
-        '<button type="button" class="btn btn-outline btn-sm exercise-drag-handle" data-drag-handle aria-label="Drag to reorder" title="Drag to reorder" draggable="false"><svg class="app-icon" aria-hidden="true" focusable="false"><use href="#fitone-icon-swap_vert"></use></svg></button>' +
-        '<button type="button" class="btn btn-outline btn-sm" data-move-row="up" aria-label="Move exercise up">Up</button>' +
-        '<button type="button" class="btn btn-outline btn-sm" data-move-row="down" aria-label="Move exercise down">Down</button>' +
-        '<button type="button" class="btn btn-outline btn-sm" data-browse-row="' + index + '" aria-label="Browse exercises">Browse</button>' +
-        '<button type="button" class="btn btn-outline btn-sm" data-action="workoutExerciseInfo" data-row-index="' + index + '" aria-label="Exercise info"><svg class="app-icon" aria-hidden="true" focusable="false"><use href="#fitone-icon-info"></use></svg></button>' +
-        '<button type="button" class="btn btn-outline btn-sm" data-remove-row aria-label="Remove exercise row"><svg class="app-icon" aria-hidden="true" focusable="false"><use href="#fitone-icon-close"></use></svg></button>' +
-      '</div></details>' +
     '</div>' +
     '<div class="exercise-last"><span class="exercise-value-label">Last</span><div class="workout-last-set" id="exprg_' + index + '"></div></div>' +
     '<div class="exercise-values">' +
@@ -506,20 +498,28 @@ function getExerciseRowHtml(index, seed, planned) {
       '<div class="form-group"><label for="exsets_' + index + '">Sets</label><input type="number" inputmode="numeric" id="exsets_' + index + '" value="' + (ex.sets || "") + '"></div>' +
     '<button type="button" class="btn btn-outline exercise-done" data-action="workoutDone" data-row-index="' + index + '" aria-label="Done editing ' + escAttr(ex.name || "exercise") + '">Done</button>' +
     '</div>' +
-    '<details class="exercise-options"><summary>Setup and grouping</summary>' +
+      '<details class="exercise-row-more"><summary>Exercise options</summary><div class="exercise-row-tools" role="group" aria-label="Exercise actions">' +
+        '<button type="button" class="btn btn-outline btn-sm exercise-drag-handle" data-drag-handle aria-label="Drag to reorder" title="Drag to reorder" draggable="false"><svg class="app-icon" aria-hidden="true" focusable="false"><use href="#fitone-icon-swap_vert"></use></svg></button>' +
+        '<button type="button" class="btn btn-outline btn-sm" data-move-row="up" aria-label="Move exercise up">Up</button>' +
+        '<button type="button" class="btn btn-outline btn-sm" data-move-row="down" aria-label="Move exercise down">Down</button>' +
+        '<button type="button" class="btn btn-outline btn-sm" data-browse-row="' + index + '" aria-label="Browse exercises">Browse</button>' +
+        '<button type="button" class="btn btn-outline btn-sm" data-action="workoutExerciseInfo" data-row-index="' + index + '" aria-label="Exercise info"><svg class="app-icon" aria-hidden="true" focusable="false"><use href="#fitone-icon-info"></use></svg></button>' +
+        '<button type="button" class="btn btn-outline btn-sm" data-remove-row aria-label="Remove exercise row"><svg class="app-icon" aria-hidden="true" focusable="false"><use href="#fitone-icon-close"></use></svg></button>' +
+      '</div>' +
+    '<div class="exercise-options-section">Setup and grouping</div>' +
     '<div class="dense-col-12 exercise-guide-slot" id="exguide_' + index + '"></div>' +
     '<div class="dense-col-12 exercise-grouping-row">' +
       '<label class="exercise-group-link" for="exlinknext_' + index + '">' +
         '<input type="checkbox" id="exlinknext_' + index + '"' + (linkWithNext ? ' checked' : '') + '>' +
         '<span>Link with next</span>' +
       '</label>' +
-      '<select id="exgrouptype_' + index + '" class="exercise-group-type"' + (linkWithNext ? '' : ' disabled') + '>' + getExerciseGroupTypeOptionsHtml(groupType) + '</select>' +
+      '<select aria-label="Group type" id="exgrouptype_' + index + '" class="exercise-group-type"' + (linkWithNext ? '' : ' disabled') + '>' + getExerciseGroupTypeOptionsHtml(groupType) + '</select>' +
       '<span class="exercise-group-badge hidden" id="exgroupbadge_' + index + '"></span>' +
     '</div>' +
     '<div class="dense-col-12 exercise-advanced-toggle-wrap" style="display:flex; justify-content:space-between; align-items:center;">' +
       (beginnerMode
         ? '<span class="text-xs" style="color:var(--text2)">Beginner mode: advanced targets are hidden</span>'
-        : '<button class="btn btn-outline btn-sm exercise-advanced-toggle" data-action="toggle-ex-advanced" aria-expanded="false">Advanced targets & setup</button>') +
+        : '<button class="btn btn-outline btn-sm exercise-advanced-toggle" data-action="toggle-ex-advanced" aria-expanded="false">Advanced targets and setup</button>') +
       '<button type="button" class="btn btn-outline btn-sm" data-action="workoutRest" data-row-index="' + index + '">Rest</button>' +
     '</div>' +
     '<div class="dense-col-12 exercise-advanced' + (beginnerMode ? ' hidden' : ' hidden') + '" id="exadv_' + index + '">' +
@@ -544,7 +544,7 @@ function bindExerciseRowAdvancedToggle(row, index) {
     const isHidden = advanced.classList.contains("hidden");
     advanced.classList.toggle("hidden", !isHidden);
     toggleBtn.setAttribute("aria-expanded", isHidden ? "true" : "false");
-    toggleBtn.textContent = isHidden ? "Hide advanced" : "Advanced targets & setup";
+    toggleBtn.textContent = isHidden ? "Hide advanced" : "Advanced targets and setup";
   });
 }
 
