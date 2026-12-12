@@ -559,7 +559,11 @@ function appendRowsById(current, incoming) {
 }
 
 // Read and update the current records in the same transaction, including across tabs.
-function updateEntityRecords(db, keys, update, { changedOnly = false, undoGuard, invalidate = [], replayedUndo, managedReplayBase, readClearReceipt = false } = {}) {
+function updateEntityRecords(...args) {
+  return trackEntityWrite(() => updateEntityRecordsTracked(...args));
+}
+
+function updateEntityRecordsTracked(db, keys, update, { changedOnly = false, undoGuard, invalidate = [], replayedUndo, managedReplayBase, readClearReceipt = false } = {}) {
   const managedKeys = keys.filter(key => MANAGED_CHANGE_KEYS[key]);
   const readsWater = keys.includes(KEYS.water);
   const readKeys = undoGuard || invalidate.length || replayedUndo || managedKeys.length || readClearReceipt || readsWater

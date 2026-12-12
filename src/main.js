@@ -1213,7 +1213,8 @@ async function applyPendingUpdate(manual, focus) {
   const blocked = updateBlockReason();
   if (blocked) { renderUpdateNotice(blocked); showToast(blocked, "warning"); return; }
   if (!manual && updateActivity !== 0) return;
-  updateIntent = {activity:updateActivity, focus};
+  const intent = {activity:updateActivity, focus};
+  updateIntent = intent;
   const pending = updatePending;
   if (pending.active) {
     if (!reloadForUpdate(pending.release)) updateIntent = null;
@@ -1222,7 +1223,7 @@ async function applyPendingUpdate(manual, focus) {
   updateApplying = true;
   renderUpdateNotice();
   const result = await askWorker(pending.worker, {type:"FITONE_APPLY_UPDATE", shell:updateShellRelease});
-  if (updateReloading) return;
+  if (updateReloading || updateIntent !== intent) return;
   if (!result?.accepted) {
     updateIntent = null;
     updateApplying = false;
@@ -1232,13 +1233,13 @@ async function applyPendingUpdate(manual, focus) {
     return;
   }
   // The new controller may arrive before or after the acknowledgement.
-  void inspectUpdate();
   updateRequestTimer = setTimeout(() => {
     updateApplying = false;
     updateIntent = null;
     renderUpdateNotice("Update pending. Try again or save your work and close and reopen FitOne.");
     void inspectUpdate();
   }, 12000);
+  void inspectUpdate();
 }
 
 $("applyAppUpdateBtn")?.addEventListener("click", () => {

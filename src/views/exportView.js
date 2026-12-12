@@ -271,7 +271,11 @@ function buildBackupSnapshot(reason) {
   };
 }
 
-async function saveBackupSnapshotLocally(snapshot) {
+function saveBackupSnapshotLocally(snapshot) {
+  return trackEntityWrite(() => saveBackupSnapshotLocallyTracked(snapshot));
+}
+
+async function saveBackupSnapshotLocallyTracked(snapshot) {
   await entityStoreReady;
   const db = await openEntityDb();
   const { values } = await updateEntityRecords(db, [KEYS.backupSnapshots], rows => {
