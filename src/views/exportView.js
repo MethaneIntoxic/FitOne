@@ -1,3 +1,10 @@
+// Legacy mixed shells may still invoke this exporter before the updated
+// data-store script has activated. Never coerce a routine reference.
+function exportRoutineReference(row) {
+  if (typeof routineReference === "function") return routineReference(row);
+  return [row?.protocolId, row?.protocol_id, row?.routineId].find(id =>
+    (typeof id === "number" && Number.isFinite(id)) || (typeof id === "string" && id.trim())) ?? null;
+}
 // ========== DATA STUDIO / EXPORT VIEW ==========
 
 let _loadSettingsUICallback = null;
@@ -131,7 +138,7 @@ function normalizeExportPayload() {
       type: w.type,
       duration_min: w.duration || 0,
       calories_burned: w.caloriesBurned || 0,
-      protocol_id: routineReference(w) ?? "",
+      protocol_id: exportRoutineReference(w) ?? "",
       ...(w.dayPlanId != null ? { dayPlanId:w.dayPlanId, scheduledDate:w.scheduledDate } : {}),
       notes: w.notes || "",
       weight_unit: w.weightUnit || "",
@@ -179,7 +186,7 @@ function normalizeExportPayload() {
       exercises: p.exercises || [],
       plannedSets: p.plannedSets || [],
     })),
-    day_plans: loadData(KEYS.dayPlans).map(plan => ({ ...plan, protocol_id: routineReference(plan) ?? "" })),
+    day_plans: loadData(KEYS.dayPlans).map(plan => ({ ...plan, protocol_id: exportRoutineReference(plan) ?? "" })),
   };
 }
 
@@ -814,7 +821,7 @@ function planImportChanges(file, replace, keys, current, mapped) {
     const referenceField = primary === KEYS.protocols ? "baseRoutineId"
       : [KEYS.workouts, KEYS.dayPlans].includes(primary) ? "protocolId" : null;
     if (referenceField && file.kind === "entity") {
-      const link = referenceField === "protocolId" ? routineReference(incoming) : incoming[referenceField];
+      const link = referenceField === "protocolId" ? exportRoutineReference(incoming) : incoming[referenceField];
       if (importValue(link) && !typedRoutineLink) {
         const candidates = routineCandidates.get(String(link));
         if (candidates?.size > 1) {
@@ -875,7 +882,7 @@ function planImportChanges(file, replace, keys, current, mapped) {
         if (removed[key]) next[key] = retained;
       }
     }
-    if (primary === KEYS.protocols && (keys.slice(1).some(key => current[key].some(row => removedIds.has(routineReference(row)))) || next[primary].some(row => removedIds.has(row.baseRoutineId)))) {
+    if (primary === KEYS.protocols && (keys.slice(1).some(key => current[key].some(row => removedIds.has(exportRoutineReference(row)))) || next[primary].some(row => removedIds.has(row.baseRoutineId)))) {
       blocked = "Replace would remove routines used by workouts or plans. Choose Merge or remove those links first.";
     }
   }

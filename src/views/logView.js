@@ -1575,7 +1575,8 @@ function readWorkoutDraft() {
 
 function workoutDraftSupported() {
   return !!$("startWorkoutLabel") && !!$("workoutDraftStatus") &&
-    typeof WORKOUT_DRAFT_KEY !== "undefined" && typeof commitWorkoutRecords === "function";
+    typeof WORKOUT_DRAFT_KEY !== "undefined" && typeof commitWorkoutRecords === "function" &&
+    typeof routineControlValue === "function";
 }
 
 function lockPendingWorkoutFields() {
@@ -2915,6 +2916,17 @@ function populateProtocolSelect() {
   const protocols = own.concat((window.STARTER_ROUTINES || []).filter(p => !own.some(item => item.id === p.id)));
   const sel = $("workoutProtocol");
   if (!sel) return;
+  if (typeof routineControlValue !== "function") {
+    // A genuinely old mixed shell does not understand typed handles. Render
+    // only unambiguous string IDs and leave writes to the fully updated shell.
+    const selected = sel.value;
+    const safeRows = protocols.filter(p => typeof p.id === "string" &&
+      !protocols.some(other => typeof other.id === "number" && String(other.id) === p.id));
+    sel.innerHTML = '<option value="">None</option>' + safeRows.map(p =>
+      '<option value="' + escAttr(p.id) + '">' + esc(p.name) + "</option>").join("");
+    sel.value = safeRows.some(p => p.id === selected) ? selected : "";
+    return;
+  }
   const selected = restoringWorkout ? workoutRoutineControl(workoutDraft) :
     (sel.options.length ? sel.value : workoutRoutineControl(workoutDraft));
   sel.innerHTML = '<option value="">None</option>' + protocols.map(p => '<option value="' + escAttr(routineControlValue(p.id)) + '">' + esc(p.name) + "</option>").join("");
@@ -3186,6 +3198,7 @@ function initLogEvents() {
   const protocolSel = $("workoutProtocol");
   if (protocolSel) {
     protocolSel.addEventListener("change", () => {
+      if (typeof routineIdFromControl !== "function") return;
       const id = routineIdFromControl(protocolSel.value);
       if (!routineIdPresent(id)) return;
       const proto = loadData(KEYS.protocols).find((p) => p.id === id);
