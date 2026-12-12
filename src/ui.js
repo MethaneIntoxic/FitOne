@@ -62,34 +62,49 @@ function showUndoToast(message, undoCallback) {
 
 // ========== CONFIRM MODAL ==========
 function showConfirmModal(title, message, onConfirm) {
+  const opener = document.activeElement;
   const overlay = document.createElement("div");
   overlay.className = "confirm-overlay";
+  const action = title === "Delete Workout" ? "Delete workout"
+    : title === "Discard workout draft" ? "Discard draft" : "Confirm";
   overlay.innerHTML =
-    '<div class="confirm-modal">' +
-    '<div class="confirm-title">' + title + "</div>" +
-    '<div class="confirm-message">' + message + "</div>" +
+    '<div class="confirm-modal" role="dialog" aria-modal="true" aria-labelledby="confirmTitle" aria-describedby="confirmMessage">' +
+    '<div class="confirm-title" id="confirmTitle">' + title + "</div>" +
+    '<div class="confirm-message" id="confirmMessage">' + message + "</div>" +
     '<div class="confirm-actions">' +
-    '<button class="btn btn-outline" id="confirmCancel">Cancel</button>' +
-    '<button class="btn btn-primary" id="confirmOk" style="background:var(--danger)">Confirm</button>' +
+    '<button class="btn btn-outline" type="button" id="confirmCancel">Cancel</button>' +
+    '<button class="btn btn-primary" type="button" id="confirmOk" style="background:var(--danger)">' + action + '</button>' +
     "</div></div>";
-  document.body.appendChild(overlay);
-  requestAnimationFrame(() => overlay.classList.add("show"));
-  overlay.querySelector("#confirmCancel").onclick = function () {
-    overlay.classList.remove("show");
-    setTimeout(() => overlay.remove(), 200);
+  const dialog = overlay.firstElementChild;
+  const dismiss = (confirmed) => {
+    if (!overlay.isConnected) return;
+    document.removeEventListener("keydown", containFocus, true);
+    overlay.remove();
+    if (opener?.isConnected && opener.getClientRects().length) opener.focus({preventScroll:true});
+    if (confirmed) onConfirm();
   };
-  overlay.querySelector("#confirmOk").onclick = function () {
-    overlay.classList.remove("show");
-    setTimeout(() => overlay.remove(), 200);
-    onConfirm();
-  };
-  overlay.addEventListener("click", function (e) {
-    if (e.target === overlay) {
-      overlay.classList.remove("show");
-      setTimeout(() => overlay.remove(), 200);
+  function containFocus(event) {
+    if ([...document.querySelectorAll(".confirm-overlay")].at(-1) !== overlay) return;
+    if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      dismiss(false);
+    } else if (event.key === "Tab") {
+      const buttons = [...dialog.querySelectorAll("button:not(:disabled)")].filter(button => button.getClientRects().length);
+      const next = buttons.indexOf(document.activeElement) + (event.shiftKey ? -1 : 1);
+      if (!buttons.includes(document.activeElement) || next < 0 || next >= buttons.length) {
+        event.preventDefault();
+        (event.shiftKey ? buttons.at(-1) : buttons[0])?.focus();
+      }
     }
-  });
-  setTimeout(() => overlay.querySelector("#confirmCancel").focus(), 100);
+  }
+  overlay.querySelector("#confirmCancel").onclick = () => dismiss(false);
+  overlay.querySelector("#confirmOk").onclick = () => dismiss(true);
+  overlay.addEventListener("click", event => { if (event.target === overlay) dismiss(false); });
+  document.body.appendChild(overlay);
+  document.addEventListener("keydown", containFocus, true);
+  overlay.querySelector("#confirmCancel").focus({preventScroll:true});
+  requestAnimationFrame(() => overlay.classList.add("show"));
 }
 
 // ========== FORM VALIDATION ==========

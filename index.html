@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html data-fitone-release="70" data-fitone-mode="normal" lang="en">
+<html data-fitone-release="85" data-fitone-mode="normal" lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
@@ -15,7 +15,7 @@
 <link rel="manifest" href="pwa/manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
-  <link rel="stylesheet" href="styles/training-log.css?v=20261209g">
+  <link rel="stylesheet" href="styles/training-log.css?v=85">
 </head>
 <body>
 <svg aria-hidden="true" focusable="false" width="0" height="0" style="position:absolute">
@@ -410,7 +410,7 @@
       <div class="card" id="workoutFormCard">
         <div class="training-session-bar" data-workout-toolbar>
           <button type="button" class="btn btn-outline training-back" data-action="workoutBack" aria-label="Back to Today"><svg class="app-icon" aria-hidden="true"><use href="#fitone-icon-arrow_back"></use></svg></button>
-          <h2>Workout<span class="training-wordmark" aria-hidden="true">Fit<span>One</span></span></h2>
+          <h2 id="workoutHeading" tabindex="-1">Workout<span class="training-wordmark" aria-hidden="true">Fit<span>One</span></span></h2>
           <button type="button" class="btn btn-outline" data-action="workoutRest">Rest</button>
           <button type="button" class="btn btn-primary" id="saveWorkoutBtn" data-action="logWorkout" aria-label="Finish and save workout">Finish</button>
         </div>
@@ -420,12 +420,13 @@
             <input type="text" id="workoutName" placeholder="e.g., Upper Body" title="workout Name">
             <div class="form-error" id="workoutNameError">Please enter a workout name</div>
           </div>
-        </div>
         <div class="form-group workout-save-date">
           <label for="workoutDate">Workout date</label>
           <input type="date" id="workoutDate" required aria-describedby="workoutDateError">
           <div class="form-error" id="workoutDateError">Choose a valid workout date</div>
         </div>
+        </div>
+        <div class="workout-draft-actions workout-draft-status"><span id="workoutDraftStatus" class="text-xs" role="status"></span></div>
         <div class="training-section-head training-exercise-title">
           <h3>Exercises</h3>
           <span class="training-load-unit">
@@ -489,7 +490,6 @@
         </div>
         </details>
         <div class="workout-draft-actions">
-          <span id="workoutDraftStatus" class="text-xs" role="status"></span>
           <button type="button" class="btn btn-outline btn-sm" data-action="discardWorkout" id="discardWorkoutBtn">Discard draft</button>
         </div>
       </div>
@@ -1225,10 +1225,10 @@
 <script src="src/shareCard.js?v=20261207"></script>
 <script src="src/workoutIntelligence.js?v=20261208m"></script>
 <script src="src/virtualScroller.js?v=20261207"></script>
-<script src="src/ui.js?v=20261209g"></script>
+<script src="src/ui.js?v=85"></script>
 <script src="src/onboarding.js?v=20261207"></script>
-<script src="src/views/todayView.js?v=20261209v70"></script>
-<script src="src/views/logView.js?v=20261209v70"></script>
+<script src="src/views/todayView.js?v=85"></script>
+<script src="src/views/logView.js?v=85"></script>
 <script src="src/views/exerciseDetailView.js?v=20261209v70"></script>
 <script src="src/views/deepDiveView.js?v=20261209v70"></script>
 <script src="src/views/activityFeedView.js?v=20261209v70"></script>
@@ -1241,6 +1241,6 @@
 <script src="src/views/exportView.js?v=20261208a"></script>
 <script src="src/views/postWorkoutView.js?v=20261209b"></script>
 <script src="src/views/photosView.js?v=20261207m"></script>
-<script type="module" src="src/main.js?v=20261208k"></script>
+<script type="module" src="src/main.js?v=85"></script>
 </body>
 </html>

@@ -492,6 +492,8 @@ function getExerciseRowHtml(index, seed, planned) {
       '<div class="form-group exercise-name-field"><label class="training-sr-only" for="exname_' + index + '">Exercise</label><input type="text" placeholder="Exercise name" id="exname_' + index + '" value="' + escAttr(ex.name || "") + '"></div>' +
       '<details class="exercise-row-more"><summary>More<span class="training-sr-only"> exercise options</span></summary><div class="exercise-row-tools">' +
         '<button type="button" class="btn btn-outline btn-sm exercise-drag-handle" data-drag-handle aria-label="Drag to reorder" title="Drag to reorder" draggable="false"><svg class="app-icon" aria-hidden="true" focusable="false"><use href="#fitone-icon-swap_vert"></use></svg></button>' +
+        '<button type="button" class="btn btn-outline btn-sm" data-move-row="up" aria-label="Move exercise up">Up</button>' +
+        '<button type="button" class="btn btn-outline btn-sm" data-move-row="down" aria-label="Move exercise down">Down</button>' +
         '<button type="button" class="btn btn-outline btn-sm" data-browse-row="' + index + '" aria-label="Browse exercises">Browse</button>' +
         '<button type="button" class="btn btn-outline btn-sm" data-action="workoutExerciseInfo" data-row-index="' + index + '" aria-label="Exercise info"><svg class="app-icon" aria-hidden="true" focusable="false"><use href="#fitone-icon-info"></use></svg></button>' +
         '<button type="button" class="btn btn-outline btn-sm" data-remove-row aria-label="Remove exercise row"><svg class="app-icon" aria-hidden="true" focusable="false"><use href="#fitone-icon-close"></use></svg></button>' +
@@ -499,7 +501,7 @@ function getExerciseRowHtml(index, seed, planned) {
     '</div>' +
     '<div class="exercise-last"><span class="exercise-value-label">Last</span><div class="workout-last-set" id="exprg_' + index + '"></div></div>' +
     '<div class="exercise-values">' +
-      '<div class="form-group"><label for="exwt_' + index + '">Weight</label><input type="number" inputmode="decimal" id="exwt_' + index + '" value="' + (ex.weight || "") + '"></div>' +
+      '<div class="form-group"><label for="exwt_' + index + '">Weight</label><input type="number" inputmode="decimal" id="exwt_' + index + '" value="' + (ex.weight ?? "") + '"></div>' +
       '<div class="form-group"><label for="exreps_' + index + '">Reps</label><input type="number" inputmode="numeric" id="exreps_' + index + '" value="' + (ex.reps || "") + '"></div>' +
       '<div class="form-group"><label for="exsets_' + index + '">Sets</label><input type="number" inputmode="numeric" id="exsets_' + index + '" value="' + (ex.sets || "") + '"></div>' +
     '<button type="button" class="btn btn-outline exercise-done" data-action="workoutDone" data-row-index="' + index + '" aria-label="Done editing ' + escAttr(ex.name || "exercise") + '">Done</button>' +
@@ -583,6 +585,18 @@ function bindExerciseRowSetupHandlers(index) {
 function enableExerciseRowDragAndDrop(row) {
   if (!row) return;
   row.setAttribute("draggable", "true");
+  function moveBefore(reference) {
+    row.parentElement.insertBefore(row, reference);
+    refreshExerciseGroupVisuals();
+    captureWorkoutDraft();
+    refreshWorkoutHistory();
+  }
+  row.querySelectorAll("[data-move-row]").forEach(button => button.addEventListener("click", () => {
+    const sibling = button.dataset.moveRow === "up" ? row.previousElementSibling : row.nextElementSibling;
+    if (!sibling) return;
+    moveBefore(button.dataset.moveRow === "up" ? sibling : sibling.nextSibling);
+    button.focus({preventScroll:true});
+  }));
 
   row.addEventListener("dragstart", (event) => {
     row.classList.add("is-dragging");
@@ -626,6 +640,8 @@ function enableExerciseRowDragAndDrop(row) {
       container.insertBefore(sourceRow, row);
     }
     refreshExerciseGroupVisuals();
+    captureWorkoutDraft();
+    refreshWorkoutHistory();
   });
 }
 
@@ -1740,9 +1756,12 @@ function refreshWorkoutHistory() {
     const targetReps = $("extargetreps_" + index).value;
     const targetWeight = $("extargetwt_" + index).value;
     if (targetReps) {
-      hint.textContent += " · Target: " + (targetWeight ? targetWeight + " " + (workoutDraft?.weightUnit || settings.weightUnit) + " × " : "") + targetReps;
+      const target = document.createElement("span");
+      target.className = "workout-target-summary";
+      target.textContent = "Target: " + (targetWeight ? targetWeight + " " + (workoutDraft?.weightUnit || settings.weightUnit) + " × " : "") + targetReps;
+      slot.append(hint, target);
     }
-    slot.append(hint);
+    if (!hint.isConnected) slot.append(hint);
     const distinct = Array.from(new Set(values));
     distinct.forEach((value, choice) => {
       const set = setsWithValues[values.indexOf(value)];
@@ -2981,9 +3000,7 @@ function initLogEvents() {
       else if (action === "addExerciseRow") addExerciseRow();
       else if (action === "logBody") logBody();
       else if (action === "workoutBack") {
-        activateMainTab("today", { scroll: false });
-        window.scrollTo(0, 0);
-        ($("panel-today")?.querySelector(".btn-primary") || $("igniteSessionBtn"))?.focus();
+        leaveWorkout();
       }
       else if (action === "workoutDone") {
         const row = $("exrow_" + actionEl.dataset.rowIndex);

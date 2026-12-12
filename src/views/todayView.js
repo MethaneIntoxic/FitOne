@@ -964,7 +964,11 @@ function refreshNextWorkout() {
     content.innerHTML = '<p class="routine-empty">No workout scheduled.</p>';
     return;
   }
-  const action = matchesDraft(scheduled) ? "" :
+  if (matchesDraft(scheduled)) {
+    content.replaceChildren();
+    return;
+  }
+  const action =
     '<button type="button" class="btn ' + (trainingShell && !draft ? 'btn-primary' : 'btn-outline') + ' workout-schedule-start" data-action="startProtocol" data-protocol-id="' +
     escAttr(scheduled.protocol.id) + '" data-plan-id="' + escAttr(scheduled.id || "dayplan|" + scheduled.date) +
     '" data-scheduled-date="' + escAttr(scheduled.date) + '">' + ($("todayDraftSummary") ? "Start planned workout" : "Start") + "</button>";

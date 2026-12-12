@@ -365,6 +365,7 @@ window.addEventListener("hashchange", () => {
 // ========== SUB-TABS ==========
 document.querySelectorAll(".tab-panel .sub-tab").forEach((btn) => {
   btn.addEventListener("click", () => {
+    if (btn.dataset.subtab === "log-workout") rememberWorkoutReturn();
     const parent = btn.parentElement;
     parent.querySelectorAll(".sub-tab").forEach((b) => b.classList.remove("active"));
     btn.classList.add("active");
@@ -431,12 +432,43 @@ function goToLog() {
   focusLogField("foodName");
 }
 
+let workoutReturn = null;
+
+function rememberWorkoutReturn() {
+  const panel = document.querySelector(".tab-panel.active");
+  if (!panel || panel.querySelector("#log-workout.active")) return;
+  workoutReturn = {
+    tab: panel.id.replace("panel-", ""),
+    subtab: panel.querySelector(".sub-panel.active")?.id,
+    opener: document.activeElement,
+    scroll: window.scrollY,
+  };
+  const label = {today:"Today", log:"Log", protocols:"Workout library", settings:"Profile", analytics:"Stats"}[workoutReturn.tab] || "previous screen";
+  document.querySelector('[data-action="workoutBack"]').setAttribute("aria-label", "Back to " + label);
+}
+
+function leaveWorkout() {
+  const target = workoutReturn;
+  workoutReturn = null;
+  document.querySelector('[data-action="workoutBack"]').setAttribute("aria-label", "Back to Today");
+  const tab = target?.tab && $("panel-" + target.tab) ? target.tab : "today";
+  activateMainTab(tab, { scroll: false });
+  if (target?.subtab) activatePanelSubTab("panel-" + tab, target.subtab);
+  window.scrollTo({top: target?.scroll || 0, behavior:"instant"});
+  const opener = target?.opener;
+  const fallback = $("panel-" + tab)?.querySelector(".sub-tab.active, button.btn-primary") || document.querySelector('[data-tab="' + tab + '"]');
+  (opener?.isConnected && opener.getClientRects().length ? opener : fallback)?.focus({preventScroll:true});
+}
+
 function goToLogWorkout(protocol, scheduled) {
+  rememberWorkoutReturn();
+  const resumed = !!readWorkoutDraft();
   openWorkoutDraft(protocol, scheduled);
   activateMainTab("log", { scroll: false });
   activatePanelSubTab("panel-log", "log-workout");
-  if ($("trainingTodayDate")) $("workoutName")?.focus();
-  else focusSoon("workoutName", 120);
+  window.scrollTo(0, 0);
+  if (protocol || resumed) $("workoutHeading")?.focus({preventScroll:true});
+  else $("workoutName")?.focus();
 }
 
 function goToLogBody() {
