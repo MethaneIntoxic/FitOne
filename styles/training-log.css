@@ -1025,16 +1025,25 @@ body:has(#panel-protocols.active) .header-brand {
   flex-wrap: wrap;
 }
 
-body:has(#panel-log.active #log-workout.active, #panel-protocols.active) .confirm-overlay .confirm-modal {
-  background: var(--log-paper);
-  color: var(--log-text);
-  border: 1px solid var(--log-rule);
+.confirm-overlay .confirm-modal {
+  --confirm-surface: #faf9f6;
+  --confirm-text: #211f1b;
+  --confirm-border: #847f74;
+  background: var(--confirm-surface);
+  color: var(--confirm-text);
+  border: 1px solid var(--confirm-border);
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
   border-radius: 4px;
   box-shadow: none;
 }
-body:has(#panel-log.active #log-workout.active, #panel-protocols.active) .confirm-modal
-  :is(.confirm-title, .confirm-message) { color: var(--log-text); }
-body:has(#panel-log.active #log-workout.active, #panel-protocols.active) .confirm-modal .btn {
+[data-theme]:not([data-theme="light"]) .confirm-overlay .confirm-modal {
+  --confirm-surface: #151513;
+  --confirm-text: #f4f0e8;
+  --confirm-border: #b4aea3;
+}
+.confirm-modal :is(.confirm-title, .confirm-message) { color: var(--confirm-text); }
+.confirm-modal .btn {
   min-height: 44px;
   border-radius: 4px;
   letter-spacing: normal;
@@ -1189,8 +1198,14 @@ body:has(#panel-protocols.active) .fab-option-label {
 }
 body:has(#panel-log.active #log-workout.active) .toast { pointer-events: none; max-width: calc(100% - 24px); white-space: normal; top: auto; bottom: -100%; transition: bottom .2s ease; }
 body:has(#panel-log.active #log-workout.active) .toast.toast-show { bottom: calc(96px + env(safe-area-inset-bottom)); }
-.confirm-modal .btn-outline { color: inherit; }
-body:has(#panel-log.active #log-workout.active, #panel-protocols.active) .confirm-modal .btn-outline { color: var(--log-text); }
+.confirm-modal .btn-outline {
+  color: var(--confirm-text);
+  background: transparent;
+  border: 1px solid var(--confirm-border);
+}
+.confirm-modal .btn:focus-visible { outline: 2px solid var(--confirm-text); outline-offset: 3px; }
+.confirm-modal .confirm-actions { flex-wrap: wrap; }
+.confirm-modal .confirm-actions > button { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
 body:has(#panel-data.active) #panel-data .btn-outline { color: #211f1b; }
 [data-theme]:not([data-theme="light"]) body:has(#panel-data.active) #panel-data .btn-outline { color: #f4f0e8; }
 

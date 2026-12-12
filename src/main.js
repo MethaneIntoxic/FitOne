@@ -325,6 +325,11 @@ function activateMainTab(tab, options) {
     targetBtn.setAttribute("aria-selected", "true");
   }
   targetPanel.classList.add("active");
+  // Opening the main Log destination is not a request to resume a workout.
+  // Explicit Workout routes select that subtab after activating Log.
+  if (tab === "log" && targetPanel.querySelector("#log-workout.active")) {
+    activatePanelSubTab("panel-log", "log-food");
+  }
   if (typeof refreshWorkoutTimerLock === "function") refreshWorkoutTimerLock();
   _navState = { tab, at: now };
   if (shouldUpdateHash) {

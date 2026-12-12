@@ -1386,7 +1386,7 @@ async function logFood() {
   if (card) { card.classList.add("log-success"); setTimeout(() => card.classList.remove("log-success"), 600); }
   notifyDataChangedFromLog("logFood");
   if (typeof triggerHaptic === "function") triggerHaptic("success");
-  setTimeout(() => { if ($("foodName")) $("foodName").focus(); }, 300);
+  // Do not steal focus from a subsequent entry or another screen after an async save.
 }
 
 function clearTodayFood() {
@@ -1457,9 +1457,10 @@ function editFood(id) {
   document.querySelectorAll("#panel-log .sub-panel").forEach((p) => p.classList.remove("active"));
   document.querySelector('[data-subtab="log-food"]').classList.add("active");
   $("log-food").classList.add("active");
-  $("foodFormCard").scrollIntoView({ behavior: "smooth", block: "start" });
   refreshMicronutrientHints();
-  setTimeout(() => $("foodName").focus(), 300);
+  // Focus synchronously with the edit action, never after the user begins typing.
+  $("foodName").focus({ preventScroll: true });
+  $("foodName").scrollIntoView({ block: "center", behavior: "instant" });
 }
 
 function cancelEditFood() {
