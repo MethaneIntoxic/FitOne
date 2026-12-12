@@ -5,6 +5,7 @@ declare const entityStoreReady: Promise<void>;
 declare function loadEntityRecords(): Promise<Array<{key:string,value:any[]}>>;
 declare function writeEntityRecord(key:string, rows:unknown[]): Promise<boolean>;
 declare function today(): string;
+declare function localDateStr(date:Date):string;
 declare function buildBackupSnapshot(reason:string): any;
 declare function normalizeExportPayload(): any;
 
@@ -130,6 +131,7 @@ test("ambiguous old workout draft is retained until explicit typed routine choic
     localStorage.setItem("ft_workout_draft_v1",JSON.stringify(draft));
   });
   await page.reload();await ready(page);
+  await page.getByRole("tab",{name:"Today",exact:true}).click();
   await page.getByRole("button",{name:"Resume workout"}).click();
   await page.locator("#saveWorkoutBtn").click();
   await expect(page.getByText("Choose the intended routine or None before saving this legacy draft.")).toBeVisible();
@@ -141,7 +143,7 @@ test("ambiguous old workout draft is retained until explicit typed routine choic
   expect(await rows(page,"workouts")).toEqual([expect.objectContaining({protocolId:"0"})]);
 });
 
-test("legacy CSV routine link ambiguity is rejected; typed backup and CSV keep IDs",async({page})=>{
+test("legacy CSV routine link ambiguity is rejected; typed backup and CSV keep IDs",async({page,browser,baseURL})=>{
   await start(page);await studio(page);
   await importFile(page,"workouts","legacy.csv","id,date,name,protocol_id\namb,2026-03-18,Ambiguous,0\n");
   await expect(page.locator("#importSummary")).toContainText("Ambiguous linked routine ID");
@@ -159,4 +161,51 @@ test("legacy CSV routine link ambiguity is rejected; typed backup and CSV keep I
   await importFile(page,"workouts","backup.json",JSON.stringify(backup));
   await expect(page.locator("#importSummary")).toContainText("2 duplicate");
   expect((await rows(page,"workouts")).map(r=>r.protocolId)).toEqual([0,"0"]);
+  // Reimport an actual downloaded backup into a fresh browser context.
+  await page.getByRole("tab",{name:"Profile",exact:true}).click();
+  const downloading=page.waitForEvent("download");
+  await page.locator("#runBackupNowBtn").click();
+  const downloaded=await downloading;
+  const bytes=await import("node:fs/promises").then(fs=>downloaded.path().then(path=>fs.readFile(path!)));
+  const clean=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:"block"});
+  try {
+    const other=await clean.newPage();
+    await other.addInitScript(()=>{
+      localStorage.setItem("ft_onboarding_complete","1");
+      localStorage.setItem("ft_onboarding_done","1");
+    });
+    await other.goto(baseURL!);await ready(other);await studio(other);
+    await importFile(other,"protocols","restore.json",bytes.toString());
+    await other.locator("#commitImportBtn").click();
+    await expect(other.locator("#importSummary")).toContainText("Imported 4");
+    await importFile(other,"workouts","restore.json",bytes.toString());
+    await other.locator("#commitImportBtn").click();
+    await expect(other.locator("#importSummary")).toContainText("Imported 2");
+    expect((await rows(other,"protocols")).map(r=>r.id)).toEqual([0,"0",7,'quote" & <id>']);
+    expect((await rows(other,"workouts")).map(r=>r.protocolId)).toEqual([0,"0"]);
+    await ownRoutine(other,"Numeric zero");
+    await expect(other.locator(".routine-detail-ex-item").first()).toContainText("Barbell row");
+  } finally {await clean.close();}
+});
+
+test("legacy schedule aliases and numeric schedule IDs survive notes and workout linkage",async({page})=>{
+  await start(page);
+  const dates=await page.evaluate(()=>{const d=new Date(); d.setDate(d.getDate()+1);return [today(),localDateStr(d)]});
+  await page.evaluate(async dates=>{
+    await writeEntityRecord(KEYS.dayPlans,[{id:0,date:dates[0],routineId:0,notes:"Legacy"},
+      {id:"next",date:dates[1],protocolId:"0",notes:"Other schedule"}]);
+  },dates);
+  await page.reload();await ready(page);await library(page);
+  await page.locator('[data-subtab=protocols-list]').click();
+  await expect(page.locator('[data-plan-date="'+dates[0]+'"]').locator('option:checked')).toHaveText("[My] Numeric zero");
+  await page.locator('[data-plan-note="'+dates[0]+'"]').fill("Updated legacy note");
+  await expect.poll(async()=> (await rows(page,"dayPlans")).find(r=>r.id===0)).toEqual(expect.objectContaining({id:0,routineId:0,protocolId:0,notes:"Updated legacy note"}));
+  expect((await rows(page,"dayPlans")).find(r=>r.id==="next")).toEqual({id:"next",date:dates[1],protocolId:"0",notes:"Other schedule"});
+  await page.getByRole("tab",{name:"Today",exact:true}).click();
+  await page.getByRole("button",{name:"Start planned workout"}).click();
+  await page.locator("#exwt_1").fill("43");await page.locator("#exreps_1").fill("7");
+  await finish(page,"#routineUseOnceBtn");
+  expect((await rows(page,"workouts"))[0]).toEqual(expect.objectContaining({dayPlanId:0,protocolId:0,scheduledDate:dates[0]}));
+  const backup=await page.evaluate(()=>buildBackupSnapshot("routine fixture"));
+  expect(backup.entities.workouts[0]).toEqual(expect.objectContaining({dayPlanId:0,protocol_id:0}));
 });
