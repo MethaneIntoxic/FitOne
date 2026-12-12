@@ -1426,3 +1426,27 @@ body {
 }
 #panel-protocols .list-item-right { flex:0 1 auto; overflow-wrap:anywhere; text-align:end; }
 #routineDetailOverlay .routine-detail-ex-item .meta { min-width:0; white-space:normal; text-align:end; overflow-wrap:anywhere; }
+
+
+/* Pending update is an in-flow status, not an overlay over a logging form. */
+#appUpdateNotice {
+  color: var(--log-text, var(--text));
+  background: var(--log-paper, var(--bg));
+  border: 0;
+  border-bottom: 1px solid var(--log-rule, var(--border));
+  border-radius: 0;
+  padding: 8px 16px 12px;
+  overflow-wrap: anywhere;
+}
+#appUpdateStatus { margin: 0; color: var(--log-text, var(--text)); }
+#applyAppUpdateBtn {
+  color: var(--log-text, var(--text));
+  border: 1px solid var(--log-outline, var(--border));
+  border-radius: 4px;
+  min-height: 44px;
+  max-width: 100%;
+  white-space: normal;
+  text-transform: none;
+  letter-spacing: normal;
+}
+#applyAppUpdateBtn:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }

@@ -1109,6 +1109,7 @@ let updateReloading = false;
 let updateProbe = 0;
 let updateAutoTried = false;
 let updateRequestTimer;
+let updateNoticeMessage = "";
 let updateHydrated = false;
 Promise.resolve(entityStoreReady).finally(() => { updateHydrated = true; });
 for (const type of ["pointerdown", "keydown", "input", "change", "click"]) {
@@ -1154,7 +1155,8 @@ function renderUpdateNotice(message) {
   const visible = !!updatePending && !updateReloading;
   notice.classList.toggle("hidden", !visible);
   if (!visible) return;
-  $("appUpdateStatus").textContent = message || (updatePending.active
+  if (message !== undefined) updateNoticeMessage = message;
+  $("appUpdateStatus").textContent = updateNoticeMessage || (updatePending.active
     ? "Update installed. Apply when your work is saved."
     : "An app update is ready. Apply when your work is saved.");
   $("applyAppUpdateBtn").disabled = updateApplying;
@@ -1185,8 +1187,10 @@ async function inspectUpdate() {
   const [activeRelease, waitingRelease] = await Promise.all([workerRelease(controller), workerRelease(waiting)]);
   if (probe !== updateProbe || updateReloading) return;
   if (activeRelease > updateShellRelease) {
+    const changed = !updatePending?.active || updatePending.release !== activeRelease;
     updatePending = {release:activeRelease, active:true};
     if (reloadForUpdate(activeRelease)) return;
+    if (changed) updateNoticeMessage = updateBlockReason() || "Update installed. Save your work and apply it when ready.";
     updateIntent = null;
     updateApplying = false;
     clearTimeout(updateRequestTimer);
@@ -1194,7 +1198,7 @@ async function inspectUpdate() {
   } else if (waiting && waitingRelease > updateShellRelease) {
     const changed = updatePending?.release !== waitingRelease;
     updatePending = {release:waitingRelease, worker:waiting};
-    if (changed) updateAutoTried = false;
+    if (changed) { updateAutoTried = false; updateNoticeMessage = ""; }
     renderUpdateNotice();
     // Opt-in automatic apply is intentionally conservative: once the user
     // has interacted, only an explicit confirmation may discard form state.
@@ -1221,7 +1225,7 @@ async function applyPendingUpdate(manual, focus) {
     return;
   }
   updateApplying = true;
-  renderUpdateNotice();
+  renderUpdateNotice("");
   const result = await askWorker(pending.worker, {type:"FITONE_APPLY_UPDATE", shell:updateShellRelease});
   if (updateReloading || updateIntent !== intent) return;
   if (!result?.accepted) {
@@ -1232,13 +1236,30 @@ async function applyPendingUpdate(manual, focus) {
       : "Save your work and close and reopen FitOne to apply the update.");
     return;
   }
-  // The new controller may arrive before or after the acknowledgement.
-  updateRequestTimer = setTimeout(() => {
+  // Some browsers acknowledge skipWaiting before actually activating. A
+  // bounded retry is safe only while the original consent still holds.
+  const finishWaiting = () => {
     updateApplying = false;
     updateIntent = null;
     renderUpdateNotice("Update pending. Try again or save your work and close and reopen FitOne.");
     void inspectUpdate();
-  }, 12000);
+  };
+  updateRequestTimer = setTimeout(async () => {
+    if (updateReloading || updateIntent !== intent) return;
+    if (updateActivity !== intent.activity || updateBlockReason() ||
+        window._swRegistration?.waiting !== pending.worker) {
+      finishWaiting();
+      return;
+    }
+    const retry = await askWorker(pending.worker, {type:"FITONE_APPLY_UPDATE", shell:updateShellRelease});
+    if (updateReloading || updateIntent !== intent) return;
+    if (!retry?.accepted) {
+      finishWaiting();
+      return;
+    }
+    updateRequestTimer = setTimeout(finishWaiting, 8000);
+    void inspectUpdate();
+  }, 4200);
   void inspectUpdate();
 }
 

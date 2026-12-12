@@ -224,8 +224,8 @@ self.addEventListener('message', event => {
         reply({ accepted: false, reason: "close-reopen" });
         return;
       }
-      reply({ accepted: true });
       await self.skipWaiting();
+      reply({ accepted: true });
     })().catch(() => event.ports[0]?.postMessage({ accepted: false, reason: "close-reopen" })));
   }
   if (event.data?.type === "FITONE_RELEASE") event.ports[0]?.postMessage(CACHE_NAME);
