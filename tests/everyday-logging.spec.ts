@@ -70,7 +70,7 @@ test("repeat foods preview half portions, cancel safely and use yesterday withou
   await expect(page.locator("#foodName")).toHaveValue("Unfinished entry");
   await page.locator('[data-log-yesterday="foodDate"]').click();
   await expect(page.locator("#foodDate")).toHaveValue(yesterday);
-  const sources = page.getByLabel("Choose from");
+  const sources = page.getByLabel("Repeat from");
   await sources.selectOption("favorites");
   const oats = page.getByRole("button", { name: /Oats 60 g/ });
   await oats.focus();
@@ -134,7 +134,7 @@ test("saved meal retries an aborted batch and concurrent confirms keep all rows 
   await ready(sibling);
   const preview = async (target: Page) => {
     await foodPanel(target);
-    await target.getByLabel("Choose from").selectOption("meals");
+    await target.getByLabel("Repeat from").selectOption("meals");
     await target.getByRole("button", { name: /Packed lunch/ }).click();
     const dialog = target.getByRole("dialog", { name: "Packed lunch" });
     await dialog.getByLabel("Portions").fill("2");
@@ -199,7 +199,7 @@ test("local fallback meal batch survives quota rejection and migrates once on da
   await page.reload();
   await ready(page);
   await foodPanel(page);
-  await page.getByLabel("Choose from").selectOption("meals");
+  await page.getByLabel("Repeat from").selectOption("meals");
   await page.getByRole("button", { name: /Packed lunch/ }).click();
   const dialog = page.getByRole("dialog", { name: "Packed lunch" });
   await dialog.getByLabel("Log date").fill(yesterday);
@@ -408,7 +408,7 @@ test("repeat save emits the legacy callbacks once after durability and skips fai
   });
   const callbacks = () => page.evaluate(() => window.reviewCallbacks);
   await foodPanel(page);
-  await page.getByLabel("Choose from").selectOption("favorites");
+  await page.getByLabel("Repeat from").selectOption("favorites");
   await page.getByRole("button", { name: /^Oats / }).click();
   await page.evaluate(() => sessionStorage.setItem("abort-repeat", "1"));
   await page.getByRole("dialog").getByRole("button", { name: "Log food", exact: true }).click();
@@ -426,7 +426,7 @@ test("repeat save emits the legacy callbacks once after durability and skips fai
   await confirm();
   await page.locator("#recentFood").getByRole("button", { name: "Log again" }).click();
   await confirm();
-  await page.getByLabel("Choose from").selectOption("meals");
+  await page.getByLabel("Repeat from").selectOption("meals");
   await page.getByRole("button", { name: /Packed lunch/ }).click();
   await confirm();
   expect(await callbacks()).toEqual([
