@@ -1419,3 +1419,10 @@ body {
 #panel-analytics .stats-body-sym-row { grid-template-columns:repeat(auto-fit,minmax(min(100%,6rem),1fr)); }
 #panel-analytics .chart-container { height:clamp(190px,12rem,320px); }
 #panel-analytics .stats-body-chart { height:clamp(240px,13rem,340px); }
+#panel-protocols #weeklyPlannerCard > .stat-row {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,6rem),1fr));
+  gap:8px;
+}
+#panel-protocols .list-item-right { flex:0 1 auto; overflow-wrap:anywhere; text-align:end; }
+#routineDetailOverlay .routine-detail-ex-item .meta { min-width:0; white-space:normal; text-align:end; overflow-wrap:anywhere; }

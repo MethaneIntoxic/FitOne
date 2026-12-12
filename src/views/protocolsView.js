@@ -493,6 +493,17 @@ function renderRecommendedProgramsHtml() {
 }
 
 
+// Optional routine targets are not measured zeroes, and may be absent on
+// saved starter or scheduled routines. Keep the original values unchanged.
+function formatRoutineExerciseTarget(exercise, withWeight = false) {
+  const valid = value => value !== null && value !== undefined && value !== "" &&
+    !Array.isArray(value) && Number.isFinite(Number(value));
+  const sets = valid(exercise.sets) ? String(exercise.sets) + " sets" : "Sets not set";
+  const reps = valid(exercise.reps) ? String(exercise.reps) + " reps" : "Reps not set";
+  const weight = withWeight && valid(exercise.weight) ? " · " + exercise.weight + " " + settings.weightUnit : "";
+  return sets + " · " + reps + weight;
+}
+
 // ========== REFRESH ==========
 function refreshProtocols() {
   const protocols = loadData(KEYS.protocols);
@@ -517,7 +528,7 @@ function refreshProtocols() {
             (e) =>
               '<div class="list-item" style="padding:6px 0"><div class="list-item-main"><div class="list-item-title text-sm">' +
               esc(e.name) + '</div></div><div class="list-item-right text-xs">' +
-               e.sets + "×" + e.reps + (e.weight ? " @ " + e.weight + settings.weightUnit : "") + "</div></div>"
+              esc(formatRoutineExerciseTarget(e, true)) + "</div></div>"
           )
           .join("") +
         '<div class="text-xs mt-8">Planned sets: ' + ((p.plannedSets || []).length || 0) + "</div></div>"
@@ -881,7 +892,7 @@ function openRoutineDetail(id, opener = document.activeElement) {
     exercises.map((ex) =>
       '<button class="routine-detail-ex-item" data-open-exercise-detail="' + escAttr(ex.name || "") + '">' +
       '<span class="name">' + esc(ex.name || "Exercise") + '</span>' +
-      '<span class="meta">' + esc(String(ex.sets || 0)) + 'x' + esc(String(ex.reps || 0)) + '</span>' +
+      '<span class="meta">' + esc(formatRoutineExerciseTarget(ex)) + '</span>' +
       '</button>'
     ).join("") +
     '</div>' +
