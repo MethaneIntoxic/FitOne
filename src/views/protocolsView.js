@@ -528,8 +528,7 @@ function refreshProtocols() {
 }
 
 // ========== MODAL ==========
-function showProtocolModal() {
-  const opener = document.activeElement;
+function showProtocolModal(opener = document.activeElement) {
   $("modalContainer").innerHTML =
     '<div class="modal-overlay" id="protoModalOverlay">' +
     '<div class="modal" role="dialog" aria-label="New Protocol">' +
@@ -724,6 +723,7 @@ async function saveProtocol() {
   }
   closeModal();
   refreshProtocols();
+  refreshLibrary();
   protocolsEmitDataChange({ source: "protocols", reason: "saveProtocol" });
   showToast("Protocol saved!");
 }
@@ -971,7 +971,7 @@ function initProtocolEvents() {
     }
 
     const openRoutine = e.target.closest("[data-open-routine]");
-    if (openRoutine) { openRoutineDetail(openRoutine.dataset.openRoutine); return; }
+    if (openRoutine) { openRoutineDetail(openRoutine.dataset.openRoutine, openRoutine); return; }
     const useBtn = e.target.closest("[data-use-protocol]");
     if (useBtn) { useProtocol(useBtn.dataset.useProtocol); return; }
     const planBtn = e.target.closest("[data-generate-plan]");
@@ -986,7 +986,7 @@ function initProtocolEvents() {
       return;
     }
     if (actionBtn && (actionBtn.dataset.action === "newProtocol" || actionBtn.dataset.action === "showProtocolModal")) {
-      showProtocolModal();
+      showProtocolModal(actionBtn);
       return;
     }
   });

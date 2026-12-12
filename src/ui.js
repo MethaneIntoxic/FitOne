@@ -433,7 +433,7 @@ function renderChartValues(canvas, labels, series, emptyMessage = "No values to 
     dd.textContent = series.map(ds => {
       const v = ds.values[index];
       return (ds.label ? ds.label + ": " : "") +
-        (v == null || !Number.isFinite(Number(v)) ? "Not recorded" : String(v) + (ds.suffix || ""));
+        (v == null || !Number.isFinite(Number(v)) ? "Not recorded" : String(Number(v.toFixed ? v.toFixed(3) : v)) + (ds.suffix || ""));
     }).join(" · ");
     list.append(dt, dd);
   });
@@ -556,7 +556,7 @@ function drawBarChart(canvas, labels, values, color, goalLine) {
 
     ctx.fillStyle = textColor;
     ctx.textAlign = "right";
-    ctx.fillText("▲ above  ✓ on target  • near", W - pad.r, pad.t - 6);
+    if (labels.length <= 7) ctx.fillText("▲ above  ✓ on target  • near", W - pad.r, pad.t - 6);
   }
 
   renderChartValues(canvas, labels, [{label: canvas.id === "chartCalories" ? "Calories" : "Workouts", values}]);

@@ -249,6 +249,13 @@
     );
   }
 
+  function rangeControls(state) {
+    return '<div class="deep-dive-range-pills" role="group" aria-label="Trend range">' +
+      [["3m", "3 months"], ["6m", "6 months"], ["1y", "1 year"]].map(([key,label]) =>
+        '<button class="deep-dive-range-btn' + (state.range === key ? ' active' : '') +
+        '" data-dd-range="' + key + '" aria-pressed="' + (state.range === key) + '">' + label + '</button>').join("") +
+      '</div>';
+  }
   function renderDeepDiveChart(exerciseName, sessions, state) {
     const labels = sessions.map(function (s) { return fmtCompactDate(s.date); });
     const unit = (settings && settings.weightUnit || "kg").toUpperCase();
@@ -281,11 +288,7 @@
       '<section class="deep-dive-card deep-dive-chart-card">' +
       '<div class="deep-dive-chart-head">' +
       '<div class="deep-dive-chart-title">' + esc(exerciseName) + ' Trend</div>' +
-      '<div class="deep-dive-range-pills">' +
-      '<button class="deep-dive-range-btn' + (state.range === "3m" ? ' active' : '') + '" data-dd-range="3m">3 MONTHS</button>' +
-      '<button class="deep-dive-range-btn' + (state.range === "6m" ? ' active' : '') + '" data-dd-range="6m">6 MONTHS</button>' +
-      '<button class="deep-dive-range-btn' + (state.range === "1y" ? ' active' : '') + '" data-dd-range="1y">1 YEAR</button>' +
-      '</div>' +
+      rangeControls(state) +
       '</div>' +
       '<div class="deep-dive-chart-sub">Recorded sessions in the last ' + (state.range === "1y" ? 365 : state.range === "6m" ? 180 : 90) + ' days</div>' +
       '<div class="deep-dive-canvas-wrap"><canvas id="deepDiveChartCanvas"></canvas><div class="deep-dive-chart-fallback hidden" id="deepDiveChartFallback">Trend visualization is unavailable on this device right now. The stat cards below are still live.</div></div>' +
@@ -316,7 +319,7 @@
       '<div class="deep-dive-body">' +
       (sessions.length
         ? chartHtml + renderIntensityGauge(intensity) + statsHtml
-        : '<div class="deep-dive-empty">No historical sessions found for this exercise in the selected window.</div>') +
+        : rangeControls(state) + '<div class="deep-dive-empty">No historical sessions found for this exercise in the selected window.</div>') +
       '</div>' +
       '</section>' +
       '</div>'
