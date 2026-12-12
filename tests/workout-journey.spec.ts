@@ -27,9 +27,9 @@ async function openWorkoutDetails(page: Page) {
 }
 
 async function returnToToday(page: Page) {
-  const back = page.getByRole("button", { name: "Back to Today" });
+  const back = page.locator('[data-action="workoutBack"]');
   if (await back.isVisible()) await back.click();
-  else await page.getByRole("tab", { name: "Today", exact: true }).click();
+  if (!(await page.locator("#panel-today").isVisible())) await page.getByRole("tab", { name: "Today", exact: true }).click();
 }
 
 async function openMoreToday(page: Page) {

@@ -114,3 +114,86 @@ test("shared destructive dialogs have readable title and Cancel in both themes",
     }
   }
 });
+
+test("one exercise disclosure exposes grouping and named actions at large text", async ({page}) => {
+  await page.locator("#igniteSessionBtn").click();
+  await page.locator("#workoutName").fill("Options fixture");
+  for (const name of ["Barbell Bench Press","Lat Pulldown"]) {
+    await page.getByRole("button",{name:"Add exercise",exact:true}).click();
+    await page.getByRole("textbox",{name:"Filter exercises"}).fill(name);
+    await page.getByRole("button",{name:"Use",exact:true}).first().click();
+  }
+  await page.setViewportSize({width:320,height:568});
+  await page.evaluate(()=>document.documentElement.style.fontSize="200%");
+  const row=page.locator("#exrow_1");
+  await expect(row.locator(":scope > details")).toHaveCount(1);
+  const disclosure=row.getByText("Exercise options",{exact:true});
+  await disclosure.press("Enter");
+  const link=row.getByLabel("Link with next");
+  await link.check();
+  await expect(row.getByLabel("Group type")).toBeVisible();
+  await expect(row.getByRole("button",{name:"Exercise info"})).toBeVisible();
+  await expect(row.getByRole("button",{name:"Move exercise down"})).toBeVisible();
+  await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(1);
+  await disclosure.press("Enter");
+  await expect(link).not.toBeVisible();
+  await expect(link).toBeChecked();
+});
+
+test("routine library search, detail and editor keep explicit focus and return", async ({page}) => {
+  const library=page.locator("#viewAllRoutines");
+  await library.press("Enter");
+  const panel=page.locator("#panel-protocols");
+  await expect(panel.getByRole("heading",{name:"Routines",exact:true})).toBeVisible();
+  await expect(page.locator("#fabBtn")).toBeHidden();
+  const search=panel.getByRole("searchbox",{name:"Search routines"});
+  await search.fill("no-match-unique");
+  await expect(panel.getByText("No routines match your search or filters.")).toBeVisible();
+  await search.fill("");
+  const routine=panel.locator(".routine-card").first();
+  await routine.press("Enter");
+  const dialog=page.getByRole("dialog",{name:"Routine Detail"});
+  await expect(dialog.getByRole("button",{name:"Back",exact:true})).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(routine).toBeFocused();
+  const create=panel.getByRole("button",{name:"New routine",exact:true});
+  await create.press("Enter");
+  const editor=page.getByRole("dialog",{name:"New Protocol"});
+  await expect(editor.getByLabel("Routine Title")).toBeFocused();
+  await editor.getByLabel("Routine Title").fill("New fixture");
+  await editor.getByRole("button",{name:"+ Add",exact:true}).press("Enter");
+  await editor.getByLabel("Exercise",{exact:true}).fill("Smith bench");
+  await page.keyboard.press("Escape");
+  await expect(create).toBeFocused();
+  await page.setViewportSize({width:320,height:568});
+  await page.evaluate(()=>document.documentElement.style.fontSize="200%");
+  await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(1);
+  await panel.getByRole("button",{name:"Back from workout library"}).press("Enter");
+  await expect(page.locator("#panel-today")).toBeVisible();
+  await expect(library).toBeFocused();
+});
+
+test("Stats chart values preserve recorded inputs and sparse states", async ({page}) => {
+  await page.evaluate(async () => {
+    const date=today();
+    await writeEntityRecord(KEYS.food,[{id:"fixture",name:"Sample",date,calories:420,protein:26,carbs:48,fat:12,timestamp:1}]);
+    await writeEntityRecord(KEYS.body,[{id:"weight",date,weight:74.2,weightUnit:"kg",timestamp:1}]);
+  });
+  await page.reload();
+  await expect(page.locator("#app")).toHaveAttribute("data-app-ready","1");
+  await page.getByRole("tab",{name:"Stats",exact:true}).click();
+  await page.locator('[data-subtab="analytics-calories"]').click();
+  const calories=page.locator('[data-chart-for="chartCalories"]');
+  await calories.getByText("Chart values",{exact:true}).press("Enter");
+  await expect(calories).toContainText("Calories: 420");
+  const macros=page.locator('[data-chart-for="chartMacros"]');
+  await macros.getByText("Chart values",{exact:true}).press("Enter");
+  await expect(macros).toContainText("Protein: 26 g · Carbs: 48 g · Fat: 12 g");
+  await page.setViewportSize({width:320,height:568});
+  await page.evaluate(()=>document.documentElement.style.fontSize="200%");
+  await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(1);
+  await page.locator('[data-subtab="analytics-weight"]').press("Enter");
+  const weight=page.locator('[data-chart-for="chartWeight"]');
+  await weight.getByText("Chart values",{exact:true}).press("Enter");
+  await expect(weight).toContainText("Need at least 2 measurements");
+});
