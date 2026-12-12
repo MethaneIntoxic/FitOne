@@ -1531,6 +1531,11 @@ let workoutDraft = null;
 let restoringWorkout = false;
 let savingWorkout = false;
 let workoutRowsObserver;
+let routineIdentityReady = false;
+if (typeof entityStoreReady !== "undefined") Promise.resolve(entityStoreReady).then(() => {
+  routineIdentityReady = true;
+  if (workoutDraft && !workoutDraft.routineIdTyped) populateProtocolSelect();
+});
 
 function validLogDate(value) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
@@ -1614,7 +1619,9 @@ function updateWorkoutDraftUi() {
 function draftRoutineNeedsChoice(draft) {
   const id = draft?.fields?.workoutProtocol;
   if (draft?.routineIdTyped || typeof id !== "string" || !id) return false;
-  return loadData(KEYS.protocols).some(row => typeof row.id === "number" && String(row.id) === id);
+  // Hydration may complete after the shell has rendered the draft. An empty
+  // pre-hydration cache cannot prove that the old untyped value is unambiguous.
+  return !routineIdentityReady || loadData(KEYS.protocols).some(row => typeof row.id === "number" && String(row.id) === id);
 }
 function workoutRoutineControl(draft) {
   return draftRoutineNeedsChoice(draft) ? "?" : routineControlValue(draft?.fields?.workoutProtocol);
@@ -2048,7 +2055,7 @@ async function logWorkout() {
     $("workoutDate").focus();
     return;
   }
-  if (routineIdFromControl($("workoutProtocol").value) === undefined) {
+  if (routineIdFromControl($("workoutProtocol").value) === undefined || draftRoutineNeedsChoice(workoutDraft)) {
     $("workoutDetails").open = true;
     $("workoutProtocol").focus();
     showToast("Choose the intended routine or None before saving this legacy draft.", "warning");
@@ -2927,7 +2934,7 @@ function populateProtocolSelect() {
     sel.value = safeRows.some(p => p.id === selected) ? selected : "";
     return;
   }
-  const selected = restoringWorkout ? workoutRoutineControl(workoutDraft) :
+  const selected = restoringWorkout || (workoutDraft && !workoutDraft.routineIdTyped) ? workoutRoutineControl(workoutDraft) :
     (sel.options.length ? sel.value : workoutRoutineControl(workoutDraft));
   sel.innerHTML = '<option value="">None</option>' + protocols.map(p => '<option value="' + escAttr(routineControlValue(p.id)) + '">' + esc(p.name) + "</option>").join("");
   if (selected === "?") sel.add(new Option("Select routine — legacy ID ambiguous", "?"));

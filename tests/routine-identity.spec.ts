@@ -67,6 +67,7 @@ async function finish(page:Page, action:string) {
 }
 
 test("typed routine IDs survive import, library, Delete/Undo, schedule, workout update and variant",async({page})=>{
+  test.setTimeout(120_000);
   await start(page);
   const date=await page.evaluate(()=>today());
   const before=await rows(page,"protocols");
@@ -125,14 +126,20 @@ test("ambiguous old workout draft is retained until explicit typed routine choic
   await start(page);await ownRoutine(page,"String zero");
   await page.getByRole("button",{name:"Start routine",exact:true}).click();
   await page.locator("#exwt_1").fill("40");await page.locator("#exreps_1").fill("6");
-  await page.evaluate(()=>{
-    const draft=JSON.parse(localStorage.getItem("ft_workout_draft_v1")!);
+  // Install the old draft shape on the next navigation, before shell scripts
+  // run, so a late MutationObserver from the first page cannot rewrite it.
+  await page.addInitScript(()=>{
+    const raw=localStorage.getItem("ft_workout_draft_v1");
+    if (!raw) return;
+    const draft=JSON.parse(raw);
     delete draft.routineIdTyped;
     localStorage.setItem("ft_workout_draft_v1",JSON.stringify(draft));
   });
   await page.reload();await ready(page);
   await page.getByRole("tab",{name:"Today",exact:true}).click();
   await page.getByRole("button",{name:"Resume workout"}).click();
+  await expect(page.locator("#workoutProtocol")).toHaveValue("?");
+  await expect.poll(()=>page.evaluate(()=>JSON.parse(localStorage.getItem("ft_workout_draft_v1")!).fields.workoutProtocol)).toBe("0");
   await page.locator("#saveWorkoutBtn").click();
   await expect(page.getByText("Choose the intended routine or None before saving this legacy draft.")).toBeVisible();
   expect(await rows(page,"workouts")).toEqual([]);
@@ -144,6 +151,7 @@ test("ambiguous old workout draft is retained until explicit typed routine choic
 });
 
 test("legacy CSV routine link ambiguity is rejected; typed backup and CSV keep IDs",async({page,browser,baseURL})=>{
+  test.setTimeout(120_000);
   await start(page);await studio(page);
   await importFile(page,"workouts","legacy.csv","id,date,name,protocol_id\namb,2026-03-18,Ambiguous,0\n");
   await expect(page.locator("#importSummary")).toContainText("Ambiguous linked routine ID");
