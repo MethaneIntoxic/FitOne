@@ -28,8 +28,14 @@ test("manual and repeated logging keep their own input and date at 200% text", a
   await expect(page.locator(".training-log-title")).toBeVisible();
   await expect(page.getByLabel("Repeat from")).toBeVisible();
   const name = page.getByLabel("Food Name", { exact: true });
-  await name.focus();
+  await expect(page.locator("#repeatFoodMore")).toBeHidden();
+  await page.locator("#repeatFoodSource").focus();
+  await page.keyboard.press("Tab");
   await expect(name).toBeFocused();
+  await expect.poll(() => name.evaluate(element => {
+    const rect = element.getBoundingClientRect();
+    return document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2) === element;
+  })).toBe(true);
   await expectReachable(name);
   await name.fill("Travel meal");
   await page.locator("#foodCalories").fill("240");

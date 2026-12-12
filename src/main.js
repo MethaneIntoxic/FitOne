@@ -426,6 +426,19 @@ function focusLogField(id) {
   field.scrollIntoView({ block: "center", behavior: "instant" });
 }
 
+// Browser focus scrolling can leave a field underneath the fixed tab bar.
+$("panel-log")?.addEventListener("focusin", event => {
+  const field = event.target;
+  if (!field.matches("#foodName, #bodyWeight")) return;
+  requestAnimationFrame(() => {
+    if (document.activeElement !== field || !field.getClientRects().length) return;
+    const rect = field.getBoundingClientRect();
+    const header = document.querySelector(".app > .header").getBoundingClientRect();
+    const tabs = document.querySelector(".tab-bar").getBoundingClientRect();
+    if (rect.top < header.bottom || rect.bottom > tabs.top) field.scrollIntoView({block:"center", behavior:"instant"});
+  });
+});
+
 function goToLog() {
   activateMainTab("log", { scroll: false });
   activatePanelSubTab("panel-log", "log-food");

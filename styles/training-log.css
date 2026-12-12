@@ -1223,3 +1223,5 @@ body:has(#panel-data.active) .training-data-title { display: inline; font-size: 
 #panel-data .btn { min-height:44px; border-radius:4px; box-shadow:none; text-transform:none; letter-spacing:normal; }
 
 #panel-analytics > .sub-tabs .sub-tab { white-space: normal; min-width: 0; overflow-wrap: anywhere; }
+
+#repeatFoodMore[hidden] { display: none; }
