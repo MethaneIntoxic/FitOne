@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html data-fitone-release="87" data-fitone-mode="normal" lang="en">
+<html data-fitone-release="88" data-fitone-mode="normal" lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
@@ -15,7 +15,7 @@
 <link rel="manifest" href="pwa/manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
-  <link rel="stylesheet" href="styles/training-log.css?v=87">
+  <link rel="stylesheet" href="styles/training-log.css?v=88">
 </head>
 <body>
 <svg aria-hidden="true" focusable="false" width="0" height="0" style="position:absolute">
@@ -95,7 +95,7 @@
       <button type="button" class="header-avatar" id="headerAvatar" title="Profile" aria-label="Open profile settings">
         <svg class="app-icon" aria-hidden="true" focusable="false"><use href="#fitone-icon-person"></use></svg>
       </button>
-      <h1 class="header-brand">FITONE</h1><span class="training-page-title training-today-title">Today<span class="training-wordmark" aria-hidden="true">Fit<span>One</span></span></span><span class="training-page-title training-stats-title">Stats<span class="training-wordmark" aria-hidden="true">Fit<span>One</span></span></span><span class="training-page-title training-log-title">Log<span class="training-wordmark" aria-hidden="true">Fit<span>One</span></span></span><span class="training-page-title training-profile-title">Profile<span class="training-wordmark" aria-hidden="true">Fit<span>One</span></span></span>
+      <h1 class="header-brand">FITONE</h1><span class="training-page-title training-today-title">Today<span class="training-wordmark" aria-hidden="true">Fit<span>One</span></span></span><span class="training-page-title training-stats-title">Stats<span class="training-wordmark" aria-hidden="true">Fit<span>One</span></span></span><span class="training-page-title training-log-title">Log<span class="training-wordmark" aria-hidden="true">Fit<span>One</span></span></span><span class="training-page-title training-profile-title">Profile<span class="training-wordmark" aria-hidden="true">Fit<span>One</span></span></span><span class="training-page-title training-data-title">Data Studio</span>
     </div>
     <div class="header-right">
       <span class="header-date" id="headerDate"></span>
@@ -613,7 +613,7 @@
       <button class="sub-tab active" data-subtab="analytics-performance">Performance</button>
       <button class="sub-tab" data-subtab="analytics-calories">Diet</button>
       <button class="sub-tab" data-subtab="analytics-weight">Body</button>
-      <button class="sub-tab" data-subtab="analytics-workouts">Old Workouts</button>
+      <button class="sub-tab" data-subtab="analytics-workouts">Workout history</button>
     </div>
 
     <!-- W9 Stats Hub v2 (Performance Analytics) -->
@@ -948,7 +948,8 @@
   <div class="tab-panel profile-panel" id="panel-settings" data-training-profile>
     <!-- W15.1 Profile Identity -->
     <div class="card" id="profileIdentityCard">
-      <h2 class="card-title">Identity</h2>
+      <h2 class="card-title" id="profileDisplayName">Profile</h2>
+      <details id="profileEditDetails" class="training-more"><summary>Edit profile</summary>
       <div class="profile-identity-section">
         <button type="button" class="profile-avatar-large" id="profileAvatarLarge" aria-label="Change avatar">
           <svg class="app-icon" aria-hidden="true" focusable="false"><use href="#fitone-icon-person"></use></svg>
@@ -964,9 +965,10 @@
         <label for="settingBio">Bio</label>
         <textarea id="settingBio" placeholder="Add a short bio" rows="2"></textarea>
       </div>
+      </details>
     </div>
     <section class="card" id="privacySafetyCard" aria-labelledby="profileDataTitle">
-      <h2 class="card-title rollout-band" id="profileDataTitle">Data and backups</h2>
+      <h2 class="card-title" id="profileDataTitle">Data and backups</h2>
       <div class="profile-data-actions">
         <div id="profileBackupActions"></div>
         <button type="button" class="btn btn-outline" id="openDataStudioBtn">Import, export and restore</button>
@@ -1239,13 +1241,13 @@
 <script src="src/views/activityFeedView.js?v=20261209v70"></script>
 <script src="src/views/workoutDetailView.js?v=20261209v70"></script>
 <script src="src/views/pulseCenterView.js?v=20261209v70"></script>
-<script src="src/views/settingsView.js?v=20261209v70"></script>
+<script src="src/views/settingsView.js?v=88"></script>
 <script src="src/planGenerator.js?v=20261207"></script>
 <script src="src/views/protocolsView.js?v=20261209v70"></script>
 <script src="src/views/analyticsView.js?v=20261208h"></script>
 <script src="src/views/exportView.js?v=20261208a"></script>
 <script src="src/views/postWorkoutView.js?v=86"></script>
 <script src="src/views/photosView.js?v=20261207m"></script>
-<script type="module" src="src/main.js?v=86"></script>
+<script type="module" src="src/main.js?v=88"></script>
 </body>
 </html>

@@ -1078,6 +1078,7 @@ function loadSettingsUI() {
   $("settingWeightUnit").value = settings.weightUnit;
   $("settingMeasureUnit").value = settings.measureUnit;
   if ($("settingDisplayName")) $("settingDisplayName").value = settings.displayName || "";
+  if ($("profileDisplayName")) $("profileDisplayName").textContent = settings.displayName || "Profile";
   if ($("settingBio")) $("settingBio").value = settings.bio || "";
   if ($("settingPushPulse")) $("settingPushPulse").checked = !!settings.pushNotifications;
   if ($("settingRestTimeRange")) $("settingRestTimeRange").value = String(settings.defaultRestTime || 90);
@@ -1461,6 +1462,7 @@ function initSettingsEvents() {
   window.addEventListener("fitone:entityStoreReady", refreshBackupStatus);
   window.addEventListener("fitone:backup-status", refreshBackupStatus);
   $("settingTheme").addEventListener("change", toggleTheme);
+  $("settingDisplayName")?.addEventListener("input", () => { if ($("profileDisplayName")) $("profileDisplayName").textContent = $("settingDisplayName").value || "Profile"; });
   ["settingCalorieGoal", "settingProteinGoal", "settingCarbsGoal", "settingFatGoal", "settingWorkoutGoal", "settingWaterGoal", "settingDisplayName", "settingBio", "settingMeasureUnit", "settingStreakActiveRule", "settingStreakFreezePerWeek"].forEach((id) => {
     $(id).addEventListener("change", saveSettingsFromUI);
   });

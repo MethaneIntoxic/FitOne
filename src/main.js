@@ -485,6 +485,7 @@ function goToWorkoutLibrary() {
 
 function openProfileSettings() {
   activateMainTab("settings", { scroll: false });
+  if ($("profileEditDetails")) $("profileEditDetails").open = true;
   focusSoon("settingDisplayName", 120);
 }
 

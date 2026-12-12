@@ -11,7 +11,7 @@
 .training-wordmark > span { color: var(--log-accent); }
 .training-session-bar .training-wordmark { margin-inline-start: 8px; }
 
-body:has(#panel-today.active, #panel-analytics.active, #panel-log.active #log-workout.active, #panel-log[data-training-log].active > :is(#log-food, #log-body).active, #panel-settings[data-training-profile].active, #panel-protocols.active, #workoutDetailOverlay, #postWorkoutOverlay:not(.hidden), #prModalOverlay, .workout-owned-guide) {
+body:has(#panel-today.active, #panel-analytics.active, #panel-log.active #log-workout.active, #panel-log[data-training-log].active > :is(#log-food, #log-body).active, #panel-settings[data-training-profile].active, #panel-data.active, #panel-protocols.active, #workoutDetailOverlay, #postWorkoutOverlay:not(.hidden), #prModalOverlay, .workout-owned-guide) {
   --log-paper: #faf9f6;
   --proof-ink: #211f1b;
   --proof-ivory: #f4f0e8;
@@ -27,7 +27,7 @@ body:has(#panel-today.active, #panel-analytics.active, #panel-log.active #log-wo
   --log-on-accent: var(--log-custom-on-fill, #fff);
   background: var(--log-paper);
 }
-[data-theme]:not([data-theme="light"]) body:has(#panel-today.active, #panel-analytics.active, #panel-log.active #log-workout.active, #panel-log[data-training-log].active > :is(#log-food, #log-body).active, #panel-settings[data-training-profile].active, #panel-protocols.active, #workoutDetailOverlay, #postWorkoutOverlay:not(.hidden), #prModalOverlay, .workout-owned-guide) {
+[data-theme]:not([data-theme="light"]) body:has(#panel-today.active, #panel-analytics.active, #panel-log.active #log-workout.active, #panel-log[data-training-log].active > :is(#log-food, #log-body).active, #panel-settings[data-training-profile].active, #panel-data.active, #panel-protocols.active, #workoutDetailOverlay, #postWorkoutOverlay:not(.hidden), #prModalOverlay, .workout-owned-guide) {
   --log-paper: #151513;
   --proof-ink: #3b302b;
   --proof-ember: var(--log-custom-accent, #ff7855);
@@ -1207,3 +1207,17 @@ body:has(#panel-data.active) #panel-data .btn-outline { color: #211f1b; }
 #log-body #bodyMoreMeasurements { margin-block: 8px; }
 #log-body #bodyFormCard .rollout-band { background: transparent; color: var(--log-text); padding-inline: 0; }
 #log-body #bodyFormCard .rollout-band::before { display: none; }
+
+#panel-settings[data-training-profile] #profileIdentityCard { display: block; }
+#profileIdentityCard #profileDisplayName { font-size: 1.3rem; overflow-wrap: anywhere; }
+#profileEditDetails .form-group { margin-block: 12px; }
+#panel-analytics > .sub-tabs { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 4px; }
+#panel-analytics > .sub-tabs [data-subtab=analytics-workouts] { grid-column: 1 / -1; justify-self: start; min-height: 44px; text-decoration: underline; }
+body:has(#panel-data.active) :is(.app > .header,.tab-bar) { background: var(--log-paper); color: var(--log-text); border-color: var(--log-rule); box-shadow: none; }
+body:has(#panel-data.active) .header :is(.header-brand,.header-date) { display:none; }
+body:has(#panel-data.active) .training-data-title { display: inline; font-size: 1.35rem; color: var(--log-text); font-weight: 800; }
+#panel-data .card { background: transparent; border: 0; border-block-end: 1px solid var(--log-rule); border-radius: 0; box-shadow: none; color: var(--log-text); padding: 16px 0; }
+#panel-data :is(label,.card-title,.u-text2) { color: var(--log-text); text-transform: none; letter-spacing: normal; }
+#panel-data :is(select,input:not([type=file])) { background: var(--log-field); color: var(--log-text); border-color: var(--log-outline); min-height:44px; }
+#panel-data .btn-primary { background: var(--proof-ember); border-color:var(--proof-ember); color:var(--proof-on-ember); }
+#panel-data .btn { min-height:44px; border-radius:4px; box-shadow:none; text-transform:none; letter-spacing:normal; }
