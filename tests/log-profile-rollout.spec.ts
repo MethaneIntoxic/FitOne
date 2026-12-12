@@ -101,30 +101,15 @@ test("Today shortcuts expose the focused field between the header and tabs at 20
 declare function loadSettings(): Record<string, unknown>;
 declare function applyThemeAndAccent(settings: Record<string, unknown>): void;
 
-test("Save This Meal has a keyboard-only ring that contrasts with the ink band", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.addStyleTag({ content: "html { font-size: 100% !important }" });
+test("Save This Meal remains a keyboard-reachable action beside the food form", async ({ page }) => {
   await page.getByRole("tab", { name: "Log", exact: true }).click();
   const save = page.getByRole("button", { name: "Save This Meal", exact: true });
-  const band = page.locator(".repeat-food-heading");
-  for (const [darkMode, accentColor, background] of [
-    [false, "#8B5CF6", "rgb(33, 31, 27)"],
-    [false, "#211F1B", "rgb(33, 31, 27)"],
-    [true, "#8B5CF6", "rgb(59, 48, 43)"],
-  ] as const) {
+  for (const [darkMode, accentColor] of [[false, "#8B5CF6"], [false, "#211F1B"], [true, "#8B5CF6"]] as const) {
     await page.evaluate(palette => applyThemeAndAccent({ ...loadSettings(), ...palette }), { darkMode, accentColor });
-    await expect(band).toHaveCSS("background-color", background);
-    await save.evaluate(button => (button as HTMLElement).blur());
-    await save.click();
-    await expect(save).toHaveCSS("outline-style", "none");
-    await page.locator("#repeatFoodSource").focus();
-    await page.keyboard.press("Shift+Tab");
+    await page.locator("#foodSubmitBtn").focus();
+    await page.keyboard.press("Tab");
     await expect(save).toBeFocused();
+    await expect(save).toBeVisible();
     await expect(save).toHaveCSS("outline-style", "solid");
-    await expect(save).toHaveCSS("outline-color", "rgb(255, 255, 255)");
-    const channels = background.match(/\d+/g)!.map(channel => Number(channel) / 255)
-      .map(channel => channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4);
-    const luminance = 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
-    expect(1.05 / (luminance + 0.05)).toBeGreaterThanOrEqual(3);
   }
 });

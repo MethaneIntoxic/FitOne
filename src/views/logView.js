@@ -658,6 +658,8 @@ function repeatFoodChoices(source) {
   }).slice(0, 8);
 }
 
+let showMoreRepeatFoods = false;
+
 function refreshRepeatFoodPicker() {
   const source = $("repeatFoodSource");
   if (!source) return; // Older cached shells do not have the picker.
@@ -665,7 +667,10 @@ function refreshRepeatFoodPicker() {
   const choices = repeatFoodChoices(kind).filter(row => typeof row.id === "string" || typeof row.id === "number");
   const empty = { recent: "No recent foods yet.", favorites: "No favourites yet.", meals: "No saved meals yet." };
   const list = $("repeatFoodList");
-  const markup = choices.map(row => {
+  const visible = showMoreRepeatFoods ? choices : choices.slice(0, 3);
+  const more = $("repeatFoodMore");
+  if (more) { more.hidden = choices.length <= 3; more.textContent = showMoreRepeatFoods ? "Fewer foods" : "More foods (" + (choices.length - 3) + ")"; more.setAttribute("aria-expanded",String(showMoreRepeatFoods)); }
+  const markup = visible.map(row => {
     const itemInfo = kind === "meals" ? (row.items?.length || 0) + " items" :
       [row.serving, (Number(row.calories) || 0) + " kcal"].filter(Boolean).join(" · ");
     const remove = kind === "favorites" ?
@@ -2415,6 +2420,7 @@ async function logBody() {
   button.disabled = false;
   if (!saved) return;
   ["bodyWeight", "bodyFat", "bodyWaist", "bodyChest", "bodyArms", "bodyLegs", "bodyNotes"].forEach((id) => ($(id).value = ""));
+  if ($("bodyMoreMeasurements")) $("bodyMoreMeasurements").open = false;
   const card = $("bodyFormCard");
   if (card) { card.classList.add("log-success"); setTimeout(() => card.classList.remove("log-success"), 600); }
   notifyDataChangedFromLog("logBody");
@@ -3123,7 +3129,8 @@ function initLogEvents() {
   const searchWorkout = $("searchWorkout");
   if (searchWorkout) searchWorkout.addEventListener("input", filterRecentWorkouts);
 
-  $("repeatFoodSource")?.addEventListener("change", refreshRepeatFoodPicker);
+  $("repeatFoodSource")?.addEventListener("change", () => { showMoreRepeatFoods = false; refreshRepeatFoodPicker(); });
+  $("repeatFoodMore")?.addEventListener("click", () => { showMoreRepeatFoods = !showMoreRepeatFoods; refreshRepeatFoodPicker(); });
   $("repeatFoodPortion")?.addEventListener("input", refreshRepeatFoodPreview);
   $("repeatFoodForm")?.addEventListener("submit", confirmRepeatFood);
   $("repeatFoodCancel")?.addEventListener("click", () => $("repeatFoodDialog").close());

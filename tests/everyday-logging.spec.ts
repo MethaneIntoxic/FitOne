@@ -242,6 +242,7 @@ test("Body and Today quick logs retain chosen dates and entry units on a narrow 
   await page.getByRole("tab", { name: "Log", exact: true }).click();
   await page.locator('[data-subtab="log-body"]').click();
   await page.locator("#bodyWeight").fill("72.5");
+  await page.locator("#bodyMoreMeasurements summary").click();
   await page.locator("#bodyNotes").fill("Late entry");
   await page.locator('[data-log-yesterday="bodyDate"]').click();
   await expect(page.locator("#bodyWeight")).toHaveValue("72.5");

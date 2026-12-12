@@ -1198,3 +1198,12 @@ body:has(#panel-data.active) #panel-data .btn-outline { color: #211f1b; }
 #exerciseBrowserOverlay .exercise-browser-filter { border-block-end: 1px solid var(--log-rule); margin-block-end: 8px; }
 #exerciseBrowserOverlay .exercise-browser-groups { padding-block-end: 8px; }
 #log-workout .training-session-actions .btn { min-height: 44px; }
+/* Everyday log: repeat a saved food or enter one directly. */
+#log-food .repeat-food-heading .card-title { color: var(--log-text); }
+#log-food #repeatFoodCard .rollout-repeat-source { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+#log-food #repeatFoodCard .rollout-repeat-source select { flex: 1 1 10rem; }
+#log-food #repeatFoodMore { min-height: 44px; }
+#log-food #foodFormCard [data-action=saveMealTemplate] { min-height: 44px; margin-block-start: 8px; }
+#log-body #bodyMoreMeasurements { margin-block: 8px; }
+#log-body #bodyFormCard .rollout-band { background: transparent; color: var(--log-text); padding-inline: 0; }
+#log-body #bodyFormCard .rollout-band::before { display: none; }

@@ -687,6 +687,7 @@ async function logBasicBodyMeasurement(page: Page) {
   await clickLogSubTab(page, "log-body");
 
   await page.fill("#bodyWeight", "72.4");
+  await page.locator("#bodyMoreMeasurements summary").click();
   await page.fill("#bodyFat", "19.1");
   await page.fill("#bodyWaist", "80");
   await page.fill("#bodyChest", "94");

@@ -257,20 +257,19 @@
     <!-- Log Food -->
     <div class="sub-panel active" id="log-food">
       <div class="card" id="repeatFoodCard">
-        <div class="flex-between mb-8 repeat-food-heading rollout-band">
+        <div class="flex-between mb-8 repeat-food-heading">
           <span class="card-title u-mb-0">Log again</span>
-          <button type="button" class="btn btn-outline btn-sm" data-action="saveMealTemplate">Save This Meal</button>
         </div>
         <div class="form-group rollout-repeat-source">
-          <label for="repeatFoodSource">Choose from</label>
+          <label for="repeatFoodSource">Repeat from</label>
           <select id="repeatFoodSource">
             <option value="recent">Recent</option>
             <option value="favorites">Favourites</option>
             <option value="meals">Saved meals</option>
           </select>
         </div>
-        <button type="button" class="btn btn-outline btn-sm" id="enterFoodBtn">Enter food</button>
         <div id="repeatFoodList" class="repeat-food-list"></div>
+        <button type="button" class="btn btn-outline btn-sm" id="repeatFoodMore" hidden>More foods</button>
       </div>
       <dialog id="repeatFoodDialog" aria-labelledby="repeatFoodTitle">
         <form id="repeatFoodForm">
@@ -379,6 +378,7 @@
           <div class="form-error" id="foodDateError">Choose a valid log date</div>
         </div>
         <button class="btn btn-primary btn-block" id="foodSubmitBtn" data-action="logFood">Log Food</button>
+        <button type="button" class="btn btn-outline btn-sm" data-action="saveMealTemplate">Save This Meal</button>
         <input type="hidden" id="foodEditId" value="" title="food Edit Id">
       </div>
       <div class="card" id="recipeBuilderCard">
@@ -523,6 +523,9 @@
             <input type="number" step="0.1" id="bodyWeight" placeholder="0" min="0" title="body Weight">
             <div class="form-error" id="bodyWeightError">Please enter a valid weight</div>
           </div>
+        </div>
+<details id="bodyMoreMeasurements" class="training-more"><summary>More measurements and notes</summary>
+        <div class="stat-row">
           <div class="form-group u-flex-1">
             <label for="bodyFat">Body Fat %</label>
             <input type="number" step="0.1" id="bodyFat" placeholder="0" min="0" max="100" title="body Fat">
@@ -552,6 +555,7 @@
           <label for="bodyNotes">Notes</label>
           <textarea id="bodyNotes" placeholder="Any notes..."></textarea>
         </div>
+</details>
         <div class="form-group">
           <label for="bodyDate">Log date</label>
           <div class="log-date-controls">
