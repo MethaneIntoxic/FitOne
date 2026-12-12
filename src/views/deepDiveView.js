@@ -2,6 +2,9 @@
 // Drill-down analytics for a single exercise across time ranges.
 
 (function () {
+  function deepDiveChartColor(index) {
+    return typeof trainingChartColor === "function" ? trainingChartColor(index) : ["#a78bfa","#34d399","#f59e0b"][index];
+  }
   function safeNum(v) {
     const n = Number(v);
     return Number.isFinite(n) ? n : 0;
@@ -254,21 +257,21 @@
       {
         key: "est1rm",
         name: "Estimated 1RM",
-        color: "#a78bfa",
+        color: deepDiveChartColor(0),
         ySuffix: " " + unit,
         values: sessions.map(function (s) { return safeNum(s.est1rm); }),
       },
       {
         key: "peak",
         name: "Strength Peak",
-        color: "#34d399",
+        color: deepDiveChartColor(1),
         ySuffix: " " + unit,
         values: sessions.map(function (s) { return safeNum(s.peak); }),
       },
       {
         key: "volume",
         name: "Volume Load",
-        color: "#f59e0b",
+        color: deepDiveChartColor(2),
         ySuffix: " kg",
         values: sessions.map(function (s) { return safeNum(s.volume); }),
       },
@@ -284,12 +287,12 @@
       '<button class="deep-dive-range-btn' + (state.range === "1y" ? ' active' : '') + '" data-dd-range="1y">1 YEAR</button>' +
       '</div>' +
       '</div>' +
-      '<div class="deep-dive-chart-sub">Analyzing explosive power and mechanical consistency across the last ' + (state.range === "1y" ? 365 : state.range === "6m" ? 180 : 90) + ' days...</div>' +
+      '<div class="deep-dive-chart-sub">Recorded sessions in the last ' + (state.range === "1y" ? 365 : state.range === "6m" ? 180 : 90) + ' days</div>' +
       '<div class="deep-dive-canvas-wrap"><canvas id="deepDiveChartCanvas"></canvas><div class="deep-dive-chart-fallback hidden" id="deepDiveChartFallback">Trend visualization is unavailable on this device right now. The stat cards below are still live.</div></div>' +
       '<div class="deep-dive-legend">' +
       datasets.map(function (ds) {
         const on = state.series[ds.key] !== false;
-        return '<button class="deep-dive-legend-btn' + (on ? ' active' : '') + '" data-dd-series="' + ds.key + '"><span style="background:' + ds.color + '"></span>' + ds.name + '</button>';
+        return '<button class="deep-dive-legend-btn' + (on ? ' active' : '') + '" data-dd-series="' + ds.key + '" aria-pressed="' + on + '"><span style="background:' + ds.color + '"></span>' + ds.name + '</button>';
       }).join("") +
       '</div>' +
       '</section>'
@@ -307,9 +310,7 @@
       '<header class="deep-dive-header">' +
       '<button class="deep-dive-back" id="deepDiveBack" aria-label="Back"><svg class="app-icon" aria-hidden="true" focusable="false"><use href="#fitone-icon-arrow_back"></use></svg></button>' +
       '<div class="deep-dive-header-meta">' +
-      '<div class="deep-dive-badge">PERFORMANCE HIGH</div>' +
-      '<div class="deep-dive-breadcrumb">UPPER BODY • STRENGTH</div>' +
-      '<h2>' + esc(exerciseName) + ' TREND</h2>' +
+      '<h2>' + esc(exerciseName) + '</h2><p class="deep-dive-breadcrumb">Exercise trends</p>' +
       '</div>' +
       '</header>' +
       '<div class="deep-dive-body">' +
@@ -337,7 +338,7 @@
       {
         key: "est1rm",
         name: "Estimated 1RM",
-        color: "#a78bfa",
+        color: deepDiveChartColor(0),
         ySuffix: " " + unit,
         values: state.sessions.map(function (s) { return safeNum(s.est1rm); }),
         visible: state.series.est1rm !== false,
@@ -345,7 +346,7 @@
       {
         key: "peak",
         name: "Strength Peak",
-        color: "#34d399",
+        color: deepDiveChartColor(1),
         ySuffix: " " + unit,
         values: state.sessions.map(function (s) { return safeNum(s.peak); }),
         visible: state.series.peak !== false,
@@ -353,7 +354,7 @@
       {
         key: "volume",
         name: "Volume Load",
-        color: "#f59e0b",
+        color: deepDiveChartColor(2),
         ySuffix: " kg",
         values: state.sessions.map(function (s) { return safeNum(s.volume); }),
         visible: state.series.volume !== false,
@@ -392,6 +393,7 @@
         if (!key) return;
         state.series[key] = state.series[key] === false;
         btn.classList.toggle("active", state.series[key] !== false);
+        btn.setAttribute("aria-pressed", String(state.series[key] !== false));
         drawCurrentDeepDiveChart(state);
       });
     });

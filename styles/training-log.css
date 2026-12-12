@@ -11,7 +11,7 @@
 .training-wordmark > span { color: var(--log-accent); }
 .training-session-bar .training-wordmark { margin-inline-start: 8px; }
 
-body:has(#panel-today.active, #panel-analytics.active, #panel-log.active #log-workout.active, #panel-log[data-training-log].active > :is(#log-food, #log-body).active, #panel-settings[data-training-profile].active, #panel-data.active, #panel-protocols.active, #workoutDetailOverlay, #postWorkoutOverlay:not(.hidden), #prModalOverlay, .workout-owned-guide) {
+body:has(#panel-today.active, #panel-analytics.active, #panel-log.active #log-workout.active, #panel-log[data-training-log].active > :is(#log-food, #log-body).active, #panel-settings[data-training-profile].active, #panel-data.active, #panel-protocols.active, #workoutDetailOverlay, #postWorkoutOverlay:not(.hidden), #prModalOverlay, .workout-owned-guide, #deepDiveOverlay) {
   --log-paper: #faf9f6;
   --proof-ink: #211f1b;
   --proof-ivory: #f4f0e8;
@@ -27,7 +27,7 @@ body:has(#panel-today.active, #panel-analytics.active, #panel-log.active #log-wo
   --log-on-accent: var(--log-custom-on-fill, #fff);
   background: var(--log-paper);
 }
-[data-theme]:not([data-theme="light"]) body:has(#panel-today.active, #panel-analytics.active, #panel-log.active #log-workout.active, #panel-log[data-training-log].active > :is(#log-food, #log-body).active, #panel-settings[data-training-profile].active, #panel-data.active, #panel-protocols.active, #workoutDetailOverlay, #postWorkoutOverlay:not(.hidden), #prModalOverlay, .workout-owned-guide) {
+[data-theme]:not([data-theme="light"]) body:has(#panel-today.active, #panel-analytics.active, #panel-log.active #log-workout.active, #panel-log[data-training-log].active > :is(#log-food, #log-body).active, #panel-settings[data-training-profile].active, #panel-data.active, #panel-protocols.active, #workoutDetailOverlay, #postWorkoutOverlay:not(.hidden), #prModalOverlay, .workout-owned-guide, #deepDiveOverlay) {
   --log-paper: #151513;
   --proof-ink: #3b302b;
   --proof-ember: var(--log-custom-accent, #ff7855);
@@ -1321,3 +1321,85 @@ body:has(#panel-protocols.active) :is(.app > .header,.fab,.fab-menu,.fab-backdro
 #panel-protocols .routine-quick-actions .btn { flex: 1 1 9rem; }
 #panel-protocols .tab-bar { background: var(--log-paper); }
 #panel-protocols .filter-chip { border-radius: 4px; }
+
+/* Charts: one accent for the primary series, distinct labelled comparison lines. */
+body {
+  --chart-secondary: #366a64;
+  --chart-tertiary: #85642a;
+}
+[data-theme]:not([data-theme="light"]) body {
+  --chart-secondary: #89b9b0;
+  --chart-tertiary: #e2b96b;
+}
+:is(#panel-analytics,#deepDiveOverlay) .chart-values {
+  color: var(--log-text);
+  border-block-start: 1px solid var(--log-rule);
+  margin-block-start: 4px;
+  font-variant-numeric: tabular-nums;
+}
+:is(#panel-analytics,#deepDiveOverlay) .chart-values > summary {
+  min-height: 44px;
+  padding: 10px 0;
+  cursor: pointer;
+  font-size: .875rem;
+  font-weight: 650;
+}
+:is(#panel-analytics,#deepDiveOverlay) .chart-values dl { margin: 0; }
+:is(#panel-analytics,#deepDiveOverlay) .chart-values dt {
+  font-size: .875rem;
+  font-weight: 700;
+  margin-block: 8px 4px;
+}
+:is(#panel-analytics,#deepDiveOverlay) .chart-values dd {
+  margin: 0 0 8px;
+  color: var(--log-muted);
+  border-block-end: 1px solid var(--log-rule);
+  padding-block-end: 8px;
+  overflow-wrap: anywhere;
+}
+#panel-analytics .chart-container { height: max(190px, 12rem); min-width: 0; }
+#panel-analytics .stats-body-chart { height: max(240px, 13rem); }
+#panel-analytics :is(.stats-header-row,.stats-tonnage-row,.stats-body-card > .flex-between,
+  .micronutrient-trend-card > .flex-between) { flex-wrap: wrap; gap: 8px; }
+#panel-analytics :is(.stats-time-sel,.stats-filter-bar select) { min-height:44px; max-width:100%; }
+#deepDiveOverlay {
+  background: rgb(26 23 20 / 55%);
+  backdrop-filter: none;
+  color: var(--log-text);
+  --text2: var(--log-muted);
+  font-family: system-ui,sans-serif;
+}
+#deepDiveOverlay :is(.deep-dive-panel,.deep-dive-header) { background: var(--log-paper); }
+#deepDiveOverlay .deep-dive-header {
+  border-block-end:1px solid var(--log-rule);
+  align-items: center;
+}
+#deepDiveOverlay .deep-dive-header-meta { min-width:0; overflow-wrap:anywhere; }
+#deepDiveOverlay .deep-dive-header-meta h2 { font-size:1.35rem; line-height:1.2; margin:0; }
+#deepDiveOverlay .deep-dive-breadcrumb { color:var(--log-muted); letter-spacing:normal; text-transform:none; font-weight:500; }
+#deepDiveOverlay .deep-dive-back {
+  flex:0 0 44px; width:44px; height:44px;
+  border:1px solid var(--log-outline); border-radius:4px;
+  background:var(--log-field); color:var(--log-text);
+}
+#deepDiveOverlay .deep-dive-card, #deepDiveOverlay .deep-dive-stat-card {
+  min-width: 0; background:transparent; border:0; border-block-start:1px solid var(--log-rule); border-radius:0; padding:12px 0;
+}
+#deepDiveOverlay .deep-dive-stats-grid { grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr)); }
+#deepDiveOverlay :is(.deep-dive-range-btn,.deep-dive-legend-btn) {
+  min-height:44px; min-width:0; border:1px solid var(--log-outline); border-radius:4px;
+  background:var(--log-field); color:var(--log-text); font-size:.8rem; letter-spacing:normal;
+  white-space:normal; overflow-wrap:anywhere;
+}
+#deepDiveOverlay .deep-dive-range-btn.active {
+  background:var(--log-accent); color:var(--log-on-accent);
+}
+#deepDiveOverlay .deep-dive-legend-btn.active { border:2px solid var(--log-text); }
+#deepDiveOverlay .deep-dive-legend-btn:not(.active) { text-decoration:line-through; color:var(--log-muted); }
+#deepDiveOverlay .deep-dive-legend-btn span { flex-shrink:0; }
+#deepDiveOverlay .deep-dive-intensity-track { background:var(--log-rule); border-radius:0; }
+#deepDiveOverlay .deep-dive-intensity-track span { background:var(--log-accent); border-radius:0; }
+#deepDiveOverlay :is(.deep-dive-intensity-value span,.deep-dive-stat-card .badge) { color:var(--log-muted); }
+#deepDiveOverlay .deep-dive-empty { border:0; padding:12px 0; color:var(--log-muted); }
+#deepDiveOverlay :focus-visible { outline:2px solid var(--log-text); outline-offset:2px; }
+@media(max-width:359px),(max-height:570px) { #deepDiveOverlay .deep-dive-header { position:static; } }

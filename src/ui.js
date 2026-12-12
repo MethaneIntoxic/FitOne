@@ -391,6 +391,60 @@ function bindCanvasTooltipInteractions(canvas, points, options) {
   };
 }
 
+// Chart colors follow the actual surface rather than the root's legacy palette.
+function trainingChartColor(index = 0, node = document.body) {
+  const cs = getComputedStyle(node);
+  const token = ["--log-accent", "--chart-secondary", "--chart-tertiary"][index % 3];
+  return cs.getPropertyValue(token).trim() || ["#a33b22", "#366a64", "#85642a"][index % 3];
+}
+
+function chartStyle(canvas) {
+  return getComputedStyle(canvas);
+}
+
+// The same plotted values remain available as readable, keyboard-accessible text,
+// including when the canvas axis labels are thinned on narrow screens.
+function renderChartValues(canvas, labels, series, emptyMessage = "No values to display") {
+  if (!canvas?.closest("[data-training-stats], #deepDiveOverlay")) return;
+  const container = canvas.parentElement;
+  let details = container.nextElementSibling;
+  if (!details?.matches(".chart-values[data-chart-for='" + canvas.id + "']")) {
+    details = document.createElement("details");
+    details.className = "chart-values";
+    details.dataset.chartFor = canvas.id;
+    const summary = document.createElement("summary");
+    summary.textContent = "Chart values";
+    details.append(summary, document.createElement("div"));
+    container.after(details);
+  }
+  const content = details.lastElementChild;
+  content.replaceChildren();
+  canvas.setAttribute("role", "img");
+  canvas.setAttribute("aria-label", "Chart. Open Chart values below for the plotted values.");
+  if (!labels.length || !series.length) {
+    content.textContent = emptyMessage;
+    return;
+  }
+  const list = document.createElement("dl");
+  labels.forEach((label, index) => {
+    const dt = document.createElement("dt");
+    dt.textContent = label;
+    const dd = document.createElement("dd");
+    dd.textContent = series.map(ds => {
+      const v = ds.values[index];
+      return (ds.label ? ds.label + ": " : "") +
+        (v == null || !Number.isFinite(Number(v)) ? "Not recorded" : String(v) + (ds.suffix || ""));
+    }).join(" · ");
+    list.append(dt, dd);
+  });
+  content.append(list);
+}
+
+function chartLabelStep(ctx, labels, width) {
+  const longest = Math.max(1, ...labels.map(label => ctx.measureText(String(label)).width));
+  return Math.max(1, Math.ceil(labels.length * (longest + 8) / Math.max(1, width)));
+}
+
 function drawBarChart(canvas, labels, values, color, goalLine) {
   if (!canvas) return;
   const ctx = canvas.getContext("2d");
@@ -406,14 +460,16 @@ function drawBarChart(canvas, labels, values, color, goalLine) {
     cH = H - pad.t - pad.b;
 
   ctx.clearRect(0, 0, W, H);
-  const cs = getComputedStyle(document.documentElement);
-  const textColor = cs.getPropertyValue("--text2").trim() || "#A1A1AA";
-  const borderColor = cs.getPropertyValue("--border").trim() || "#27272A";
+  const cs = chartStyle(canvas);
+  const textColor = (cs.getPropertyValue("--log-muted").trim() || cs.getPropertyValue("--text2").trim()) || "#A1A1AA";
+  const borderColor = (cs.getPropertyValue("--log-rule").trim() || cs.getPropertyValue("--border").trim()) || "#27272A";
 
   const maxVal = Math.max(...values, goalLine || 0, 1);
   const barW = (cW / labels.length) * 0.6;
   const gap = (cW / labels.length) * 0.4;
   const chartPoints = [];
+  ctx.font = "11px sans-serif";
+  const labelStep = chartLabelStep(ctx, labels, cW);
 
   ctx.fillStyle = textColor;
   ctx.font = "10px sans-serif";
@@ -457,7 +513,7 @@ function drawBarChart(canvas, labels, values, color, goalLine) {
     roundRect(ctx, x, y, barW, h, 3);
     ctx.fill();
 
-    if (values[i] > 0) {
+    if (values[i] > 0 && labels.length <= 7) {
       ctx.fillStyle = textColor;
       ctx.font = "8px sans-serif";
       ctx.textAlign = "center";
@@ -469,9 +525,9 @@ function drawBarChart(canvas, labels, values, color, goalLine) {
     }
 
     ctx.fillStyle = textColor;
-    ctx.font = "9px sans-serif";
+    ctx.font = "11px sans-serif";
     ctx.textAlign = "center";
-    ctx.fillText(l, x + barW / 2, H - pad.b + 14);
+    if (i % labelStep === 0) ctx.fillText(l, x + barW / 2, H - pad.b + 14);
 
     chartPoints.push({
       x: x + barW / 2,
@@ -503,6 +559,7 @@ function drawBarChart(canvas, labels, values, color, goalLine) {
     ctx.fillText("▲ above  ✓ on target  • near", W - pad.r, pad.t - 6);
   }
 
+  renderChartValues(canvas, labels, [{label: canvas.id === "chartCalories" ? "Calories" : "Workouts", values}]);
   bindCanvasTooltipInteractions(canvas, chartPoints, {
     hitMode: "x",
     threshold: Math.max(28, (cW / Math.max(2, labels.length)) * 0.65),
@@ -529,9 +586,9 @@ function drawLineChart(canvas, labels, values, color) {
     cH = H - pad.t - pad.b;
 
   ctx.clearRect(0, 0, W, H);
-  const cs = getComputedStyle(document.documentElement);
-  const textColor = cs.getPropertyValue("--text2").trim() || "#A1A1AA";
-  const borderColor = cs.getPropertyValue("--border").trim() || "#27272A";
+  const cs = chartStyle(canvas);
+  const textColor = (cs.getPropertyValue("--log-muted").trim() || cs.getPropertyValue("--text2").trim()) || "#A1A1AA";
+  const borderColor = (cs.getPropertyValue("--log-rule").trim() || cs.getPropertyValue("--border").trim()) || "#27272A";
 
   const minV = Math.min(...values);
   const maxV = Math.max(...values);
@@ -566,7 +623,7 @@ function drawLineChart(canvas, labels, values, color) {
   }
 
   if (canvas.closest("[data-training-stats]")) {
-    ctx.fillStyle = color + "18";
+    ctx.fillStyle = "#00000000";
   } else {
     const gradient = ctx.createLinearGradient(0, pad.t, 0, pad.t + cH);
     gradient.addColorStop(0, color + "33");
@@ -601,7 +658,7 @@ function drawLineChart(canvas, labels, values, color) {
     ctx.fillStyle = textColor;
     ctx.font = "8px sans-serif";
     ctx.textAlign = "center";
-    ctx.fillText(
+    if (linePoints.length <= 6) ctx.fillText(
       typeof pt.value === "number" ? (pt.value % 1 ? pt.value.toFixed(1) : pt.value) : pt.value,
       pt.x,
       pt.y - 8
@@ -609,16 +666,17 @@ function drawLineChart(canvas, labels, values, color) {
   });
 
   ctx.fillStyle = textColor;
-  ctx.font = "9px sans-serif";
+  ctx.font = "11px sans-serif";
   ctx.textAlign = "center";
-  const step = Math.max(1, Math.floor(labels.length / 7));
+  const step = chartLabelStep(ctx, labels, cW);
   labels.forEach((l, i) => {
-    if (i % step === 0 || i === labels.length - 1) {
+    if (i % step === 0) {
       const x = pad.l + (cW / (labels.length - 1 || 1)) * i;
       ctx.fillText(l, x, H - pad.b + 14);
     }
   });
 
+  renderChartValues(canvas, labels, [{label: canvas.id === "chartWeight" ? "Weight" : "Tonnage", values}]);
   bindCanvasTooltipInteractions(canvas, linePoints, {
     hitMode: "nearest",
     threshold: 42,
@@ -631,7 +689,7 @@ function drawLineChart(canvas, labels, values, color) {
 }
 
 function drawMultiLineChart(canvas, labels, datasets) {
-  if (!canvas || !Array.isArray(datasets) || !datasets.length) return;
+  if (!canvas || !Array.isArray(datasets)) return;
   const visibleSets = datasets.filter(function (ds) {
     return ds && ds.visible !== false && Array.isArray(ds.values) && ds.values.length;
   });
@@ -643,10 +701,12 @@ function drawMultiLineChart(canvas, labels, datasets) {
     canvas.height = rectEmpty.height * dprEmpty;
     ctxEmpty.scale(dprEmpty, dprEmpty);
     ctxEmpty.clearRect(0, 0, rectEmpty.width, rectEmpty.height);
-    ctxEmpty.fillStyle = getComputedStyle(document.documentElement).getPropertyValue("--text2").trim() || "#A1A1AA";
+    ctxEmpty.fillStyle = chartStyle(canvas).getPropertyValue("--text2").trim() || "#A1A1AA";
     ctxEmpty.font = "12px sans-serif";
     ctxEmpty.textAlign = "center";
-    ctxEmpty.fillText("Enable at least one metric", rectEmpty.width / 2, rectEmpty.height / 2);
+    const message = datasets.length ? "Enable at least one metric" : "No recorded values";
+    ctxEmpty.fillText(message, rectEmpty.width / 2, rectEmpty.height / 2);
+    renderChartValues(canvas, [], [], message);
     return;
   }
 
@@ -664,9 +724,9 @@ function drawMultiLineChart(canvas, labels, datasets) {
   const cH = H - pad.t - pad.b;
 
   ctx.clearRect(0, 0, W, H);
-  const cs = getComputedStyle(document.documentElement);
-  const textColor = cs.getPropertyValue("--text2").trim() || "#A1A1AA";
-  const borderColor = cs.getPropertyValue("--border").trim() || "#27272A";
+  const cs = chartStyle(canvas);
+  const textColor = (cs.getPropertyValue("--log-muted").trim() || cs.getPropertyValue("--text2").trim()) || "#A1A1AA";
+  const borderColor = (cs.getPropertyValue("--log-rule").trim() || cs.getPropertyValue("--border").trim()) || "#27272A";
 
   let allValues = [];
   visibleSets.forEach(function (ds) { allValues = allValues.concat(ds.values.map(Number)); });
@@ -694,6 +754,7 @@ function drawMultiLineChart(canvas, labels, datasets) {
   }
 
   visibleSets.forEach(function (ds) {
+    const seriesIndex = datasets.indexOf(ds);
     const points = ds.values.map(function (v, i) {
       return {
         x: pad.l + (cW / (Math.max(1, ds.values.length - 1))) * i,
@@ -705,6 +766,7 @@ function drawMultiLineChart(canvas, labels, datasets) {
     ctx.lineWidth = 2;
     ctx.lineJoin = "round";
     ctx.lineCap = "round";
+    ctx.setLineDash(seriesIndex === 1 ? [6,4] : seriesIndex === 2 ? [2,3] : []);
     ctx.beginPath();
     points.forEach(function (p, i) {
       if (i === 0) ctx.moveTo(p.x, p.y);
@@ -712,6 +774,7 @@ function drawMultiLineChart(canvas, labels, datasets) {
     });
     ctx.stroke();
 
+    ctx.setLineDash([]);
     points.forEach(function (p) {
       ctx.fillStyle = ds.color || "#8B5CF6";
       ctx.beginPath();
@@ -721,15 +784,16 @@ function drawMultiLineChart(canvas, labels, datasets) {
   });
 
   ctx.fillStyle = textColor;
-  ctx.font = "9px sans-serif";
+  ctx.font = "11px sans-serif";
   ctx.textAlign = "center";
-  const step = Math.max(1, Math.floor(labels.length / 6));
+  const step = chartLabelStep(ctx, labels, cW);
   labels.forEach(function (l, i) {
-    if (i % step === 0 || i === labels.length - 1) {
+    if (i % step === 0) {
       const x = pad.l + (cW / (Math.max(1, labels.length - 1))) * i;
       ctx.fillText(l, x, H - pad.b + 14);
     }
   });
+  renderChartValues(canvas, labels, visibleSets.map(ds => ({label: ds.label || ds.name, values: ds.values, suffix: ds.ySuffix})));
 }
 
 function drawRadarChart(canvas, labels, datasets, options) {
@@ -747,9 +811,9 @@ function drawRadarChart(canvas, labels, datasets, options) {
 
   const W = rect.width;
   const H = rect.height;
-  const cs = getComputedStyle(document.documentElement);
-  const textColor = cs.getPropertyValue("--text2").trim() || "#A1A1AA";
-  const borderColor = cs.getPropertyValue("--border").trim() || "#27272A";
+  const cs = chartStyle(canvas);
+  const textColor = (cs.getPropertyValue("--log-muted").trim() || cs.getPropertyValue("--text2").trim()) || "#A1A1AA";
+  const borderColor = (cs.getPropertyValue("--log-rule").trim() || cs.getPropertyValue("--border").trim()) || "#27272A";
   ctx.clearRect(0, 0, W, H);
 
   if (!sets.length) {
@@ -757,6 +821,7 @@ function drawRadarChart(canvas, labels, datasets, options) {
     ctx.font = "12px sans-serif";
     ctx.textAlign = "center";
     ctx.fillText("Add body logs to render radar chart", W / 2, H / 2);
+    renderChartValues(canvas, [], [], "No recorded measurements");
     return;
   }
 
@@ -822,7 +887,9 @@ function drawRadarChart(canvas, labels, datasets, options) {
     ctx.fill();
     ctx.strokeStyle = color;
     ctx.lineWidth = 2;
+    ctx.setLineDash(idx === 0 ? [5,3] : []);
     ctx.stroke();
+    ctx.setLineDash([]);
 
     labels.forEach(function (_, i) {
       const a = -Math.PI / 2 + i * angleStep;
@@ -862,6 +929,7 @@ function drawRadarChart(canvas, labels, datasets, options) {
       ly += 13;
     });
   }
+  renderChartValues(canvas, labels, sets);
 }
 
 function drawStackedBar(canvas, labels, macros) {
@@ -879,9 +947,9 @@ function drawStackedBar(canvas, labels, macros) {
     cH = H - pad.t - pad.b;
 
   ctx.clearRect(0, 0, W, H);
-  const cs = getComputedStyle(document.documentElement);
-  const textColor = cs.getPropertyValue("--text2").trim();
-  const borderColor = cs.getPropertyValue("--border").trim() || "#27272A";
+  const cs = chartStyle(canvas);
+  const textColor = (cs.getPropertyValue("--log-muted").trim() || cs.getPropertyValue("--text2").trim());
+  const borderColor = (cs.getPropertyValue("--log-rule").trim() || cs.getPropertyValue("--border").trim()) || "#27272A";
 
   const totals = labels.map(
     (_, i) => macros.protein[i] + macros.carbs[i] + macros.fat[i]
@@ -906,9 +974,9 @@ function drawStackedBar(canvas, labels, macros) {
   const barW = (cW / labels.length) * 0.6;
   const gap = (cW / labels.length) * 0.4;
   const colors = {
-    protein: brandColor("--brand-protein"),
-    carbs: brandColor("--brand-carbs"),
-    fat: brandColor("--brand-fat"),
+    protein: trainingChartColor(0, canvas),
+    carbs: trainingChartColor(1, canvas),
+    fat: trainingChartColor(2, canvas),
   };
 
   labels.forEach((l, i) => {
@@ -930,11 +998,11 @@ function drawStackedBar(canvas, labels, macros) {
   });
 
   const legend = [
-    ["Protein (P)", colors.protein],
-    ["Carbs (C)", colors.carbs],
-    ["Fat (F)", colors.fat],
+    ["Protein", colors.protein],
+    ["Carbs", colors.carbs],
+    ["Fat", colors.fat],
   ];
-  let lx = pad.l;
+  let lx = 8;
   legend.forEach(([name, c]) => {
     ctx.fillStyle = c;
     ctx.fillRect(lx, 4, 10, 10);
@@ -944,6 +1012,7 @@ function drawStackedBar(canvas, labels, macros) {
     ctx.fillText(name, lx + 14, 13);
     lx += ctx.measureText(name).width + 24;
   });
+  renderChartValues(canvas, labels, [{label:"Protein",values:macros.protein,suffix:" g"},{label:"Carbs",values:macros.carbs,suffix:" g"},{label:"Fat",values:macros.fat,suffix:" g"}]);
 }
 
 // ========== READINESS GAUGE ==========

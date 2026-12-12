@@ -695,12 +695,16 @@ function drawPerformanceAnalytics() {
 }
 
 // ========== CALORIE CHART ==========
+function analyticsChartColor(index = 0) {
+  return typeof trainingChartColor === "function" ? trainingChartColor(index) : brandColor("--accent");
+}
+
 function drawCalorieChart() {
   const range = getAnalyticsDateRange();
   const days = range.days && range.days.length ? range.days : getLast14Days();
   const food = analyticsLoadData(KEYS.food);
   const vals = days.map((d) => food.filter((f) => f.date === d).reduce((a, f) => a + (f.calories || 0), 0));
-  drawBarChart($("chartCalories"), days.map((d) => d.slice(5)), vals, brandColor("--brand-calories"), settings.calorieGoal);
+  drawBarChart($("chartCalories"), days.map((d) => d.slice(5)), vals, analyticsChartColor(), settings.calorieGoal);
 
   const last7 = days.slice(-7);
   const macros = { protein: [], carbs: [], fat: [] };
@@ -771,17 +775,17 @@ function drawMicronutrientTrendChart(days, food) {
     {
       label: "Fiber",
       values: fiberValues,
-      color: brandColor("--brand-success") || "#22c55e",
+      color: analyticsChartColor(0),
     },
     {
       label: "Sugar",
       values: sugarValues,
-      color: brandColor("--brand-warning") || "#f59e0b",
+      color: analyticsChartColor(1),
     },
     {
       label: "Sodium",
       values: sodiumValues,
-      color: brandColor("--brand-info") || "#38bdf8",
+      color: analyticsChartColor(2),
     },
   ]);
 
@@ -854,14 +858,15 @@ function drawWeightChart() {
     const ctx = canvas.getContext("2d");
     ctx.scale(dpr, dpr);
     ctx.clearRect(0, 0, rect.width, rect.height);
-    ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue("--text2").trim();
+    ctx.fillStyle = getComputedStyle(canvas).getPropertyValue("--log-muted").trim() || getComputedStyle(canvas).getPropertyValue("--text2").trim();
     ctx.font = "14px sans-serif";
     ctx.textAlign = "center";
     ctx.fillText("Need at least 2 measurements", rect.width / 2, rect.height / 2);
+    if (typeof renderChartValues === "function") renderChartValues(canvas, [], [], "Need at least 2 measurements");
     $("weightStatsCard").innerHTML = "";
     return;
   }
-  drawLineChart($("chartWeight"), last20.map((b) => fmtDate(b.date)), last20.map((b) => b.weight), brandColor("--brand-success"));
+  drawLineChart($("chartWeight"), last20.map((b) => fmtDate(b.date)), last20.map((b) => b.weight), analyticsChartColor());
   const latest = last20[last20.length - 1].weight;
   const first = last20[0].weight;
   $("weightStatsCard").innerHTML =
@@ -877,7 +882,7 @@ function drawWorkoutChart() {
   const days = range.days && range.days.length ? range.days : getLast14Days();
   const workouts = analyticsLoadData(KEYS.workouts);
   const vals = days.map((d) => workouts.filter((w) => w.date === d).length);
-  drawBarChart($("chartWorkouts"), days.map((d) => d.slice(5)), vals, brandColor("--brand-warning"));
+  drawBarChart($("chartWorkouts"), days.map((d) => d.slice(5)), vals, analyticsChartColor());
 
   const thisWeek = workouts.filter((w) => {
     const ws = new Date();
@@ -1392,7 +1397,7 @@ function drawPerformanceTonnage(workouts, daysBack) {
   }
   
   if (typeof drawLineChart === 'function') {
-    const lineColor = typeof brandColor === "function" ? brandColor("--accent") : "#8B5CF6";
+    const lineColor = analyticsChartColor();
     drawLineChart(chartEl, weeks, vals, lineColor);
   }
 }
@@ -1843,14 +1848,14 @@ function drawPerformanceBodyComposition(daysBack) {
       {
         label: "Start",
         values: firstValues,
-        color: "rgba(255,255,255,0.72)",
-        fillColor: "rgba(255,255,255,0.08)",
+        color: analyticsChartColor(1),
+        fillColor: "rgba(0,0,0,0)",
       },
       {
         label: "Current",
         values: latestValues,
-        color: typeof brandColor === "function" ? (brandColor("--accent") || "#8B5CF6") : "#8B5CF6",
-        fillColor: "rgba(139,92,246,0.24)",
+        color: analyticsChartColor(),
+        fillColor: "rgba(0,0,0,0)",
       },
     ],
     { maxValues, levels: 5, showLegend: true }
