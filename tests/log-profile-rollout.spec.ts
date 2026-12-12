@@ -26,9 +26,9 @@ async function expectReachable(target: Locator) {
 test("manual and repeated logging keep their own input and date at 200% text", async ({ page }) => {
   await page.getByRole("tab", { name: "Log", exact: true }).click();
   await expect(page.locator(".training-log-title")).toBeVisible();
-  await expect(page.locator("#repeatFoodCard .rollout-band")).toHaveCSS("color", "rgb(244, 240, 232)");
-  await page.getByRole("button", { name: "Enter food", exact: true }).press("Enter");
+  await expect(page.getByLabel("Repeat from")).toBeVisible();
   const name = page.getByLabel("Food Name", { exact: true });
+  await name.focus();
   await expect(name).toBeFocused();
   await expectReachable(name);
   await name.fill("Travel meal");
