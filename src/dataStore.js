@@ -1,6 +1,24 @@
 // ========== DATA STORE ==========
 // Centralized data model, localStorage read/write, ID generation, computed metrics
 
+// The Hevy provenance runtime is a dependency of transfer/backup code,
+// even when a particular dataset appears native. Keep this contract in the
+// core script: a missing or older optional script must not authorize a write.
+const HEVY_RUNTIME_REVISION = 2;
+const HEVY_RUNTIME_RELOAD = "FitOne files are incomplete or incompatible. Save other work, reconnect and reload. Keep browser data.";
+
+function hevyRuntimeReady() {
+  return typeof HevyCsv !== "undefined" && HevyCsv?.runtimeRevision === HEVY_RUNTIME_REVISION &&
+    ["parse", "classify", "isHevy", "isReservedId", "rebuildBackup", "volumeKg"].every(name => typeof HevyCsv[name] === "function") &&
+    typeof HEVY_IMPORT_VIEW_REVISION !== "undefined" && HEVY_IMPORT_VIEW_REVISION === HEVY_RUNTIME_REVISION &&
+    typeof requireHevyCompatibleTabs === "function" &&
+    typeof document !== "undefined" && document.documentElement.dataset.hevyHistory === "1";
+}
+
+function requireHevyRuntime() {
+  if (!hevyRuntimeReady()) throw new Error(HEVY_RUNTIME_RELOAD);
+}
+
 // ========== UTILITY ==========
 const $ = (id) => document.getElementById(id);
 
@@ -439,6 +457,7 @@ function changeEntireEntityStore(...args) {
 }
 
 async function changeEntireEntityStoreTracked(update, before, after, expectedReceipt) {
+  requireHevyRuntime();
   if (typeof navigator === "undefined" || !navigator.locks) {
     throw new Error("This browser cannot safely coordinate Delete All and Undo across tabs.");
   }
@@ -459,6 +478,7 @@ async function changeEntireEntityStoreTracked(update, before, after, expectedRec
     const changedKeys = [];
     request.onsuccess = () => {
       try {
+        requireHevyRuntime();
         assertNoPendingEntityData();
         const verifiedLegacy = verifyLegacyBrowserCopies(request.result, legacyCopies);
         if (localStorage.getItem(CLEAR_PREFERENCES_RECOVERY_KEY) !== null) {
@@ -921,12 +941,14 @@ function transactImportRecords(...args) {
 }
 
 async function transactImportRecordsTracked(keys, update, { readOnly = false, undoGuard, invalidate = [], requireCompleteWorkout = false } = {}) {
+  if (keys.some(key => WORKOUT_ENTITY_KEYS.includes(key) || key === KEYS.importRecovery)) requireHevyRuntime();
   await entityStoreReady;
   const db = await openEntityDb().catch(() => {
     requireWritableEntityStorage();
     throw new Error("Import storage is unavailable. Reopen FitOne when browser storage is available.");
   });
   const run = async () => {
+    if (keys.some(key => WORKOUT_ENTITY_KEYS.includes(key) || key === KEYS.importRecovery)) requireHevyRuntime();
     for (const key of keys) {
       if (key === KEYS.water) {
         await reconcileRawFallback(db, key);

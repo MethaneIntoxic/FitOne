@@ -1261,7 +1261,7 @@ function bindDynamicSettingsEvents(panel) {
         else if (result.requested) showToast("Download requested. Browser snapshot could not be saved.", "warning");
         else if (result.local) showToast("Backup snapshot created. Download could not be requested.", "warning");
         else if (result.ok) showToast("Backup requested", "info");
-        else showToast("Backup failed", "error");
+        else showToast(result.error || "Backup failed", "error");
       } finally {
         backupNowBtn.disabled = false;
       }

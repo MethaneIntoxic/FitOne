@@ -211,7 +211,7 @@ self.addEventListener('fetch', event => {
 });
 
 async function allClientsUnderstandHevy(event) {
-  if (!event.source?.url.startsWith(scope)) return false;
+  if (event.data?.hevyRuntime !== 2 || !event.source?.url.startsWith(scope)) return false;
   const clients = (await self.clients.matchAll({ type: "window", includeUncontrolled: true }))
     .filter(client => client.url.startsWith(scope));
   if (!clients.some(client => client.id === event.source.id)) return false;
@@ -221,7 +221,7 @@ async function allClientsUnderstandHevy(event) {
     channel.port1.onmessage = ({ data }) => {
       clearTimeout(timeout);
       channel.port1.close();
-      resolve(data?.hevyHistory === 1);
+      resolve(data?.hevyHistory === 1 && data?.hevyRuntime === 2);
     };
     client.postMessage({ type: "FITONE_HEVY_CAPABILITY" }, [channel.port2]);
   })))).every(Boolean);
@@ -251,7 +251,7 @@ self.addEventListener('message', event => {
   }
   if (event.data?.type === "FITONE_HEVY_CHECK") {
     event.waitUntil(allClientsUnderstandHevy(event)
-      .then(safe => event.ports[0]?.postMessage(safe), () => event.ports[0]?.postMessage(false)));
+      .then(safe => event.ports[0]?.postMessage({ compatible: safe, hevyRuntime: 2 }), () => event.ports[0]?.postMessage({ compatible: false, hevyRuntime: 2 })));
   }
   if (event.data?.type === "FITONE_RELEASE") event.ports[0]?.postMessage(CACHE_NAME);
 });

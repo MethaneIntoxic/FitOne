@@ -110,6 +110,7 @@ function hevyReportText(value) {
 }
 
 function normalizeExportPayload({ hevyReport = false } = {}) {
+  requireHevyRuntime();
   const workouts = loadData(KEYS.workouts);
   const body = loadData(KEYS.body);
   const protocols = loadData(KEYS.protocols);
@@ -299,6 +300,7 @@ function saveBackupSnapshotLocally(snapshot) {
 }
 
 async function saveBackupSnapshotLocallyTracked(snapshot) {
+  requireHevyRuntime();
   await entityStoreReady;
   const db = await openEntityDb();
   const { values } = await updateEntityRecords(db, [KEYS.backupSnapshots], rows => {
@@ -315,11 +317,13 @@ async function saveBackupSnapshotLocallyTracked(snapshot) {
 
 async function createBackupSnapshot(options) {
   const opts = options || {};
+  if (!hevyRuntimeReady()) return { ok: false, local: false, requested: false, error: HEVY_RUNTIME_RELOAD };
   if (opts.download === false) await entityStoreReady;
   // A manual request needs both hydrated records and the button gesture.
   if (typeof _entityHydrated !== "undefined" && !_entityHydrated) {
     return { ok: false, local: false, requested: false };
   }
+  if (!hevyRuntimeReady()) return { ok: false, local: false, requested: false, error: HEVY_RUNTIME_RELOAD };
   const snapshot = buildBackupSnapshot(opts.reason || "manual");
   const filename = "fitone-backup-" + today() + ".json";
   const serialized = JSON.stringify(snapshot);
@@ -596,6 +600,7 @@ const IMPORT_REQUIRED_NAMES = {
 };
 
 async function mapEntityImportRow(raw, entity, mapping, json, capturedAt) {
+  if (["workouts", "strength_sets", "cardios"].includes(entity)) requireHevyRuntime();
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new Error("Expected an object or a complete CSV row");
   if (json && entity === "workouts" && typeof HevyCsv !== "undefined" &&
       (HevyCsv.isReservedId(raw.id) || raw.importSource?.kind === "hevy-csv")) {
@@ -1002,6 +1007,7 @@ async function previewSelectedImport(channel) {
   const replace = file.kind === "entity" && $("dataImportMode").value === "replace";
   const keys = importRecordKeys(file, replace);
   try {
+    requireHevyRuntime();
     const mapping = channel === "program" ? readColumnMapping($("programImportPreview"), "data-program-map")
       : readColumnMapping($("importMappingArea"), "data-map-target");
     const mapped = await mapImportCandidates(file, mapping);
@@ -1085,7 +1091,8 @@ async function commitSelectedImport(channel) {
   const replace = preview.mode === "replace";
   const version = _previewVersion[channel];
   try {
-    if (typeof HevyCsv !== "undefined" && preview.keys.includes(KEYS.workouts) &&
+    requireHevyRuntime();
+    if (preview.keys.includes(KEYS.workouts) &&
       preview.after[KEYS.workouts].some(HevyCsv.isHevy)) await requireHevyCompatibleTabs();
     const keys = replace ? [...preview.keys, KEYS.importRecovery] : preview.keys;
     await transactImportRecords(keys, current => {
@@ -1133,6 +1140,7 @@ async function reviewImportRecovery() {
   const box = $("importRecoveryMessage");
   _recoveryPreview = null;
   try {
+    requireHevyRuntime();
     const [snapshot] = await transactImportRecords([KEYS.importRecovery], current => current[KEYS.importRecovery], { readOnly: true });
     if (!snapshot) throw new Error("No recovery snapshot is available.");
     _recoveryPreview = snapshot.id;
@@ -1153,9 +1161,10 @@ async function restoreImportRecovery() {
   const requestedId = _recoveryPreview;
   const box = $("importRecoveryMessage");
   try {
+    requireHevyRuntime();
     const [snapshot] = await transactImportRecords([KEYS.importRecovery], current => current[KEYS.importRecovery], { readOnly: true });
     if (snapshot?.id !== requestedId) throw new Error("The recovery snapshot changed. Review the latest snapshot.");
-    if (typeof HevyCsv !== "undefined" && snapshot.before[KEYS.workouts]?.some(HevyCsv.isHevy)) {
+    if (snapshot.before[KEYS.workouts]?.some(HevyCsv.isHevy)) {
       await requireHevyCompatibleTabs();
     }
     await transactImportRecords([...snapshot.keys, KEYS.importRecovery], current => {
@@ -1217,6 +1226,7 @@ function refreshClearedDataViews() {
 }
 
 function clearAllData() {
+  if (!hevyRuntimeReady()) { showToast(HEVY_RUNTIME_RELOAD, "error"); return; }
   if (typeof restoreClearedEntityStoreWithReceipt !== "function") {
     showToast("Delete All is available after the app update.", "warning");
     return;
@@ -1279,6 +1289,11 @@ function initExportEvents() {
 
   panel.addEventListener("click", (e) => {
     const id = e.target && e.target.id;
+    if (["exportGlobalJsonBtn", "exportGlobalCsvBtn", "exportWorkoutsJsonBtn", "importDataBtn",
+      "importActivityCsvBtn", "programImportBtn", "deleteAllDataBtn"].includes(id) && !hevyRuntimeReady()) {
+      showToast(HEVY_RUNTIME_RELOAD, "error");
+      return;
+    }
     if (id === "exportGlobalJsonBtn") exportGlobalJSON();
     else if (id === "exportGlobalCsvBtn") exportAllCsvFiles();
     else if (id === "exportWorkoutsJsonBtn") {

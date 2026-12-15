@@ -33,6 +33,7 @@ function initHevyImport() {
     if (!selected) return;
     summary.textContent = "Preparing Hevy preview…";
     try {
+      requireHevyRuntime();
       if (selected.size > HevyCsv.MAX_BYTES) throw new Error("Choose a Hevy workout CSV of 10 MiB or less.");
       const parsed = await HevyCsv.parse(new TextDecoder("utf-8", { fatal: true }).decode(await selected.arrayBuffer()), {
         zone: zone.value.trim(),
@@ -129,13 +130,14 @@ function initHevyImport() {
 
 if (typeof navigator !== "undefined" && navigator.serviceWorker) {
   navigator.serviceWorker.addEventListener("message", event => {
-    if (event.data?.type === "FITONE_HEVY_CAPABILITY" && document.documentElement.dataset.hevyHistory === "1") {
-      event.ports[0]?.postMessage({ hevyHistory: 1 });
+    if (event.data?.type === "FITONE_HEVY_CAPABILITY") {
+      event.ports[0]?.postMessage({ hevyHistory: hevyRuntimeReady() ? 1 : 0, hevyRuntime: HEVY_IMPORT_VIEW_REVISION });
     }
   });
 }
 
 async function requireHevyCompatibleTabs() {
+  requireHevyRuntime();
   const controller = navigator.serviceWorker?.controller;
   const compatible = controller && await new Promise(resolve => {
     const channel = new MessageChannel();
@@ -143,11 +145,14 @@ async function requireHevyCompatibleTabs() {
     channel.port1.onmessage = ({ data }) => {
       clearTimeout(timeout);
       channel.port1.close();
-      resolve(data === true);
+      resolve(data?.compatible === true && data?.hevyRuntime === HEVY_RUNTIME_REVISION);
     };
-    controller.postMessage({ type: "FITONE_HEVY_CHECK" }, [channel.port2]);
+    controller.postMessage({ type: "FITONE_HEVY_CHECK", hevyRuntime: HEVY_RUNTIME_REVISION }, [channel.port2]);
   });
   if (!compatible || controller !== navigator.serviceWorker.controller) {
     throw new Error("Reopen FitOne and close or reload older FitOne tabs before importing Hevy history.");
   }
 }
+
+// Advertise only after the view script and capability handler are installed.
+const HEVY_IMPORT_VIEW_REVISION = 2;

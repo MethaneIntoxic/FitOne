@@ -372,5 +372,5 @@ const HevyCsv = (() => {
     return typeof id === "string" && /^import-hevy-v1-[0-9a-f]{64}$/.test(id);
   }
 
-  return { parse, classify, isHevy, isReservedId, rebuildBackup, volumeKg, MAX_BYTES };
+  return { runtimeRevision: 2, parse, classify, isHevy, isReservedId, rebuildBackup, volumeKg, MAX_BYTES };
 })();

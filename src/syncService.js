@@ -41,7 +41,7 @@ function enqueueSyncOperation(type, payload) {
 const HEVY_SYNC_GUIDANCE = "Move Hevy workout history with Workouts JSON in Data Studio. Update the receiving FitOne first.";
 
 function containsHevySyncHistory(entities) {
-  if (typeof HevyCsv === "undefined") return false;
+  requireHevyRuntime();
   return (entities.workouts || []).some(row => row?.importSource?.kind === "hevy-csv" || HevyCsv.isReservedId(row?.id)) ||
     [entities.strengthSets, entities.cardios].some(rows => (rows || []).some(row => HevyCsv.isReservedId(row?.workout_id)));
 }
@@ -65,7 +65,9 @@ function assertSyncStorageReady(keys) {
 }
 
 async function collectSyncPayload() {
+  requireHevyRuntime();
   await entityStoreReady;
+  requireHevyRuntime();
   requireWritableEntityStorage();
   if (!navigator.locks) throw new Error("This browser cannot safely coordinate peer sync.");
   const keys = syncScope(Object.values(SYNC_ENTITY_MAP));
@@ -147,6 +149,7 @@ function applySyncPayload(payload, mode) {
 }
 
 async function applySyncPayloadTracked(payload, mode) {
+  requireHevyRuntime();
   const mergeMode = String(mode || "merge").toLowerCase() === "replace" ? "replace" : "merge";
   const replace = mergeMode === "replace";
   if (!payload || typeof payload !== "object" || Array.isArray(payload)) throw new Error("Invalid sync payload.");
@@ -165,6 +168,7 @@ async function applySyncPayloadTracked(payload, mode) {
   const keys = entries.map(([key]) => key);
   const scope = syncScope(keys);
   await entityStoreReady;
+  requireHevyRuntime();
   requireWritableEntityStorage();
   if (!navigator.locks) throw new Error("This browser cannot safely coordinate peer sync.");
   if (keys.length) {
@@ -183,6 +187,7 @@ async function applySyncPayloadTracked(payload, mode) {
         assertSyncStorageReady(scope);
         const { values } = await updateEntityRecords(db, scope, current => {
           // Never reconcile a pending journal as part of a rejected sync.
+          requireHevyRuntime();
           assertSyncStorageReady(scope);
           if (replace && containsHevySyncHistory({
             workouts: current[KEYS.workouts], strengthSets: current[KEYS.strengthSets], cardios: current[KEYS.cardios]
