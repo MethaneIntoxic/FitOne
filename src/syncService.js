@@ -113,8 +113,15 @@ async function applySyncPayload(payload, mode) {
         [entities.strengthSets, entities.cardios].some(rows => Array.isArray(rows) && rows.some(row => HevyCsv.isReservedId(row?.workout_id)))) {
       throw new Error("Move Hevy workout history with a Workouts JSON backup.");
     }
-    if (replace && loadData(KEYS.workouts).some(HevyCsv.isHevy)) {
-      throw new Error("Sync Replace would erase Hevy history. Use Data Studio to review a replacement.");
+    if (replace) {
+      // Check and replace the authoritative workout store before touching
+      // unrelated datasets. A stale tab's cache cannot authorize a Replace.
+      await transactImportRecords([KEYS.workouts], current => {
+        if (current[KEYS.workouts].some(HevyCsv.isHevy)) {
+          throw new Error("Sync Replace would erase Hevy history. Use Data Studio to review a replacement.");
+        }
+        current[KEYS.workouts] = incoming;
+      }, { invalidate: [KEYS.workouts], requireCompleteWorkout: true });
     }
   }
   for (const [name, key] of Object.entries(SYNC_ENTITY_MAP)) {
@@ -129,12 +136,9 @@ async function applySyncPayload(payload, mode) {
     if (key === KEYS.food || key === KEYS.body) continue;
     const incoming = Array.isArray(entities[name]) ? entities[name] : [];
     if (key === KEYS.workouts && typeof HevyCsv !== "undefined") {
-      await transactImportRecords([key], current => {
-        if (replace && current[key].some(HevyCsv.isHevy)) {
-          throw new Error("Sync Replace would erase Hevy history. Use Data Studio to review a replacement.");
-        }
-        current[key] = replace ? incoming : mergeEntityRows(current[key], incoming, true);
-      }, { invalidate: replace ? [key] : [], requireCompleteWorkout: true });
+      if (!replace && incoming.length) await transactImportRecords([key], current => {
+        current[key] = mergeEntityRows(current[key], incoming, true);
+      }, { requireCompleteWorkout: true });
     } else if (key === KEYS.protocols && typeof changeManagedEntries === "function") {
       if (replace || incoming.length) await changeManagedEntries(key, current => replace ? incoming : mergeEntityRows(current, incoming, true));
     } else if (key === KEYS.water && typeof transactImportRecords === "function") {
