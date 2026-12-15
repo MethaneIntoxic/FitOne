@@ -1120,7 +1120,8 @@ function updateBlockReason() {
   if (!updateHydrated || pendingEntityWrites > 0 ||
       (typeof savingWorkout !== "undefined" && savingWorkout) ||
       (typeof savingRepeatFood !== "undefined" && savingRepeatFood) ||
-      (typeof _importBusy !== "undefined" && _importBusy)) {
+      (typeof _importBusy !== "undefined" && _importBusy) ||
+      (typeof hevyImportBusy !== "undefined" && hevyImportBusy)) {
     return "A save or storage operation is in progress. Wait for it to finish.";
   }
   if (typeof readWorkoutDraft === "function" && readWorkoutDraft() ||

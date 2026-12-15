@@ -1,3 +1,5 @@
+let hevyImportBusy = false;
+
 // Dedicated append-only route. Generic import/Replace never handles a Hevy file.
 function initHevyImport() {
   const panel = $("hevyImport");
@@ -100,7 +102,7 @@ function initHevyImport() {
   confirm.addEventListener("click", async () => {
     if (busy || !preview?.plan.ready.length) return;
     const approved = preview;
-    busy = true;
+    busy = hevyImportBusy = true;
     confirm.disabled = true;
     try {
       await requireHevyCompatibleTabs();
@@ -119,7 +121,7 @@ function initHevyImport() {
       clearPreview();
       summary.textContent = "Hevy import was not saved. " + error.message;
     } finally {
-      busy = false;
+      busy = hevyImportBusy = false;
       if (preview) confirm.disabled = !preview.plan.ready.length;
     }
   });
