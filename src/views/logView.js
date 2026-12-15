@@ -427,13 +427,14 @@ function renderWorkoutSetPreview(workout) {
   const exercises = workout && Array.isArray(workout.exercises) ? workout.exercises : [];
   if (!exercises.length) return "";
 
+  const imported = typeof HevyCsv !== "undefined" && HevyCsv.isHevy(workout);
   const unit = settings.weightUnit || "kg";
   const lines = exercises
     .map((ex) => {
       const name = (ex && ex.name ? String(ex.name) : "").trim();
       if (!name) return "";
-      const setSummary = summarizeExerciseSets(ex);
-      const est1RM = getExercise1RMForDisplay(ex);
+      const setSummary = imported ? ex.sets.length + " recorded sets" : summarizeExerciseSets(ex);
+      const est1RM = imported ? 0 : getExercise1RMForDisplay(ex);
       if (!setSummary && est1RM <= 0) return "";
       const detail = setSummary + (est1RM > 0 ? " • 1RM " + est1RM.toFixed(1) + " " + unit : "");
       return '<div class="workout-set-line"><span class="workout-set-name">' + esc(name) + '</span><span class="workout-set-detail">' + esc(detail) + "</span></div>";
@@ -1743,7 +1744,7 @@ function refreshWorkoutHistory() {
   if (!rows.length) return;
   const date = $("workoutDate").value;
   const workouts = loadData(KEYS.workouts)
-    .filter(entry => entry.id !== workoutDraft?.id && validLogDate(String(entry.date)) && (!date || entry.date <= date))
+    .filter(entry => (typeof HevyCsv === "undefined" || !HevyCsv.isHevy(entry)) && entry.id !== workoutDraft?.id && validLogDate(String(entry.date)) && (!date || entry.date <= date))
     .sort((a, b) => b.date.localeCompare(a.date) || (b.timestamp || 0) - (a.timestamp || 0));
   const ordinals = new Map();
   for (const row of rows) {

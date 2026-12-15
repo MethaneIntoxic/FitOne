@@ -69,7 +69,7 @@
   function getExerciseSessions(exerciseName, rangeDays) {
     if (!exerciseName || typeof loadData !== "function" || !KEYS || !KEYS.workouts) return [];
     const target = String(exerciseName).toLowerCase().trim();
-    const workouts = loadData(KEYS.workouts) || [];
+    const workouts = (loadData(KEYS.workouts) || []).filter(workout => typeof HevyCsv === "undefined" || !HevyCsv.isHevy(workout));
 
     const cutoff = Date.now() - rangeDays * 24 * 60 * 60 * 1000;
     const sessions = [];

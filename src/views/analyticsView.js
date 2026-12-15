@@ -1359,7 +1359,8 @@ function drawPerformanceTonnage(workouts, daysBack) {
      let sum = 0;
      workouts.forEach(w => {
        if (w.date >= startStr && w.date <= endStr) {
-          (w.exercises||[]).forEach(ex => {
+          if (typeof HevyCsv !== "undefined" && HevyCsv.isHevy(w)) sum += HevyCsv.volumeKg(w);
+          else (w.exercises||[]).forEach(ex => {
             sum += getExerciseSessionVolume(ex);
           });
        }
@@ -1379,7 +1380,8 @@ function drawPerformanceTonnage(workouts, daysBack) {
   let prevSum = 0;
   workouts.forEach(w => {
     if (w.date >= psStr && w.date <= peStr) {
-      (w.exercises||[]).forEach(ex => {
+      if (typeof HevyCsv !== "undefined" && HevyCsv.isHevy(w)) prevSum += HevyCsv.volumeKg(w);
+      else (w.exercises||[]).forEach(ex => {
         prevSum += getExerciseSessionVolume(ex);
       });
     }
@@ -1521,6 +1523,7 @@ function collectExercise1RMTrends(workouts, daysBack) {
   const byExercise = {};
 
   (workouts || []).forEach(function (workout) {
+    if (typeof HevyCsv !== "undefined" && HevyCsv.isHevy(workout)) return;
     const ts = Number(workout && workout.timestamp) || Date.parse(String((workout && workout.date) || "") + "T12:00:00");
     if (!Number.isFinite(ts) || ts < cutoff) return;
 
@@ -1685,6 +1688,7 @@ function drawPerformancePRs(daysBack) {
     const workouts = analyticsLoadData(KEYS.workouts);
     const maxes = {};
     workouts.forEach(w => {
+      if (typeof HevyCsv !== "undefined" && HevyCsv.isHevy(w)) return;
       (w.exercises || []).forEach(ex => {
         const key = (ex.name || "").trim().toLowerCase();
         if (!key) return;

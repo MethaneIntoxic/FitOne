@@ -107,6 +107,16 @@ async function applySyncPayload(payload, mode) {
   const entities = payload && payload.entities ? payload.entities : {};
 
   const replace = mergeMode === "replace";
+  if (typeof HevyCsv !== "undefined") {
+    const incoming = Array.isArray(entities.workouts) ? entities.workouts : [];
+    if (incoming.some(row => HevyCsv.isHevy(row) || HevyCsv.isReservedId(row?.id)) ||
+        [entities.strengthSets, entities.cardios].some(rows => Array.isArray(rows) && rows.some(row => HevyCsv.isReservedId(row?.workout_id)))) {
+      throw new Error("Move Hevy workout history with a Workouts JSON backup.");
+    }
+    if (replace && loadData(KEYS.workouts).some(HevyCsv.isHevy)) {
+      throw new Error("Sync Replace would erase Hevy history. Use Data Studio to review a replacement.");
+    }
+  }
   for (const [name, key] of Object.entries(SYNC_ENTITY_MAP)) {
     if (key !== KEYS.food && key !== KEYS.body) continue;
     const incoming = Array.isArray(entities[name]) ? entities[name] : [];
@@ -118,7 +128,14 @@ async function applySyncPayload(payload, mode) {
   for (const [name, key] of Object.entries(SYNC_ENTITY_MAP)) {
     if (key === KEYS.food || key === KEYS.body) continue;
     const incoming = Array.isArray(entities[name]) ? entities[name] : [];
-    if (key === KEYS.protocols && typeof changeManagedEntries === "function") {
+    if (key === KEYS.workouts && typeof HevyCsv !== "undefined") {
+      await transactImportRecords([key], current => {
+        if (replace && current[key].some(HevyCsv.isHevy)) {
+          throw new Error("Sync Replace would erase Hevy history. Use Data Studio to review a replacement.");
+        }
+        current[key] = replace ? incoming : mergeEntityRows(current[key], incoming, true);
+      }, { invalidate: replace ? [key] : [], requireCompleteWorkout: true });
+    } else if (key === KEYS.protocols && typeof changeManagedEntries === "function") {
       if (replace || incoming.length) await changeManagedEntries(key, current => replace ? incoming : mergeEntityRows(current, incoming, true));
     } else if (key === KEYS.water && typeof transactImportRecords === "function") {
       if (replace || incoming.length) await transactImportRecords([key], current => {

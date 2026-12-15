@@ -920,7 +920,7 @@ function transactImportRecords(...args) {
   return trackEntityWrite(() => transactImportRecordsTracked(...args));
 }
 
-async function transactImportRecordsTracked(keys, update, { readOnly = false, undoGuard, invalidate = [] } = {}) {
+async function transactImportRecordsTracked(keys, update, { readOnly = false, undoGuard, invalidate = [], requireCompleteWorkout = false } = {}) {
   await entityStoreReady;
   const db = await openEntityDb().catch(() => {
     requireWritableEntityStorage();
@@ -936,7 +936,11 @@ async function transactImportRecordsTracked(keys, update, { readOnly = false, un
       if (MANAGED_CHANGE_KEYS[key]) await reconcileManagedFallback(db, key);
     }
     if (keys.some(key => WORKOUT_ENTITY_KEYS.includes(key))) {
-      await reconcileWorkoutFallback(db, readWorkoutFallback());
+      const pending = readWorkoutFallback();
+      if (requireCompleteWorkout && pending.pendingId != null) {
+        throw new Error("Finish saving the pending workout before importing.");
+      }
+      await reconcileWorkoutFallback(db, pending);
     }
     if (keys.some(key => entityFallback.getItem(key) !== null)) {
       throw new Error("Pending browser records are retained. Import and restore are paused for this dataset.");
@@ -2006,6 +2010,7 @@ function getRecentActivity(limit) {
 }
 
 function getWorkoutVolume(workout) {
+  if (typeof HevyCsv !== "undefined" && HevyCsv.isHevy(workout)) return HevyCsv.volumeKg(workout);
   return (workout && workout.exercises ? workout.exercises : []).reduce(function (sum, ex) {
     if (Array.isArray(ex.sets) && ex.sets.length) {
       return sum + ex.sets.reduce(function (setSum, set) {

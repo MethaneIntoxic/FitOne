@@ -326,7 +326,7 @@ function calculateEst1RM(weight, reps) {
 function getExercisePerformanceSessions(exerciseName) {
   if (!exerciseName || typeof loadData !== "function" || !KEYS || !KEYS.workouts) return [];
   const target = exerciseName.toLowerCase().trim();
-  const source = loadData(KEYS.workouts) || [];
+  const source = (loadData(KEYS.workouts) || []).filter(workout => typeof HevyCsv === "undefined" || !HevyCsv.isHevy(workout));
 
   const sessions = source
     .map((workout) => {
