@@ -1339,13 +1339,21 @@ function bindDynamicSettingsEvents(panel) {
   const createSyncCodeBtn = $("createPeerSyncCodeBtn");
   if (createSyncCodeBtn) {
     createSyncCodeBtn.addEventListener("click", async () => {
-      const code = typeof createPeerSyncCode === "function" ? createPeerSyncCode() : "";
-      if (!code) {
-        showToast("Could not generate sync code", "error");
-        return;
-      }
+      if (createSyncCodeBtn.disabled) return;
+      createSyncCodeBtn.disabled = true;
       const input = $("peerSyncCodeInput");
-      if (input) input.value = code;
+      if (input) input.value = "";
+      let code;
+      try {
+        code = await createPeerSyncCode();
+        if (!code) throw new Error("No sync code was generated.");
+        if (input) input.value = code;
+      } catch (error) {
+        showToast(error.message || "Could not generate sync code.", "error");
+        return;
+      } finally {
+        createSyncCodeBtn.disabled = false;
+      }
 
       let copied = false;
       try {
@@ -1378,7 +1386,7 @@ function bindDynamicSettingsEvents(panel) {
       applySyncCodeBtn.disabled = true;
       try {
         const result = await applyPeerSyncCode(code, "merge");
-        showToast("Peer sync applied", "success");
+        showToast(result.settingsApplied === false ? "Peer records synced. Preferences could not be saved." : "Peer sync applied", result.settingsApplied === false ? "warning" : "success");
         if (result && result.applied) renderAdvancedSettings();
       } catch (err) {
         showToast("Could not apply sync code: " + err.message, "error");
